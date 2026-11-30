@@ -83,7 +83,7 @@ async function People() {
                     ? "Anyone given the group’s role in Discord can sign in"
                     : "Anyone in the Discord server can sign in"}
                 {DISCORD_SIGN_IN ? " and " : ", "}their history comes with them; if it doesn&apos;t, merge the names in{" "}
-                <Link href="/settings#players" className="text-accent underline-offset-4 hover:underline">Settings</Link>.
+                <Link href="/settings/players" className="text-accent underline-offset-4 hover:underline">Players</Link>, under Settings.
               </p>
             ) : (
               <p className="mb-3 text-sm text-slate">Regulars from past {inSentence(NIGHT_NAMES.casual)}s. Once they sign in, their history comes with them.</p>

@@ -87,7 +87,7 @@ async function Rate() {
             {member && (
               <>
                 {" "}
-                If you&apos;re in old plays under another name, <TextLink href="/settings#players">claim them in Settings</TextLink>.
+                If you&apos;re in old plays under another name, <TextLink href="/settings/players">claim them on Players</TextLink>.
               </>
             )}
           </Empty>
