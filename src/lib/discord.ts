@@ -333,6 +333,11 @@ export async function deleteMessage(channelId: string, messageId: string) {
   await discordFetch(`/channels/${channelId}/messages/${messageId}`, { method: "DELETE" });
 }
 
+/** Whether a message is still up, without changing anything */
+export async function messageExists(channelId: string, messageId: string) {
+  return (await discordFetch<DiscordMessage>(`/channels/${channelId}/messages/${messageId}`)) !== null;
+}
+
 /** The bot's own emoji, asked again after this long so ones uploaded since show up */
 const EMOJI_TTL_MS = 10 * 60_000;
 let emojiCache: { at: number; emoji: AppEmoji } | null = null;

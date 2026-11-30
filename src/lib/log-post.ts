@@ -3,9 +3,10 @@ import { and, eq, inArray, isNotNull, isNull, like, lte, sql } from "drizzle-orm
 import { CASUAL_SIGN_IN, SITE_URL } from "@/config";
 import { db, schema } from "@/db";
 import type { Night } from "@/db/enums";
-import { deleteMessage, deletePlaysMessage, editMessage, editPlaysMessage, fetchAppEmoji, postMessage, postPlaysMessage } from "./discord";
+import { deleteMessage, deletePlaysMessage, editMessage, editPlaysMessage, fetchAppEmoji, messageExists, playsChannel, postMessage, postPlaysMessage } from "./discord";
 import { buildPlayMessage } from "./discord-message";
 import { type FormattablePlay, formatPlayMessage } from "./play-parser";
+import type { LogPostState } from "./refresh-plan";
 
 /**
  * A night's log post: the one message in its plays channel listing what was played, with box
@@ -113,6 +114,22 @@ export async function refreshLogPost(messageId: string, night: Night, date?: str
   // A deleted play is gone from the list, so its date comes with it
   const on = plays[0]?.playedOn ?? date;
   if (on) await syncLogCopy(night, on);
+}
+
+/**
+ * Where a night's log post (`messageIds`, the newest first) and its thread's copy stand in
+ * Discord, for `pnpm refresh:logs --dry-run` (refresh-plan.ts says what refreshing it would do).
+ * Changes nothing.
+ */
+export async function logPostState(messageIds: string[], night: Night, date: string): Promise<LogPostState> {
+  const channelId = playsChannel(night);
+  const n = await nightOn(night, date);
+  const thread = threadOf(n);
+  return {
+    posts: messageIds.length,
+    newestFound: Boolean(channelId) && (await messageExists(channelId!, messageIds[0])),
+    threadCopy: !thread ? "no thread" : !n?.logCopyId ? "none" : (await messageExists(thread, n.logCopyId)) ? "found" : "deleted",
+  };
 }
 
 /** The night's log post: the newest of our messages its plays are in */

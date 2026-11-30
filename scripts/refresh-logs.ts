@@ -5,8 +5,12 @@
  * becomes one: its plays move to the newest, and the older ones are deleted. Only the app's own
  * posts change; hand-written ones stay as they are. Safe to run again.
  *
- *   pnpm refresh:logs [days]                                            # uses .env.local; 30 days by default
- *   op run --env-file=.env.production.op -- pnpm refresh:logs [days]    # production
+ * Edits notify no one, but a thread missing its copy of the log gets one posted. `--dry-run`
+ * reads Discord and says, for each night, what would be posted or deleted rather than edited,
+ * and changes nothing.
+ *
+ *   pnpm refresh:logs [days] [--dry-run]                                            # uses .env.local; 30 days by default
+ *   op run --env-file=.env.production.op -- pnpm refresh:logs [days] [--dry-run]    # production
  */
 import { and, eq, gte, isNotNull } from "drizzle-orm";
 
@@ -17,9 +21,12 @@ async function main() {
   // Imported after the env file is loaded — the db client reads it on import
   const { db, schema } = await import("@/db");
   const { canPostToDiscord, deletePlaysMessage } = await import("@/lib/discord");
-  const { playOrder, refreshLogPost } = await import("@/lib/log-post");
+  const { logPostState, playOrder, refreshLogPost } = await import("@/lib/log-post");
+  const { logPostPlan } = await import("@/lib/refresh-plan");
 
-  const days = Number(process.argv[2]) || 30;
+  const args = process.argv.slice(2);
+  const dryRun = args.includes("--dry-run");
+  const days = Number(args.find((a) => !a.startsWith("--"))) || 30;
   const since = new Date(Date.now() - days * 86_400_000).toLocaleDateString("en-CA");
   const p = schema.play;
   const plays = await db
@@ -28,6 +35,7 @@ async function main() {
     .where(and(eq(p.source, "manual"), isNotNull(p.sourceRef), gte(p.playedOn, since)))
     .orderBy(playOrder);
 
+  let anew = 0;
   const nights = new Map<string, typeof plays>();
   for (const play of plays) nights.set(`${play.night}:${play.playedOn}`, [...(nights.get(`${play.night}:${play.playedOn}`) ?? []), play]);
   for (const [key, ps] of nights) {
@@ -39,6 +47,12 @@ async function main() {
     // Message ids are snowflakes: the longest, then the highest, is the newest
     const messages = [...new Set(ps.map((x) => x.sourceRef!.split(":")[0]))].sort((a, b) => b.length - a.length || b.localeCompare(a));
     const [newest, ...older] = messages;
+    if (dryRun) {
+      const plan = logPostPlan(await logPostState(messages, night, ps[0].playedOn));
+      anew += plan.length;
+      console.log(`${key}: ${ps.length} ${ps.length === 1 ? "game" : "games"} in ${newest} · ${plan.length ? plan.join("; ") : "edits only"}`);
+      continue;
+    }
     for (const x of ps) if (!x.sourceRef!.startsWith(`${newest}:`)) await db.update(p).set({ sourceRef: `${newest}:merge-${x.id}` }).where(eq(p.id, x.id));
     try {
       await refreshLogPost(newest, night);
@@ -55,6 +69,7 @@ async function main() {
       console.error(`${key}: couldn't update ${newest}`, err);
     }
   }
+  if (dryRun) console.log(anew ? "Dry run: nothing changed. The lines above are what a refresh would post or delete." : "Dry run: nothing changed. A refresh would only edit, which notifies no one.");
 }
 
 main().then(
