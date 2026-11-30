@@ -8,6 +8,7 @@ import type { MeepleColor, Night } from "@/db/enums";
 import { type ActionResult, addGameToNight, askClaudeForNight, askToBring } from "@/app/actions";
 import type { NightPicks } from "@/lib/ai";
 import { type NightGame, type NightOpinion, scoreNight } from "@/lib/night";
+import { BggSearch } from "@/components/bgg-search";
 import { GameCover, Meeple, Panel, buttonClass, playerRange, playtime } from "@/components/ui";
 import { inSentence } from "@/lib/text";
 
@@ -338,10 +339,29 @@ type ShelfGame = Pick<Game, "id" | "name" | "thumbnail" | "minPlayers" | "maxPla
 
 /**
  * Any game on the shelf, by name: for the one you want to bring or propose that the
- * recommendations didn't list (filtered out, or just further down).
+ * recommendations didn't list (filtered out, or just further down). One nobody here owns (a
+ * friend's, or one someone's buying) is found on BGG from the same search.
  */
-export function GameSearch(props: { night: Night; nightId: number; onNight: Record<number, string>; games: ShelfGame[]; members: Member[]; comingIds: string[]; meId: string }) {
+export function GameSearch(props: {
+  night: Night;
+  nightId: number;
+  onNight: Record<number, string>;
+  games: ShelfGame[];
+  members: Member[];
+  comingIds: string[];
+  meId: string;
+  /** BGG can be searched (there's an API token) */
+  canSearchBgg?: boolean;
+}) {
   const [query, setQuery] = useState("");
+  const [adding, startAdding] = useTransition();
+  const [added, setAdded] = useState<ActionResult | null>(null);
+  const addFromBgg = (gameId: number) =>
+    startAdding(async () => {
+      const res = await addGameToNight(props.nightId, gameId);
+      setAdded(res);
+      if (res.ok) setQuery("");
+    });
   const q = useDeferredValue(query.trim().toLowerCase());
   const names = useMemo(() => Object.fromEntries(props.members.map((m) => [m.id, m.name])), [props.members]);
   const coming = useMemo(() => new Set(props.comingIds), [props.comingIds]);
@@ -361,7 +381,10 @@ export function GameSearch(props: { night: Night; nightId: number; onNight: Reco
         <input
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setAdded(null);
+          }}
           placeholder={`${props.night === "core" ? "Propose" : "Bring"} something else: search ${props.games.length} games`}
           aria-label={props.night === "core" ? "Search the shelf for a game to propose" : "Search the shelf for a game to bring"}
           className="w-full rounded-lg border border-line bg-card py-2 pr-3 pl-9 text-sm"
@@ -391,6 +414,13 @@ export function GameSearch(props: { night: Night; nightId: number; onNight: Reco
         ) : (
           <p className="text-sm text-slate">Nothing on the shelf called that.</p>
         ))}
+      {props.canSearchBgg && !adding && <BggSearch query={query} onPick={(g) => addFromBgg(g.id)} />}
+      {adding && <p className="text-sm text-slate">Adding it…</p>}
+      {added && (
+        <p role="status" className={added.ok ? "text-sm text-slate" : "text-sm text-meeple-red"}>
+          {added.ok ? added.message : added.error}
+        </p>
+      )}
     </div>
   );
 }

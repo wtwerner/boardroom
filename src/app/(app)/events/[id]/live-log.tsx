@@ -6,6 +6,7 @@ import clsx from "clsx";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import type { MeepleColor, Night } from "@/db/enums";
 import { type ActionResult, endNight, logPlay, movePlay } from "@/app/actions";
+import { BggSearch } from "@/components/bgg-search";
 import { GameCover, PlayerChip, buttonClass } from "@/components/ui";
 import { DeletePlayButton } from "../../plays/delete-play-button";
 import { type Guest, type PlayerOption, WhoPlayed } from "../../plays/log-play-form";
@@ -51,6 +52,7 @@ export function LiveLog({
   collapsed,
   limited = false,
   meId,
+  canSearchBgg = false,
 }: {
   nightId: number;
   night: Night;
@@ -76,6 +78,8 @@ export function LiveLog({
   /** A casual account logs and reorders, and edits or deletes only the plays it logged */
   limited?: boolean;
   meId: string;
+  /** BGG can be searched (there's an API token), for a game someone brought that isn't listed */
+  canSearchBgg?: boolean;
 }) {
   const [seated, setSeated] = useState<Set<number>>(() => new Set(firstSeated));
   const [guests, setGuests] = useState<Guest[]>([]);
@@ -155,6 +159,7 @@ export function LiveLog({
             ))}
           </select>
         </label>
+        {canSearchBgg && <BggSearch onPick={(g) => log(g.id)} />}
       </div>
 
       <fieldset>
@@ -190,7 +195,7 @@ export function LiveLog({
   );
 
   return (
-    <PlayEditorProvider games={games} players={players} canPost={canPost} nightNames={nightNames}>
+    <PlayEditorProvider games={games} players={players} canPost={canPost} nightNames={nightNames} canSearchBgg={canSearchBgg}>
       {plays.length > 0 && (
         <ol className="mb-3 space-y-2">
           {plays.map((p, i) => (
@@ -272,3 +277,4 @@ function MoveButton({ label, disabled, onClick, children }: { label: string; dis
     </button>
   );
 }
+

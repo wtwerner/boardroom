@@ -29,6 +29,7 @@ import { CasualGames } from "./casual-games";
 import { CoreGames } from "./core-games";
 import { NightActions } from "./night-actions";
 import { LiveLog } from "./live-log";
+import { hasBggToken } from "@/lib/bgg";
 import { PastNight, PlayedSection } from "./past-night";
 import { inSentence } from "@/lib/text";
 import { People } from "./people";
@@ -183,6 +184,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
               members={people}
               comingIds={table.memberIds}
               meId={me.id}
+              canSearchBgg={hasBggToken()}
               games={everything.map((g) => ({
                 id: g.id,
                 name: g.name,
@@ -288,6 +290,7 @@ async function nightLog(n: NightDetail, limited: boolean, meId: string) {
       collapsed={n.past && n.plays.length > 0}
       limited={limited}
       meId={meId}
+      canSearchBgg={hasBggToken()}
     />
   );
 }

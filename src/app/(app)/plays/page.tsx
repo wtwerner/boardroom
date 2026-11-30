@@ -7,6 +7,7 @@ import { DateBadge, NightTag } from "@/components/night-row";
 import { NightSwitch, nightParam } from "@/components/night-switch";
 import { Empty, GameCover, PageHeader, Panel, PlayerChip, Section, Skeleton, buttonClass, formatDate, PLAY_DATE } from "@/components/ui";
 import { type CurrentUser, nightsFor, requireUser } from "@/lib/session";
+import { hasBggToken } from "@/lib/bgg";
 import { getAllGamesForPicker, getPlayers, getPlays, getReviewQueue, getWhichQueue, type PlayRow } from "@/lib/queries";
 import { type NightSummary, getNightsByDate } from "@/lib/events";
 import { zonedToUtc } from "@/lib/nights";
@@ -65,7 +66,7 @@ async function Plays({ searchParams }: { searchParams: PageProps<"/plays">["sear
   const stored = await getNightsByDate(nights.map(([, ps]) => ({ night: ps[0].night, date: ps[0].playedOn })));
 
   return (
-    <PlayEditorProvider games={games} players={players} canPost={canPost} nightNames={nightNames}>
+    <PlayEditorProvider games={games} players={players} canPost={canPost} nightNames={nightNames} canSearchBgg={hasBggToken()}>
       <div className="space-y-10">
         {/* Reading the channel needs the same bot and channel as posting to it */}
         {member && canPostToDiscord() && (
@@ -83,7 +84,7 @@ async function Plays({ searchParams }: { searchParams: PageProps<"/plays">["sear
           <Section id="review" title="Needs a game match" className="scroll-mt-6" action={<span className="text-xs text-slate">fixing one fixes every play with that name</span>}>
             <Panel className="divide-y divide-line">
               {review.map((r) => (
-                <ReviewRow key={r.gameName} gameName={r.gameName} count={r.count} games={games} />
+                <ReviewRow key={r.gameName} gameName={r.gameName} count={r.count} games={games} canSearchBgg={hasBggToken()} />
               ))}
             </Panel>
           </Section>
@@ -113,7 +114,7 @@ async function Plays({ searchParams }: { searchParams: PageProps<"/plays">["sear
             <span className="hidden group-open:inline">Log a play</span>
           </summary>
           <div className="border-t border-line p-4">
-            <LogPlayForm games={games} players={players} canPost={canPost} nightNames={nightNames} />
+            <LogPlayForm games={games} players={players} canPost={canPost} nightNames={nightNames} canSearchBgg={hasBggToken()} />
           </div>
         </details>
 
