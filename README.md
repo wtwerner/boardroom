@@ -53,7 +53,7 @@ Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) �
 | --- | --- | --- |
 | **[Vercel](https://vercel.com)** | Hosting and the nightly sync. The Hobby plan is enough | Free |
 | **[Turso](https://turso.tech)** | The database | Free tier |
-| **A mail server** | Optional: any SMTP account, for reminders, news about events and forgotten passwords. Without one the site works, and people look at it for what's on | Often free |
+| **A mail server** | Optional: any SMTP account, for reminders, news about events and forgotten passwords. Set it on Group settings once the site's up. Without one the site works, and people look at it for what's on | Often free |
 | **Discord** | Optional: a server for the group, and a Discord application you create, for signing in and a bot | Free |
 | **BoardGameGeek API token** | Optional: syncs collections automatically. Approval takes a week or more, so [ask for one](#1-ask-boardgamegeek-for-an-api-token) first. Until then, collections can be uploaded as a CSV export | Free, non-commercial use |
 | **Anthropic API key** | Optional, for Claude's picks and reading hand-written play posts that don't follow the template | Pay as you go |
@@ -87,7 +87,7 @@ The button copies this repo into your GitHub account and asks for the variables 
 | `BETTER_AUTH_SECRET`, `CRON_SECRET` | Random secrets: `openssl rand -base64 32` for each |
 | `SETUP_CODE` | A code you make up, 12 characters or more, and type once to make the first account, so nobody else who finds the site can. Not needed when people sign in with Discord |
 | `DATABASE_URL`, `DATABASE_AUTH_TOKEN` | From step 2 |
-| `SMTP_URL`, `EMAIL_FROM` | Optional: sends email. `smtps://user:password@host:465` (with any special characters in the password percent-encoded), and who it's from: `Boardroom <games@example.com>` |
+| `SMTP_URL`, `EMAIL_FROM` | Optional, and easier set on Group settings instead (see below). Sends email: `smtps://user:password@host:465` (with any special characters in the password percent-encoded), and who it's from: `Boardroom <games@example.com>`. A mail server saved on Group settings wins over these |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | Optional: the Discord application and the group's server (see [Adding Discord](#adding-discord)) |
 | `BGG_API_TOKEN` | Optional: from step 1 |
 | `ANTHROPIC_API_KEY` | Optional: lets an admin turn Claude on in Group settings. Create it in a workspace of its own with a monthly spend limit, and mark it Sensitive in Vercel |
@@ -126,6 +126,8 @@ Open the site. It asks for your name, email, a password and the setup code, and 
 | Announcements channel | none | A chat channel each kind of night is announced in, with its details and a link to its post, for events channels people don't read as they chat (a forum, say). The announcement takes the night's ping |
 | Ping when an event is posted | nobody | Who a night's post (or its announcement, when there is one) pings when it first goes up: @here, @everyone or a role. A night still picking its date pings when its date's set instead |
 | Welcome channel | the usual place | Where someone invited to the core group's nights is greeted, instead of its announcements, events or plays channel (see [Inviting people](docs/discord-setup.md#part-5-inviting-people-to-the-core-groups-nights-optional)) |
+
+**Email** is on the same page: the mail server's name, port, username and password, and who emails come from. Saving it signs in and sends you a test email first, and nothing's saved if that fails. The password is stored encrypted with `BETTER_AUTH_SECRET` and never shown again, so changing that secret means typing it in again. Resend's free plan suits a group with a domain of its own (`smtp.resend.com`, username `resend`, an API key as the password); without one, a Gmail address and an [app password](https://myaccount.google.com/apppasswords) work.
 
 The Discord settings pick from the server's channels and roles, so they only show once the bot is in the server. Admins can make other members admins on the same page. A change shows across the site straight away, with no redeploy.
 

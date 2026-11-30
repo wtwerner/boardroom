@@ -162,7 +162,7 @@ export function capabilities(names: { core: string; casual: string }, { discord 
       casual: "no",
       actions: ["wantGame", "unwantGame", "takeOffBuyList", "addSuggestion", "askClaudeForPicks"],
     },
-    { area: "Admin", what: "Group settings, and who's an admin", admin: "yes", member: "no", casual: "no", actions: ["saveGroupSettings", "setAdmin"] },
+    { area: "Admin", what: "Group settings, and who's an admin", admin: "yes", member: "no", casual: "no", actions: ["saveGroupSettings", "saveMailServerSettings", "removeMailServer", "setAdmin"] },
     { area: "Admin", what: "Invite people, and move them up, down or off the site", admin: "yes", member: "no", casual: "no", actions: ["welcomeToGroup", "makeInvite", "closeInvite", "makePasswordLink", "setAccess", "matchDiscordRole"] },
   ];
 }

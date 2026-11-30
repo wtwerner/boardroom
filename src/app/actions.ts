@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
-import { CASUAL_NIGHT, CLAUDE_IDEAS_PER_DAY, DEMO, DISCORD_BOT, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TIME_ZONE } from "@/config";
+import { AUTH_SECRET, CASUAL_NIGHT, CLAUDE_IDEAS_PER_DAY, DEMO, DISCORD_BOT, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import { ACCESS, type Access, DATE_ANSWERS, MEEPLE_COLORS, MUST_PLAY_LIMIT, NIGHTS, type Night, POLL_MAX_DATES, RSVP_STATUSES, type RsvpStatus, SENTIMENTS, TIERS, type Tier } from "@/db/enums";
 import { claudeReady, pickForNight, recommendPurchases, type NightPicks } from "@/lib/ai";
@@ -26,7 +26,10 @@ import { nightsVersion } from "@/lib/events";
 import { replaceTier } from "@/lib/tier";
 import { type CurrentUser, PREVIEW_COOKIE, requireAdmin, requireMember, requireUser, seesNight } from "@/lib/session";
 import { SETTING_KEYS, type SettingKey, checkSettings } from "@/lib/settings";
-import { SETTINGS_TAG, saveSettings } from "@/lib/settings-store";
+import { SETTINGS_TAG, readMailServer, saveMailServer, saveSettings } from "@/lib/settings-store";
+import { MAIL_SERVER_FIELDS, type MailServerField, type StoredMailServer, checkMailServer, resolveMail, savedServer, seal } from "@/lib/mail-server";
+import { emailReady, tryMailServer } from "@/lib/email";
+import { buildEmail, mailServerTest } from "@/lib/email-message";
 import { zonedToUtc } from "@/lib/nights";
 import { inSentence } from "@/lib/text";
 import { answerBringAsk as saveBringAnswer, cancelNight, reopenNight as saveReopenedNight, createNight, deleteNight as removeNight, editNight, leaveNights, ownNight, playerForDiscordUser, playerForUser, playerNamed, setRsvp as saveRsvp, titleForGame, waitingFor } from "@/lib/night-store";
@@ -34,7 +37,7 @@ import { playerLinkedLater, removePost, syncNightPostLater } from "@/lib/night-p
 import { canWelcome, welcomeCandidate, welcomeName, welcomeToGroup as welcome } from "@/lib/welcome";
 import { accessChangeRefusal } from "@/lib/access";
 import { changeEmail, closeInvite as saveInviteClosed, makeInvite as saveInvite, makePasswordLink as savePasswordLink, sendConfirmation as emailConfirmation } from "@/lib/account-store";
-import { EmailInput } from "@/lib/join";
+import { EmailInput, isPlaceholderEmail } from "@/lib/join";
 import { canEmailAny, emailBeforeDelete, emailBringAsk, emailMadeMember } from "@/lib/event-email";
 import { addPollDate, createPoll, dateFellThrough as saveFellThrough, loadPoll, noDatesWork as saveNoDates, nudgeWaiting, ownPoll, setDecideBy, reopenPoll as saveReopened, setDateAnswer as saveDateAnswer, setPollDate as saveDate } from "@/lib/poll-store";
 import { announceDateSetLater, announceFellThroughLater, answeredLater, nudgeLater } from "@/lib/poll-post";
@@ -538,6 +541,54 @@ export async function saveGroupSettings(_prev: GroupSettingsResult | null, form:
       }
     }
     return { ok: true, message: "Saved." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export type MailServerResult = ActionResult | { ok: false; error: string; fields: Partial<Record<MailServerField, string>> };
+
+/**
+ * Save the mail server from Group settings. It's tried first, with a test email to the admin
+ * saving it, and only saved if that works. The password is sealed with the site's secret.
+ */
+export async function saveMailServerSettings(_prev: MailServerResult | null, form: FormData): Promise<MailServerResult> {
+  try {
+    const me = await requireAdmin();
+    if (!AUTH_SECRET) return { ok: false, error: "The site needs BETTER_AUTH_SECRET set before it can keep a password." };
+    if (!SITE_URL) return { ok: false, error: "The site needs its address (BETTER_AUTH_URL) before it can send email, for the links in them." };
+
+    const input = Object.fromEntries(MAIL_SERVER_FIELDS.map((k) => [k, form.get(k)]));
+    const checked = checkMailServer(input, savedServer(await readMailServer(), AUTH_SECRET));
+    if (!checked.ok) return { ok: false, error: "Some of those need fixing first.", fields: checked.errors };
+
+    const server = checked.server;
+    const sealed: StoredMailServer = { ...server, pass: seal(server.pass, AUTH_SECRET) };
+    const mail = resolveMail(sealed, {}, { secret: AUTH_SECRET, siteUrl: SITE_URL, siteName: SITE_NAME })!;
+
+    const [u] = await db.select({ name: schema.user.name, email: schema.user.email }).from(schema.user).where(eq(schema.user.id, me.id));
+    const to = u && !isPlaceholderEmail(u.email) ? u.email : null;
+    const problem = await tryMailServer(
+      mail,
+      to ? { address: to, email: buildEmail(mailServerTest({ name: u.name, siteName: SITE_NAME }, { url: `${SITE_URL}/settings/group#email` }), { siteName: SITE_NAME }) } : null,
+    );
+    if (problem) return { ok: false, error: `Not saved. ${problem}` };
+
+    await saveMailServer(sealed);
+    updateTag(SETTINGS_TAG);
+    return { ok: true, message: to ? `Saved. A test email is on its way to ${to}.` : "Saved. The server signed you in fine." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Stop using the mail server saved on Group settings. With SMTP_URL set, the site goes back to that */
+export async function removeMailServer(): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    await saveMailServer(null);
+    updateTag(SETTINGS_TAG);
+    return { ok: true, message: emailReady() ? "Removed. The site's back to SMTP_URL." : "Removed. The site won't email anyone." };
   } catch (err) {
     return fail(err);
   }

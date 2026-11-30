@@ -305,3 +305,10 @@ export const confirmEmail = (n: { name: string; siteName: string; password: bool
   lines: [`Once it's confirmed, you'll get emails about events${n.password ? " and can reset your password if you forget it" : ""}. If you didn't create this account, you can ignore this email.`],
   action: { label: "Confirm email", url: f.url },
 });
+
+/** Sent to the admin setting up a mail server, to show it works */
+export const mailServerTest = (n: { name: string; siteName: string }, f: Pick<Frame, "url">): Draft => ({
+  subject: `Email works on ${n.siteName}`,
+  intro: `Hi ${n.name}, this is the test email from Group settings. It went through, so the site can email people now.`,
+  action: { label: "Back to Group settings", url: f.url },
+});
