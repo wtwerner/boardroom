@@ -19,6 +19,32 @@ function snapshot(form: HTMLFormElement) {
   return JSON.stringify([...new FormData(form).entries()].filter(([, v]) => typeof v === "string"));
 }
 
+/** Forms on the page with changes not saved yet */
+const unsaved = new Set<HTMLFormElement>();
+
+/**
+ * What would take someone off Settings without saving: a link to another page, or anything marked
+ * `data-leaves` (Start preview, Sign out). Other forms save in place, and closing the tab is
+ * beforeunload's.
+ */
+function guardLeaving(e: Event) {
+  if (!unsaved.size) return;
+  const el = e.target as Element | null;
+  if (e.type === "submit") {
+    if (!el?.matches?.("[data-leaves]")) return;
+  } else if (!el?.closest?.("[data-leaves]")) {
+    const link = el?.closest?.("a[href]") as HTMLAnchorElement | null;
+    if (!link || link.target === "_blank") return;
+    const to = new URL(link.href, window.location.href);
+    // Another section of this page is fine
+    if (to.origin === window.location.origin && to.pathname === window.location.pathname) return;
+  }
+  if (!window.confirm("You have changes that aren't saved. Leave without saving?")) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}
+
 /**
  * One section of Group settings, saved on its own: only its fields are sent, and the rest keep
  * their values. The save bar shows once something's changed, with a way back to what's saved.
@@ -39,10 +65,24 @@ export function SettingsForm({ saved, readOnly, children }: { saved: unknown; re
   }, [version]);
 
   useEffect(() => {
-    if (!dirty) return;
+    const el = form.current;
+    if (!dirty || !el) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    if (!unsaved.size) {
+      // Capturing, so it's asked before a link's own click handler navigates
+      document.addEventListener("click", guardLeaving, true);
+      document.addEventListener("submit", guardLeaving, true);
+    }
+    unsaved.add(el);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      unsaved.delete(el);
+      if (!unsaved.size) {
+        document.removeEventListener("click", guardLeaving, true);
+        document.removeEventListener("submit", guardLeaving, true);
+      }
+    };
   }, [dirty]);
 
   // After React has put the change in place (a toggle's hidden field, a field that appears)

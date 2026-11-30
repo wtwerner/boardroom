@@ -72,7 +72,7 @@ export async function PeopleAndAccess() {
       </dl>
 
       {PASSWORD_SIGN_IN && (
-        <Section level={4} id="invite" title="Invite people" className="scroll-mt-20 md:scroll-mt-6">
+        <Section level={4} id="invite" title="Invite people" className="scroll-mt-20 lg:scroll-mt-6">
           <p className="mb-3 max-w-2xl text-sm text-slate">
             {DISCORD_SIGN_IN ? "For people who aren't in Discord: " : ""}
             {DISCORD_SIGN_IN ? "make" : "Make"} a link and share it wherever the group talks. Whoever opens it creates an account with email and a password.

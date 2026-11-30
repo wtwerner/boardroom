@@ -360,6 +360,7 @@ export function SignOutButton() {
   return (
     <button
       type="button"
+      data-leaves
       className={buttonClass("ghost", "-ml-3")}
       onClick={async () => {
         await authClient.signOut();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 
 export type NavGroup = { title: string; items: { id: string; label: string }[] };
@@ -16,6 +16,8 @@ let jumpedFor: string | null = null;
 export function SettingsNav({ groups }: { groups: NavGroup[] }) {
   const [active, setActive] = useState<string | null>(null);
   const key = groups.flatMap((g) => g.items.map((i) => i.id)).join(",");
+  // The #section a link asked for, worked out once per visit: undefined until then, null when there's none (or it's been reached)
+  const target = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     const ids = key.split(",");
@@ -29,16 +31,22 @@ export function SettingsNav({ groups }: { groups: NavGroup[] }) {
     );
 
     // Sections stream in after the page: watch each as it arrives, and go to the one a link asked
-    // for (an email's /settings#email) once it's here
-    let target: string | null = null;
-    if (jumpedFor !== window.location.href) {
-      jumpedFor = window.location.href;
-      try {
-        target = decodeURIComponent(window.location.hash.slice(1)) || null;
-      } catch {
-        // A mangled link (#%E0): stay at the top
+    // for (an email's /settings#email). Sections still loading above it push it down as they come,
+    // so keep it in view until they're all here, or until the reader scrolls for themselves
+    if (target.current === undefined) {
+      target.current = null;
+      if (jumpedFor !== window.location.href) {
+        jumpedFor = window.location.href;
+        try {
+          target.current = decodeURIComponent(window.location.hash.slice(1)) || null;
+        } catch {
+          // A mangled link (#%E0): stay at the top
+        }
       }
     }
+    const letGo = () => {
+      target.current = null;
+    };
     const look = () => {
       for (const id of ids) {
         const el = document.getElementById(id);
@@ -47,18 +55,19 @@ export function SettingsNav({ groups }: { groups: NavGroup[] }) {
           observer.observe(el);
         }
       }
-      if (target) {
-        const el = document.getElementById(target);
-        if (el) {
-          el.scrollIntoView();
-          target = null;
-        }
+      if (target.current) document.getElementById(target.current)?.scrollIntoView();
+      // Everything's here (sections whose content is still loading show a skeleton)
+      if (watched.size === ids.length && !document.querySelector("[data-settings-loading]")) {
+        letGo();
+        arrivals.disconnect();
       }
     };
-    look();
     const arrivals = new MutationObserver(look);
+    look();
     arrivals.observe(document.body, { childList: true, subtree: true });
-    const stop = setTimeout(() => arrivals.disconnect(), 15_000);
+    window.addEventListener("wheel", letGo, { passive: true, once: true });
+    window.addEventListener("touchstart", letGo, { passive: true, once: true });
+    window.addEventListener("keydown", letGo, { once: true });
 
     // The last section may be too short to reach the band: at the bottom of the page, it's the one
     const atBottom = () => {
@@ -71,16 +80,21 @@ export function SettingsNav({ groups }: { groups: NavGroup[] }) {
     return () => {
       observer.disconnect();
       arrivals.disconnect();
-      clearTimeout(stop);
       window.removeEventListener("scroll", atBottom);
+      window.removeEventListener("wheel", letGo);
+      window.removeEventListener("touchstart", letGo);
+      window.removeEventListener("keydown", letGo);
     };
   }, [key]);
 
   const go = (id: string) => {
+    target.current = null;
     setActive(id);
     document.getElementById(id)?.scrollIntoView();
     history.replaceState(null, "", `#${id}`);
+    jumpedFor = window.location.href;
   };
+  const here = groups.flatMap((g) => g.items).find((i) => i.id === active);
 
   return (
     <>
@@ -89,14 +103,15 @@ export function SettingsNav({ groups }: { groups: NavGroup[] }) {
         <label className="sr-only" htmlFor="settings-jump">
           Jump to a section
         </label>
+        {/* Always on its first line, which says where you are, so choosing any section (the one you're in too) goes there */}
         <select
           id="settings-jump"
-          value={active ?? ""}
+          value=""
           onChange={(e) => e.target.value && go(e.target.value)}
           className="w-full rounded-lg border border-line bg-card px-3 py-2 text-sm font-medium"
         >
           <option value="" disabled>
-            Jump to…
+            {here ? `${here.label} · Jump to…` : "Jump to…"}
           </option>
           {groups.map((g) => (
             <optgroup key={g.title} label={g.title}>

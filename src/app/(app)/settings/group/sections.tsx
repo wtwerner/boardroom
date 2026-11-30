@@ -9,6 +9,7 @@ import { emailReady } from "@/lib/email";
 import { mailServerForm } from "@/lib/mail-server";
 import { localDate } from "@/lib/nights";
 import { getWeighedGames } from "@/lib/queries";
+import { canManageGroup, requireUser } from "@/lib/session";
 import { readMailServer } from "@/lib/settings-store";
 import { SETUP_DOCS, siteProgress, siteSteps } from "@/lib/site-setup";
 import { getSiteFacts } from "@/lib/site-setup-store";
@@ -31,18 +32,34 @@ export function groupSections() {
   ];
 }
 
+/** What a section shows while it loads. Settings' list waits for these to go before it stops keeping a linked section in view */
+export function Loading({ className = "h-40" }: { className?: string }) {
+  return (
+    <div data-settings-loading>
+      <Skeleton className={className} />
+    </div>
+  );
+}
+
 /** One section: its heading, and its content streaming in on its own */
 function Part({ id, title, intro, children }: { id: string; title: string; intro?: ReactNode; children: ReactNode }) {
   return (
-    <Section id={id} title={title} level={3} className="scroll-mt-20 md:scroll-mt-6">
+    <Section id={id} title={title} level={3} className="scroll-mt-20 lg:scroll-mt-6">
       {intro && <p className="-mt-1 mb-3 text-sm text-slate">{intro}</p>}
-      <Suspense fallback={<Skeleton className="h-40" />}>{children}</Suspense>
+      <Suspense fallback={<Loading />}>{children}</Suspense>
     </Section>
   );
 }
 
+/** Admins only (or every member, while nobody is one). The page shows these to them, and they check again */
+async function mayManage() {
+  const me = await requireUser();
+  return me.access === "member" && (await canManageGroup());
+}
+
 /** Everything an admin sets for the group, each part saved on its own */
-export function GroupSettings({ meId }: { meId: string }) {
+export async function GroupSettings({ meId }: { meId: string }) {
+  if (!(await mayManage())) return null;
   const titles = Object.fromEntries(groupSections().map((s) => [s.id, s.label]));
   return (
     <>
@@ -75,10 +92,10 @@ export function GroupSettings({ meId }: { meId: string }) {
 
 /** The checklist for getting a new site running, above the group's settings until it's done */
 export async function SetupChecklist() {
-  if (DEMO) return null;
+  if (DEMO || !(await mayManage())) return null;
   const steps = siteSteps(await getSiteFacts());
   return (
-    <div id="setup" className="scroll-mt-20 md:scroll-mt-6">
+    <div id="setup" className="scroll-mt-20 lg:scroll-mt-6">
       <SiteChecklist steps={steps} progress={siteProgress(steps)} />
     </div>
   );

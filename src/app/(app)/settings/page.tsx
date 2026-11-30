@@ -17,7 +17,7 @@ import { anyServerMemberCanSignIn, postsNights } from "@/lib/discord";
 import { BgaForm, BggForm, CalendarSync, ColorPicker, CsvForm, RenamePlayerForm, SignOutButton } from "./settings-forms";
 import { type NavGroup, SettingsNav } from "./settings-nav";
 import { PeopleAndAccess } from "./access/people";
-import { GroupSettings, SetupChecklist, groupSections } from "./group/sections";
+import { GroupSettings, Loading, SetupChecklist, groupSections } from "./group/sections";
 import { Players } from "./players/section";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -94,11 +94,18 @@ async function Settings() {
         {member && anyServerMemberCanSignIn() && (
           <p role="note" className="rounded-xl border border-meeple-yellow/60 bg-meeple-yellow/10 px-4 py-3 text-sm">
             <strong>Anyone in the Discord server can sign in here</strong>, and everyone who signs in can edit and delete plays. That&apos;s fine if the server is
-            just your group. If it isn&apos;t, give the group a role and {canManage ? "choose it" : "ask an admin to choose it"} as the{" "}
-            <a href="#discord" className="text-accent underline-offset-4 hover:underline">
-              member role
-            </a>
-            .
+            just your group. If it isn&apos;t, give the group a role and{" "}
+            {canManage ? (
+              <>
+                choose it as the{" "}
+                <a href="#discord" className="text-accent underline-offset-4 hover:underline">
+                  member role
+                </a>
+                .
+              </>
+            ) : (
+              "ask an admin to choose it as the member role."
+            )}
           </p>
         )}
         {setup && !setup.ready && (
@@ -124,7 +131,7 @@ async function Settings() {
             walks you through rating and ranking games, and adding your BGG collection and Board Game Arena name.
           </PartHeading>
 
-        <Section id="you" title={me.playerId ? "Name and color" : "Color"} level={3} className="scroll-mt-20 md:scroll-mt-6">
+        <Section id="you" title={me.playerId ? "Name and color" : "Color"} level={3} className="scroll-mt-20 lg:scroll-mt-6">
           <Panel className="space-y-4 p-4">
             {me.playerId && (
               <div>
@@ -142,7 +149,7 @@ async function Settings() {
         </Section>
 
         {showAccount && account && (
-          <Section id="email" title="Sign-in and email" level={3} className="scroll-mt-20 md:scroll-mt-6">
+          <Section id="email" title="Sign-in and email" level={3} className="scroll-mt-20 lg:scroll-mt-6">
             <Panel className="space-y-5 p-4">
               {hasPassword && PASSWORD_SIGN_IN && (
                 <>
@@ -182,7 +189,7 @@ async function Settings() {
         )}
 
         {me.playerId && (
-          <Section id="calendar" title="Calendar" level={3} className="scroll-mt-20 md:scroll-mt-6">
+          <Section id="calendar" title="Calendar" level={3} className="scroll-mt-20 lg:scroll-mt-6">
             <Panel className="space-y-3 p-4">
               <p className="text-sm text-slate">Get every event you say Going or Maybe to in your phone&apos;s calendar. It updates when an event moves or is called off.</p>
               <CalendarSync hasLink={Boolean(myCalendar?.calendarToken)} />
@@ -190,7 +197,7 @@ async function Settings() {
           </Section>
         )}
 
-        <Section id="bgg" title="BoardGameGeek collection" level={3} className="scroll-mt-20 md:scroll-mt-6">
+        <Section id="bgg" title="BoardGameGeek collection" level={3} className="scroll-mt-20 lg:scroll-mt-6">
           <Panel className="space-y-5 p-4">
             <p className="text-sm text-slate">The games you own, from your collection on boardgamegeek.com.</p>
             <div>
@@ -214,7 +221,7 @@ async function Settings() {
           </Panel>
         </Section>
 
-        <Section id="bga" title="Board Game Arena" level={3} className="scroll-mt-20 md:scroll-mt-6">
+        <Section id="bga" title="Board Game Arena" level={3} className="scroll-mt-20 lg:scroll-mt-6">
           <Panel className="p-4">
             <p className="mb-3 text-sm text-slate">Your name on boardgamearena.com, for playing online. It&apos;s a different site from BoardGameGeek.</p>
             <BgaForm username={bga?.username ?? null} premium={bga?.premium ?? false} />
@@ -254,38 +261,38 @@ async function Settings() {
               </p>
             )}
             {canManage && (
-              <Suspense fallback={<Skeleton className="h-64" />}>
+              <Suspense fallback={<Loading className="h-64" />}>
                 <SetupChecklist />
               </Suspense>
             )}
             {canManage && <GroupSettings meId={me.id} />}
 
-            <Section id="players" title="Players" level={3} className="scroll-mt-20 md:scroll-mt-6">
+            <Section id="players" title="Players" level={3} className="scroll-mt-20 lg:scroll-mt-6">
               <p className="-mt-1 mb-4 text-sm text-slate">
                 Everyone in the play log. Any member can merge two names for one person, split one name between two people, or fix a guest&apos;s name.
               </p>
-              <Suspense fallback={<Skeleton className="h-64" />}>
+              <Suspense fallback={<Loading className="h-64" />}>
                 <Players myPlayerId={me.playerId} />
               </Suspense>
             </Section>
 
             {canManage && (
-              <Section id="people" title="People and access" level={3} className="scroll-mt-20 md:scroll-mt-6">
-                <Suspense fallback={<Skeleton className="h-64" />}>
+              <Section id="people" title="People and access" level={3} className="scroll-mt-20 lg:scroll-mt-6">
+                <Suspense fallback={<Loading className="h-64" />}>
                   <PeopleAndAccess />
                 </Suspense>
               </Section>
             )}
 
             {CASUAL_NIGHT && (
-              <Section id="preview" title={`See it as a ${inSentence(NIGHT_NAMES.casual)} player`} level={3} className="scroll-mt-20 md:scroll-mt-6">
+              <Section id="preview" title={`See it as a ${inSentence(NIGHT_NAMES.casual)} player`} level={3} className="scroll-mt-20 lg:scroll-mt-6">
                 <Panel className="space-y-3 p-4">
                 <p className="text-sm text-slate">
                   What someone with a {inSentence(NIGHT_NAMES.casual)} account sees: everything except the {inSentence(NIGHT_NAMES.core)}&apos;s events, plays and group
                   list, with their own ratings and collection.
                   While you look, you can only do what they can. Only you see this, and a bar at the top takes you back.
                 </p>
-                <form action={previewCasual.bind(null, true)}>
+                <form action={previewCasual.bind(null, true)} data-leaves>
                   <button className={buttonClass("secondary")}>Start preview</button>
                 </form>
                 </Panel>

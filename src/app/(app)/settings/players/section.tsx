@@ -20,7 +20,7 @@ export async function Players({ myPlayerId }: { myPlayerId: number | null }) {
 
   return (
     <div className="space-y-8">
-      <Section id="everyone" title={`People in the play log (${players.length})`} level={4} className="scroll-mt-20 md:scroll-mt-6">
+      <Section id="everyone" title={`People in the play log (${players.length})`} level={4} className="scroll-mt-20 lg:scroll-mt-6">
         {DISCORD_BOT && (
           <p className="mb-3 text-sm text-slate">
             Link each person to their Discord account so plays posted from here tag them. People @-mentioned in imported posts are linked already, and members are
@@ -43,7 +43,7 @@ export async function Players({ myPlayerId }: { myPlayerId: number | null }) {
         </Panel>
       </Section>
 
-      <Section id="merge" title="Merge two names" level={4} className="scroll-mt-20 md:scroll-mt-6">
+      <Section id="merge" title="Merge two names" level={4} className="scroll-mt-20 lg:scroll-mt-6">
         <p className="mb-2 text-sm text-slate">
           Use this when one person is in the log under two names, like &ldquo;Alex&rdquo; in old posts and &ldquo;alexb&rdquo; after signing in. Their plays move to the
           second name.
@@ -51,7 +51,7 @@ export async function Players({ myPlayerId }: { myPlayerId: number | null }) {
         <MergePlayersForm players={players.map((p) => ({ id: p.id, name: p.label, isMember: Boolean(p.userId) }))} myPlayerId={myPlayerId} />
       </Section>
 
-      <Section id="split" title="Split a name" level={4} className="scroll-mt-20 md:scroll-mt-6">
+      <Section id="split" title="Split a name" level={4} className="scroll-mt-20 lg:scroll-mt-6">
         <p className="mb-2 text-sm text-slate">
           A play that just says &ldquo;Casey&rdquo; goes to the Casey who&apos;s played before, even if it was someone new. Pick the name, tick the nights that were
           someone else, and give them their own name.
@@ -59,7 +59,7 @@ export async function Players({ myPlayerId }: { myPlayerId: number | null }) {
         <SplitPlayerForm players={players.filter((p) => (plays.get(p.id) ?? 0) > 1).map((p) => ({ id: p.id, name: p.name, label: p.label }))} />
       </Section>
 
-      <Section id="rename" title="Fix a name" level={4} className="scroll-mt-20 md:scroll-mt-6">
+      <Section id="rename" title="Fix a name" level={4} className="scroll-mt-20 lg:scroll-mt-6">
         <p className="mb-2 text-sm text-slate">
           For guests and anyone who hasn&apos;t signed in. Old posts with the old name still match. If two people share a name, add a last initial.
         </p>
