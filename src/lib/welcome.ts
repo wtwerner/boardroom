@@ -48,11 +48,11 @@ export async function welcomeCandidate(discordId: string) {
 
 export async function welcomeToGroup(discordId: string, by: { name: string; userId: string | null; discordId: string | null }): Promise<WelcomeResult> {
   if (!canWelcome()) throw new Error("Inviting people needs the bot in the server (DISCORD_BOT_TOKEN and DISCORD_GUILD_ID).");
+  // Someone already in still gets the rest (their account, the hello and the DM), as a nudge to get set up
   const member = await welcomeCandidate(discordId);
-  if (member.already) throw new Error(alreadyIn(member.name));
 
   const roleName = await memberRoleName().catch(() => null);
-  if (hasMemberRole()) {
+  if (hasMemberRole() && !member.already) {
     try {
       await giveMemberRole(discordId, `Invited by ${by.name} on ${SITE_NAME}`);
     } catch (err) {
@@ -78,6 +78,7 @@ export async function welcomeToGroup(discordId: string, by: { name: string; user
     name: member.name,
     by: { name: by.name, discordId: by.discordId },
     roleName,
+    hadRole: member.already,
     siteName: SITE_NAME,
     setupUrl: SITE_URL ? `${SITE_URL}/welcome` : null,
     eventsChannelId: postsNights("core") ? eventsChannel("core") : null,
@@ -106,7 +107,7 @@ export async function welcomeToGroup(discordId: string, by: { name: string; user
     ),
   ]);
 
-  return { name: member.name, role: hasMemberRole() ? "given" : "none", roleName, post, dm, setupUrl: w.setupUrl };
+  return { name: member.name, role: !hasMemberRole() ? "none" : member.already ? "had" : "given", roleName, post, dm, setupUrl: w.setupUrl };
 }
 
 /** "Casey already has the role", or without a role, "Casey's already signed up" */

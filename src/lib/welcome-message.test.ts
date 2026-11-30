@@ -37,6 +37,13 @@ describe("welcomePost", () => {
     expect(componentText(welcomePost({ ...casey, coreNight: null }).components)).toContain("gave you the **Strategy** role. Sign in");
   });
 
+  it("doesn't say it gave the role to someone who had it already", () => {
+    const text = componentText(welcomePost({ ...casey, hadRole: true }).components);
+    expect(text).toContain("<@100000000000000001> invited you to **Strategy** events. Sign in");
+    expect(text).not.toContain("gave you");
+    expect(componentText(welcomeDm({ ...casey, hadRole: true, coreNight: null }).components)).toContain("Sam invited you. It also gets you into Boardroom");
+  });
+
   it("links to the setup page when the site's address is known", () => {
     expect(button(welcomePost(casey))).toMatchObject({ url: "https://boardroom.example/welcome" });
     expect(button(welcomePost({ ...casey, setupUrl: null }))).toBeUndefined();
@@ -71,6 +78,10 @@ describe("welcomeSummary", () => {
 
   it("names them in whichever step comes first", () => {
     expect(welcomeSummary({ ...done, role: "none" }, () => "Discord")).toBe("Done: said hi to Casey in Discord and DMed them the setup link.");
+  });
+
+  it("leaves the role out for someone who had it already", () => {
+    expect(welcomeSummary({ ...done, role: "had" }, () => "Discord")).toBe("Done: said hi to Casey in Discord and DMed them the setup link.");
   });
 
   it("says what didn't work, with the link to send by hand", () => {

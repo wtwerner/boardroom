@@ -334,9 +334,12 @@ async function welcomeCommand(i: Interaction) {
   const target = i.data?.target_id;
   if (!target) return reply("Right-click someone in the server to invite them.");
   const member = await welcomeCandidate(target);
-  if (member.already) return reply(escape(alreadyIn(member.name)));
   const role = SETTINGS.memberRole;
-  const question = role ? `Give **${escape(member.name)}** the <@&${role}> role?` : `Invite **${escape(member.name)}**?`;
+  const question = member.already
+    ? `${escape(alreadyIn(member.name))} Invite them anyway?`
+    : role
+      ? `Give **${escape(member.name)}** the <@&${role}> role?`
+      : `Invite **${escape(member.name)}**?`;
   return ask(`${question} The bot will say hi in the channel and DM them a link to get set up.`, [
     { label: `Invite ${member.name}`.slice(0, 80), customId: actionId({ kind: "welcome", userId: target }) },
   ]);

@@ -85,6 +85,8 @@ Everyone in the server can come to the casual night. When one of them wants in o
 - DMs them the setup steps and a link to the site's setup page (`/welcome`);
 - lists them on People as invited until they sign in, when their plays from the logs come with them.
 
+Someone who already has the role can be invited too, as a nudge: the right-click command asks first, then skips the role and does the rest.
+
 To turn it on:
 
 1. Giving the role needs the bot's role to have **Manage Roles** and to sit **above** the member role in **Server Settings → Roles** (Discord only lets a role hand out roles below it). The owner can authorize this invite link, which adds Manage Roles to what the bot already has, then drag the bot's role above the member role:
