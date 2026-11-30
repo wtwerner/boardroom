@@ -51,7 +51,7 @@ export async function setUpSite(_prev: SignInResult | null, form: FormData): Pro
   } catch (err) {
     return failed(err);
   }
-  redirect("/settings/group");
+  redirect("/settings#setup");
 }
 
 export async function joinGroup(token: string, _prev: SignInResult | null, form: FormData): Promise<SignInResult> {

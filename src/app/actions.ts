@@ -565,7 +565,7 @@ export async function saveMailServerSettings(_prev: MailServerResult | null, for
     const to = u && !isPlaceholderEmail(u.email) ? u.email : null;
     const problem = await tryMailServer(
       mail,
-      to ? { address: to, email: buildEmail(mailServerTest({ name: u.name, siteName: SITE_NAME }, { url: `${SITE_URL}/settings/group/email` }), { siteName: SITE_NAME }) } : null,
+      to ? { address: to, email: buildEmail(mailServerTest({ name: u.name, siteName: SITE_NAME }, { url: `${SITE_URL}/settings#mail-server` }), { siteName: SITE_NAME }) } : null,
     );
     if (problem) return { ok: false, error: `Not saved. ${problem}` };
 

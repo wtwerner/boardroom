@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentProps, type SubmitEvent, type ReactNode, createContext, useCallback, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
+import { type ComponentProps, type SubmitEvent, type ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
 import { type GroupSettingsResult, saveGroupSettings } from "@/app/actions";
 import { buttonClass } from "@/components/ui";
@@ -14,14 +14,6 @@ const FormContext = createContext<{ errors: Errors; changed: () => void }>({ err
 /** For a field that changes the form's values without an input event of its own (a button that fills one in) */
 export const useFormChanged = () => useContext(FormContext).changed;
 
-/** Forms on the page with changes not yet saved, so leaving it can ask first */
-const unsaved = new Set<string>();
-
-/** Whether it's fine to leave the page: nothing unsaved, or the admin says so */
-export function confirmLeave() {
-  return unsaved.size === 0 || window.confirm("Leave without saving?");
-}
-
 /** Everything the form would send, to tell whether it's changed since it was saved */
 function snapshot(form: HTMLFormElement) {
   return JSON.stringify([...new FormData(form).entries()].filter(([, v]) => typeof v === "string"));
@@ -33,7 +25,6 @@ function snapshot(form: HTMLFormElement) {
  * `saved` is what's saved for these fields: when it changes (after a save), they start over from it.
  */
 export function SettingsForm({ saved, readOnly, children }: { saved: unknown; readOnly: boolean; children: ReactNode }) {
-  const id = useId();
   const form = useRef<HTMLFormElement>(null);
   const initial = useRef("");
   const [result, setResult] = useState<GroupSettingsResult | null>(null);
@@ -49,14 +40,10 @@ export function SettingsForm({ saved, readOnly, children }: { saved: unknown; re
 
   useEffect(() => {
     if (!dirty) return;
-    unsaved.add(id);
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
-    return () => {
-      unsaved.delete(id);
-      window.removeEventListener("beforeunload", warn);
-    };
-  }, [dirty, id]);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   // After React has put the change in place (a toggle's hidden field, a field that appears)
   const changed = useCallback(() => {
@@ -96,10 +83,10 @@ export function SettingsForm({ saved, readOnly, children }: { saved: unknown; re
 
   const errors = result && !result.ok && "fields" in result ? result.fields : {};
   return (
-    <form ref={form} onSubmit={submit} onInput={changed} onChange={changed} className="space-y-8">
+    <form ref={form} onSubmit={submit} onInput={changed} onChange={changed} className="space-y-6">
       <FormContext value={{ errors, changed }}>
         {/* Locked while saving, so nothing typed meanwhile is lost when the fields start over */}
-        <fieldset key={version} disabled={readOnly || pending} className="min-w-0 space-y-8">
+        <fieldset key={version} disabled={readOnly || pending} className="min-w-0 space-y-6">
           {children}
         </fieldset>
       </FormContext>
@@ -179,13 +166,13 @@ export function Toggle({ name, checked, onChange, label, children }: { name: str
   );
 }
 
-/** A section of a SettingsForm: a heading, a line on what it's for, and its fields in a panel */
-export function Group({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
+/** Part of a SettingsForm: a subheading and a line on what it's for (when it needs them), and its fields in a panel */
+export function Group({ title, intro, children }: { title?: string; intro?: ReactNode; children: ReactNode }) {
   return (
-    <section className="min-w-0">
-      <h2 className="font-wide text-lg">{title}</h2>
-      {intro && <p className="mt-1 text-sm text-slate">{intro}</p>}
-      <div className="mt-3 space-y-4 rounded-xl border border-line bg-card p-4">{children}</div>
-    </section>
+    <div className="min-w-0">
+      {title && <h4 className="mb-1 text-base font-semibold">{title}</h4>}
+      {intro && <p className="mb-3 text-sm text-slate">{intro}</p>}
+      <div className={clsx("space-y-4 rounded-xl border border-line bg-card p-4", title && !intro && "mt-2")}>{children}</div>
+    </div>
   );
 }
