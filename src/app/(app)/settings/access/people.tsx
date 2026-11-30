@@ -292,8 +292,9 @@ function notSignedInNote(someCant: boolean, core: string, casualName: string) {
 /** The nights the play logs have someone at in the last year, for a row about them */
 function nightsLine(n: { core: number; casual: number; last: string | null } | undefined, names: { core: string; casual: string }) {
   if (!n || (!n.core && !n.casual)) return "Not in any plays from the last year";
-  const part = (count: number, name: string) => count > 0 && `${count} ${name} ${count === 1 ? "night" : "nights"}`;
-  const parts = [part(n.casual, names.casual), part(n.core, names.core)].filter(Boolean).join(", ");
+  // The same words as an account's row: a night's name, plural by count
+  const part = (count: number, name: string) => count > 0 && `${count} ${name}${count === 1 ? "" : "s"}`;
+  const parts = [part(n.casual, names.casual), part(n.core, CASUAL_NIGHT ? names.core : "event")].filter(Boolean).join(", ");
   return n.last ? `${parts}, last ${formatDate(n.last, { month: "short", day: "numeric" })}` : parts;
 }
 
