@@ -3,7 +3,7 @@ import { Check, Minus } from "lucide-react";
 import { CASUAL_NIGHT, CASUAL_SIGN_IN, DEMO, DISCORD_BOT, DISCORD_SIGN_IN, GROUP_INVITE, NIGHT_NAMES, PASSWORD_SIGN_IN, TIME_ZONE } from "@/config";
 import type { Access } from "@/db/enums";
 import { Avatar, DemoNote, Empty, Meeple, Panel, Section, formatDate } from "@/components/ui";
-import { type Allowed, capabilities, roleMismatch } from "@/lib/access";
+import { type Allowed, capabilities, roleMismatch, signInAccess } from "@/lib/access";
 import { hasMemberRole, listGuildMembers } from "@/lib/discord";
 import { openInvites } from "@/lib/account-store";
 import { type AccessOverview, getAccessOverview, getPlayers } from "@/lib/queries";
@@ -23,7 +23,7 @@ type RoleState = { inServer: boolean; hasRole: boolean | null };
 export async function PeopleAndAccess() {
   const me = await requireUser();
   if (me.access !== "member" || !(await canManageGroup())) return null;
-  const [{ accounts, regulars }, server, invites, players] = await Promise.all([
+  const [{ accounts, regulars, withoutAccount }, server, invites, players] = await Promise.all([
     getAccessOverview(),
     listGuildMembers(),
     PASSWORD_SIGN_IN ? openInvites() : [],
@@ -46,6 +46,22 @@ export async function PeopleAndAccess() {
   const members = byAccess("member").sort((a, b) => Number(b.isAdmin) - Number(a.isAdmin) || a.name.localeCompare(b.name));
   const casual = byAccess("casual");
   const removed = byAccess("removed");
+  // Everyone in the Discord server who hasn't signed in, with what they'd get if they did and the nights the play logs have them at
+  const listServer = DISCORD_SIGN_IN && server.length > 0;
+  const signedIn = new Set(accounts.map((a) => a.discordId).filter(Boolean));
+  const nightsOf = new Map(withoutAccount.flatMap((p) => (p.discordId ? [[p.discordId, p] as const] : [])));
+  const notSignedIn = listServer
+    ? server
+        .filter((m) => !signedIn.has(m.id))
+        .map((m) => {
+          const nights = nightsOf.get(m.id);
+          const gets = signInAccess({ inServer: true, hasRole: m.hasRole, existing: null, casualSignIn: CASUAL_SIGN_IN, casualNight: CASUAL_NIGHT });
+          return { ...m, color: nights?.color ?? null, nights, gets: gets.ok ? gets.access : null };
+        })
+        .sort((a, b) => (b.nights ? b.nights.core + b.nights.casual : 0) - (a.nights ? a.nights.core + a.nights.casual : 0) || a.name.localeCompare(b.name))
+    : [];
+  // With the server listed, the regulars left are the ones who aren't in it, or whose plays aren't linked to their Discord
+  const regularsLeft = listServer ? regulars.filter((r) => !r.discordId || !discord.has(r.discordId)) : regulars;
   const mismatched = accounts.filter((a) => {
     const r = roleOf(a.discordId);
     return r?.inServer && roleMismatch(a.access, r.hasRole);
@@ -166,18 +182,38 @@ export async function PeopleAndAccess() {
         </Section>
       )}
 
-      {CASUAL_NIGHT && regulars.length > 0 && (
-        <Section level={4} title={`${NIGHT_NAMES.casual} regulars without an account`}>
+      {notSignedIn.length > 0 && (
+        <Section level={4} title={`In Discord, not signed in yet (${notSignedIn.length})`}>
+          <p className="mb-3 max-w-2xl text-sm text-slate">{notSignedInNote(notSignedIn.some((m) => !m.gets), names.core, casualName)}</p>
+          <Panel className="divide-y divide-line">
+            {notSignedIn.map((m) => (
+              <div key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm">
+                <Meeple color={m.color} />
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{m.name}</span>
+                  <span className="block text-xs text-slate">{nightsLine(m.nights, names)}</span>
+                </span>
+                <Chip tone={m.gets ? "ok" : "muted"}>{m.gets === "member" ? "Member" : m.gets === "casual" ? casualName : "Can't sign in"}</Chip>
+              </div>
+            ))}
+          </Panel>
+        </Section>
+      )}
+
+      {CASUAL_NIGHT && regularsLeft.length > 0 && (
+        <Section level={4} title={listServer ? `${NIGHT_NAMES.casual} regulars not in Discord` : `${NIGHT_NAMES.casual} regulars without an account`}>
           <p className="mb-3 max-w-2xl text-sm text-slate">
             Came twice or more in the last year.{" "}
             {PASSWORD_SIGN_IN
               ? "Invite one above, choosing their name in past plays, and those plays are theirs."
-              : CASUAL_SIGN_IN
-                ? "Once they're in the Discord server, they can sign in."
-                : `They could sign in once "${casualName} players can sign in" is on and they're in the Discord server.`}
+              : listServer
+                ? "They need an invite to the Discord server before they can sign in. Discord not linked means their plays don't say who they are in Discord, so they might be in it under another name."
+                : CASUAL_SIGN_IN
+                  ? "Anyone here who's in the Discord server can sign in with Discord now, and their plays come with them. The rest need an invite to the server first."
+                  : `They could sign in once "${casualName} players can sign in" is on and they're in the Discord server.`}
           </p>
           <Panel className="divide-y divide-line">
-            {regulars.map((r) => {
+            {regularsLeft.map((r) => {
               // Only Discord can say whether someone's in the server; a player with no Discord linked might be anyway
               const where = !DISCORD_BOT ? null : !r.discordId ? "Discord not linked" : !server.length ? null : discord.has(r.discordId) ? "In Discord" : "Not in Discord";
               return (
@@ -243,6 +279,23 @@ export async function PeopleAndAccess() {
       </details>
     </div>
   );
+}
+
+/** What signing in does for the people in the Discord server who haven't yet */
+function notSignedInNote(someCant: boolean, core: string, casualName: string) {
+  const link = "Post a link to the site where they'll see it, and anyone in past plays gets those plays when they sign in.";
+  if (!someCant) return `They can sign in with Discord now, as what it says beside them. ${link}`;
+  if (!CASUAL_NIGHT) return `Those with the member role can sign in now. Everyone else can't, since the group has only the ${core}. ${link}`;
+  return `Those with the member role can sign in now. Everyone else can once "${casualName} players can sign in" is on, on Group settings → Joining. ${link}`;
+}
+
+/** The nights the play logs have someone at in the last year, for a row about them */
+function nightsLine(n: { core: number; casual: number; last: string | null } | undefined, names: { core: string; casual: string }) {
+  if (!n || (!n.core && !n.casual)) return "Not in any plays from the last year";
+  // The same words as an account's row: a night's name, plural by count
+  const part = (count: number, name: string) => count > 0 && `${count} ${name}${count === 1 ? "" : "s"}`;
+  const parts = [part(n.casual, names.casual), part(n.core, CASUAL_NIGHT ? names.core : "event")].filter(Boolean).join(", ");
+  return n.last ? `${parts}, last ${formatDate(n.last, { month: "short", day: "numeric" })}` : parts;
 }
 
 /** How new people get a casual account, for the tile under the count */
