@@ -1,7 +1,7 @@
 -- Claude's picks are gone. One someone wanted stays on the buy list, as theirs (as Want it does for a new game), without Claude's reason
 UPDATE `suggestion` SET
   `source` = 'member',
-  `added_by` = (SELECT `user_id` FROM `suggestion_vote` WHERE `suggestion_id` = `suggestion`.`id` AND `value` = 1 LIMIT 1),
+  `added_by` = (SELECT `user_id` FROM `suggestion_vote` WHERE `suggestion_id` = `suggestion`.`id` AND `value` = 1 ORDER BY `rowid` LIMIT 1),
   `reason` = NULL,
   `for_user_id` = NULL,
   `night` = NULL

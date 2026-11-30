@@ -745,7 +745,8 @@ export async function getSuggestions(userId: string) {
       .from(schema.suggestion)
       .leftJoin(schema.suggestionVote, eq(schema.suggestionVote.suggestionId, schema.suggestion.id))
       .leftJoin(user, eq(user.id, schema.suggestion.addedBy))
-      .where(eq(schema.suggestion.dismissed, false))
+      // Members' ideas only: anything else is left from an old deploy
+      .where(and(eq(schema.suggestion.dismissed, false), eq(schema.suggestion.source, "member")))
       .groupBy(schema.suggestion.id)
       .orderBy(desc(sql`coalesce(sum(${schema.suggestionVote.value}), 0)`), desc(schema.suggestion.createdAt)),
     db.select({ id: collectionItem.gameId }).from(collectionItem).where(and(eq(collectionItem.own, true), inCrowd(collectionItem.userId))),
@@ -986,7 +987,7 @@ export async function getOnlineGames(night: Night = "core") {
       .select({ gameId: schema.suggestion.bggId })
       .from(schema.suggestion)
       .innerJoin(schema.suggestionVote, eq(schema.suggestionVote.suggestionId, schema.suggestion.id))
-      .where(and(eq(schema.suggestion.dismissed, false), isNotNull(schema.suggestion.bggId)))
+      .where(and(eq(schema.suggestion.dismissed, false), eq(schema.suggestion.source, "member"), isNotNull(schema.suggestion.bggId)))
       .groupBy(schema.suggestion.id)
       .having(sql`sum(${schema.suggestionVote.value}) > 0`),
   ]);

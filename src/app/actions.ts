@@ -1644,8 +1644,11 @@ export async function wantGame(gameId: number): Promise<ActionResult> {
     [s] = await db
       .insert(schema.suggestion)
       .values({ name: g.name, year: g.year, bggId: g.id, thumbnail: g.thumbnail, source: "member", addedBy: me.id })
-      .onConflictDoUpdate({ target: schema.suggestion.name, set: { bggId: g.id, dismissed: false } })
+      .onConflictDoUpdate({ target: schema.suggestion.name, set: { bggId: g.id, dismissed: false, source: "member", forUserId: null, night: null } })
       .returning();
+  } else if (s.source !== "member") {
+    // Left from before the buy list was members' only (an old deploy's last minute): it's mine now
+    await db.update(schema.suggestion).set({ source: "member", addedBy: me.id, reason: null, forUserId: null, night: null, dismissed: false }).where(eq(schema.suggestion.id, s.id));
   } else if (s.dismissed) {
     await db.update(schema.suggestion).set({ dismissed: false }).where(eq(schema.suggestion.id, s.id));
   }
