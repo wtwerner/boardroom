@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import { EMPTY_FILTER, type FilterableGame, activeCount, applyFilter, describeFilter, filterChips, filterQuery, normalizeQuery, parseFilter, shelfTags, suitsPlayers } from "./shelf-filter";
+
+const game = (id: number, name: string, extra: Partial<FilterableGame> = {}): FilterableGame => ({
+  id,
+  name,
+  minPlayers: 2,
+  maxPlayers: 4,
+  bestPlayers: [3],
+  notRecommendedPlayers: [],
+  minPlaytime: 45,
+  maxPlaytime: 60,
+  weight: 2,
+  bggRating: 7,
+  categories: [],
+  mechanics: [],
+  ownerIds: ["u-sam"],
+  plays: 0,
+  nightPlays: { core: 0, casual: 0 },
+  lastPlayed: null,
+  sentiments: [],
+  wantToPlay: [],
+  mustPlay: [],
+  ...extra,
+});
+
+const ctx = { myId: "u-sam", groups: { "@core": ["u-sam", "u-alex"], "@casual": ["u-alex", "u-jordan", "u-casey"] }, onBga: new Set([2]), shameRank: new Map([[3, 0], [1, 1]]) };
+const names = (games: FilterableGame[]) => games.map((g) => g.name);
+const parse = (q: string) => parseFilter(new URLSearchParams(q));
+
+describe("parseFilter and filterQuery", () => {
+  it("round-trips a full filter", () => {
+    const q = "q=root&players=4&fit=best&weight=1.5-2.75&time=90&owners=u-sam,@casual&with=u-alex,u-jordan&played=new-casual&mine=unrated&tag=Deck%2C%20Bag%2C%20and%20Pool%20Building&rating=7.5&wanted=1&nonope=1&bga=1&sort=light";
+    const f = parse(q);
+    expect(f).toMatchObject({ q: "root", players: 4, fit: "best", weightMin: 1.5, weightMax: 2.75, time: 90, owners: ["u-sam", "@casual"], with: ["u-alex", "u-jordan"], tags: ["Deck, Bag, and Pool Building"], rating: 7.5, sort: "light" });
+    expect(parse(filterQuery(f))).toEqual(f);
+  });
+
+  it("is empty for no filter, and leaves out defaults", () => {
+    expect(filterQuery(EMPTY_FILTER)).toBe("");
+    expect(parse("")).toEqual(EMPTY_FILTER);
+    // The fit means nothing without a count
+    expect(filterQuery({ ...EMPTY_FILTER, fit: "best" })).toBe("");
+    expect(filterQuery({ ...EMPTY_FILTER, sort: "name" })).toBe("");
+  });
+
+  it("drops what it doesn't recognize", () => {
+    expect(parse("players=0&time=abc&fit=always&played=sometimes&sort=random&weight=7-9&rating=11&bga=yes")).toEqual(EMPTY_FILTER);
+  });
+
+  it("keeps an open-ended weight and swaps a backward one", () => {
+    expect(parse("weight=3-")).toMatchObject({ weightMin: 3, weightMax: null });
+    expect(parse("weight=-2.5")).toMatchObject({ weightMin: null, weightMax: 2.5 });
+    expect(parse("weight=4-2")).toMatchObject({ weightMin: 2, weightMax: 4 });
+    expect(filterQuery(parse("weight=3-"))).toBe("weight=3-");
+  });
+
+  it("reads People pages' one-owner link", () => {
+    expect(parse("owner=u-alex").owners).toEqual(["u-alex"]);
+  });
+
+  it("puts the shelf of shame in best-bets order unless another order is picked", () => {
+    expect(parse("shame=1").sort).toBe("bet");
+    expect(filterQuery(parse("shame=1"))).toBe("shame=1");
+    expect(filterQuery({ ...parse("shame=1"), sort: "name" })).toBe("shame=1&sort=name");
+  });
+
+  it("normalizes the order a query comes in", () => {
+    expect(normalizeQuery("sort=plays&players=3&junk=1")).toBe("players=3&sort=plays");
+  });
+});
+
+describe("suitsPlayers", () => {
+  const g = game(1, "Root", { minPlayers: 2, maxPlayers: 4, bestPlayers: [4], notRecommendedPlayers: [2] });
+  it("plays: anything in its range", () => {
+    expect([1, 2, 3, 4, 5].map((n) => suitsPlayers(g, n, "plays"))).toEqual([false, true, true, true, false]);
+  });
+  it("good: leaves out counts BGG's voters advise against", () => {
+    expect([2, 3, 4].map((n) => suitsPlayers(g, n, "good"))).toEqual([false, true, true]);
+  });
+  it("best: only BGG's best counts", () => {
+    expect([3, 4].map((n) => suitsPlayers(g, n, "best"))).toEqual([false, true]);
+  });
+  it("leaves out a game with no player counts", () => {
+    expect(suitsPlayers({ ...g, minPlayers: null }, 3, "plays")).toBe(false);
+  });
+});
+
+describe("applyFilter", () => {
+  const shelf = [
+    game(1, "Azul", { weight: 1.8, maxPlaytime: 45, ownerIds: ["u-jordan"], plays: 3, nightPlays: { core: 0, casual: 3 }, lastPlayed: "2026-10-01", sentiments: [{ userId: "u-alex", sentiment: "love" }, { userId: "u-sam", sentiment: "like" }] }),
+    game(2, "Brass", { weight: 3.9, maxPlaytime: 120, minPlayers: 2, maxPlayers: 4, plays: 1, nightPlays: { core: 1, casual: 0 }, lastPlayed: "2026-06-01", sentiments: [{ userId: "u-jordan", sentiment: "nope" }], categories: ["Economic"] }),
+    game(3, "Cascadia", { weight: 1.9, maxPlaytime: 45, ownerIds: ["u-casey"], mechanics: ["Tile Placement"], wantToPlay: ["u-casey"] }),
+    game(4, "Dune", { weight: null, maxPlaytime: null, minPlaytime: null, bggRating: 8.2 }),
+  ];
+
+  it("sorts A–Z with no filter", () => {
+    expect(names(applyFilter(shelf, EMPTY_FILTER, ctx))).toEqual(["Azul", "Brass", "Cascadia", "Dune"]);
+  });
+
+  it("narrows by weight, freely, leaving out games without one", () => {
+    expect(names(applyFilter(shelf, parse("weight=-2"), ctx))).toEqual(["Azul", "Cascadia"]);
+    expect(names(applyFilter(shelf, parse("weight=3-"), ctx))).toEqual(["Brass"]);
+  });
+
+  it("narrows by length, going by the longest listed time", () => {
+    expect(names(applyFilter(shelf, parse("time=60"), ctx))).toEqual(["Azul", "Cascadia"]);
+  });
+
+  it("narrows to people's games, and a group's", () => {
+    expect(names(applyFilter(shelf, parse("owners=u-jordan,u-casey"), ctx))).toEqual(["Azul", "Cascadia"]);
+    expect(names(applyFilter(shelf, parse("owners=@casual"), ctx))).toEqual(["Azul", "Cascadia"]);
+    // A group this person can't see narrows to nothing in particular
+    expect(names(applyFilter(shelf, parse("owners=@hidden"), { ...ctx, groups: {} }))).toHaveLength(4);
+  });
+
+  it("narrows by where it's been played", () => {
+    expect(names(applyFilter(shelf, parse("played=never"), ctx))).toEqual(["Cascadia", "Dune"]);
+    expect(names(applyFilter(shelf, parse("played=casual"), ctx))).toEqual(["Azul"]);
+    expect(names(applyFilter(shelf, parse("played=new-casual"), ctx))).toEqual(["Brass", "Cascadia", "Dune"]);
+  });
+
+  it("narrows by your own say", () => {
+    expect(names(applyFilter(shelf, parse("mine=unrated"), ctx))).toEqual(["Brass", "Cascadia", "Dune"]);
+    expect(names(applyFilter(shelf, parse("mine=liked"), ctx))).toEqual(["Azul"]);
+  });
+
+  it("narrows by categories and mechanics, all of them, and BGG rating", () => {
+    expect(names(applyFilter(shelf, parse("tag=Economic"), ctx))).toEqual(["Brass"]);
+    expect(names(applyFilter(shelf, parse("tag=Economic&tag=Tile%20Placement"), ctx))).toEqual([]);
+    expect(names(applyFilter(shelf, parse("tag=Tile%20Placement"), ctx))).toEqual(["Cascadia"]);
+    expect(names(applyFilter(shelf, parse("rating=8"), ctx))).toEqual(["Dune"]);
+  });
+
+  it("goes by the people playing for wants, turn-downs and favorites", () => {
+    expect(names(applyFilter(shelf, parse("nonope=1"), ctx))).toEqual(["Azul", "Cascadia", "Dune"]);
+    // Jordan's no doesn't count when Jordan isn't playing
+    expect(names(applyFilter(shelf, parse("nonope=1&with=u-sam,u-alex"), ctx))).toHaveLength(4);
+    expect(names(applyFilter(shelf, parse("wanted=1"), ctx))).toEqual(["Cascadia"]);
+    expect(names(applyFilter(shelf, parse("wanted=1&with=u-sam"), ctx))).toEqual([]);
+    expect(names(applyFilter(shelf, parse("sort=loved&with=@casual"), ctx))[0]).toBe("Azul");
+    expect(names(applyFilter(shelf, parse("sort=loved&with=@casual"), ctx)).at(-1)).toBe("Brass");
+  });
+
+  it("sorts with missing numbers last either way", () => {
+    expect(names(applyFilter(shelf, parse("sort=weight"), ctx))).toEqual(["Brass", "Cascadia", "Azul", "Dune"]);
+    expect(names(applyFilter(shelf, parse("sort=light"), ctx))).toEqual(["Azul", "Cascadia", "Brass", "Dune"]);
+    expect(names(applyFilter(shelf, parse("sort=short"), ctx))).toEqual(["Azul", "Cascadia", "Brass", "Dune"]);
+    expect(names(applyFilter(shelf, parse("sort=recent"), ctx)).slice(0, 2)).toEqual(["Azul", "Brass"]);
+  });
+
+  it("keeps to the shelf of shame in best-bets order, and to BGA", () => {
+    expect(names(applyFilter(shelf, parse("shame=1"), ctx))).toEqual(["Cascadia", "Azul"]);
+    expect(names(applyFilter(shelf, parse("bga=1"), ctx))).toEqual(["Brass"]);
+  });
+});
+
+describe("activeCount", () => {
+  it("counts the filters that are on, not the search or the order", () => {
+    expect(activeCount(parse("q=root&sort=plays"))).toBe(0);
+    expect(activeCount(parse("players=4&fit=best&weight=1-2&with=u-sam&tag=Economic&tag=Trains&bga=1"))).toBe(6);
+  });
+});
+
+describe("filterChips", () => {
+  it("clears just its own filter", () => {
+    const f = parse("players=4&fit=best&tag=Economic&tag=Trains&shame=1");
+    const chips = filterChips(f, new Map(), { core: "game night", casual: "open night" });
+    expect(chips.map((c) => c.label)).toEqual(["4 players, best at it", "Economic", "Trains", "Shelf of shame"]);
+    expect(filterQuery({ ...f, ...chips[1].clear })).toBe("players=4&fit=best&tag=Trains&shame=1");
+    expect(filterQuery({ ...f, ...chips[0].clear })).toBe("tag=Economic&tag=Trains&shame=1");
+  });
+});
+
+describe("shelfTags", () => {
+  it("lists categories and mechanics, most common first", () => {
+    const tags = shelfTags([{ categories: ["Economic", "Trains"], mechanics: null }, { categories: ["Trains"], mechanics: ["Auction"] }]);
+    expect(tags.categories).toEqual([{ name: "Trains", count: 2 }, { name: "Economic", count: 1 }]);
+    expect(tags.mechanics).toEqual([{ name: "Auction", count: 1 }]);
+  });
+});
+
+describe("describeFilter", () => {
+  const people = new Map([["u-sam", "Sam"], ["u-alex", "Alex"], ["@casual", "Open night regulars"]]);
+  it("says what it narrows to", () => {
+    expect(describeFilter(parse("players=4&fit=best&weight=1-2.5&time=90&owners=@casual&with=u-sam,u-alex"), people, { core: "game night", casual: "open night" })).toBe(
+      "4 players, best at it · Up to 90 min · Weight 1.0–2.5 · Owned by Open night regulars · With Sam, Alex",
+    );
+    expect(describeFilter(parse("played=new-casual"), people, { core: "game night", casual: "open night" })).toBe("New to open night");
+    expect(describeFilter(parse("q=root&weight=3-"), people, { core: "game night", casual: "open night" })).toBe("“root” · Weight 3.0+");
+  });
+});

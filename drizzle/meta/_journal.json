@@ -148,6 +148,13 @@
       "when": 1796053569647,
       "tag": "0020_remove_claude_picks",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796074924821,
+      "tag": "0021_useful_salo",
+      "breakpoints": true
     }
   ]
 }

@@ -28,6 +28,7 @@ import { emailReady, tryMailServer } from "@/lib/email";
 import { buildEmail, mailServerTest } from "@/lib/email-message";
 import { zonedToUtc } from "@/lib/nights";
 import { inSentence } from "@/lib/text";
+import { normalizeQuery } from "@/lib/shelf-filter";
 import { answerBringAsk as saveBringAnswer, cancelNight, reopenNight as saveReopenedNight, createNight, deleteNight as removeNight, editNight, leaveNights, ownNight, playerForDiscordUser, playerForUser, playerNamed, setRsvp as saveRsvp, titleForGame, waitingFor } from "@/lib/night-store";
 import { playerLinkedLater, removePost, syncNightPostLater } from "@/lib/night-post";
 import { canWelcome, welcomeCandidate, welcomeName, welcomeToGroup as welcome } from "@/lib/welcome";
@@ -494,6 +495,36 @@ export async function saveBgaProfile(_prev: ActionResult | null, form: FormData)
   await db.update(schema.user).set({ bgaUsername: username, bgaPremium: premium }).where(eq(schema.user.id, me.id));
   refresh();
   return { ok: true, message: username ? "Saved." : "Removed." };
+}
+
+/** Plenty for anyone; it keeps the row of saved searches on Shelf from growing without end */
+const SAVED_FILTER_LIMIT = 30;
+
+/** Save a search of the Shelf under a name, or replace the one saved under that name */
+export async function saveShelfFilter(rawName: string, rawQuery: string): Promise<ActionResult> {
+  const me = await requireUser();
+  const name = String(rawName).trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, error: "Give it a name." };
+  if (name.length > 40) return { ok: false, error: "Keep the name to 40 characters." };
+  const query = normalizeQuery(String(rawQuery).slice(0, 2000));
+  if (!query) return { ok: false, error: "Pick a filter or sort to save first." };
+  const mine = await db.select({ name: schema.savedFilter.name }).from(schema.savedFilter).where(eq(schema.savedFilter.userId, me.id));
+  if (!mine.some((f) => f.name === name) && mine.length >= SAVED_FILTER_LIMIT) {
+    return { ok: false, error: `You have ${SAVED_FILTER_LIMIT} saved already. Delete one to save this.` };
+  }
+  await db
+    .insert(schema.savedFilter)
+    .values({ userId: me.id, name, query })
+    .onConflictDoUpdate({ target: [schema.savedFilter.userId, schema.savedFilter.name], set: { query } });
+  refresh();
+  return { ok: true, message: "Saved." };
+}
+
+export async function deleteShelfFilter(id: number): Promise<ActionResult> {
+  const me = await requireUser();
+  await db.delete(schema.savedFilter).where(and(eq(schema.savedFilter.id, id), eq(schema.savedFilter.userId, me.id)));
+  refresh();
+  return { ok: true };
 }
 
 /** Load BGA's game list now rather than waiting for the nightly sync. */

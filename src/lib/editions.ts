@@ -23,6 +23,8 @@ type ShelfGame = {
   containedIn: number[] | null;
   ownerIds: string[];
   plays: number;
+  /** Plays on each kind of night */
+  nightPlays: { core: number; casual: number };
   lastPlayed: string | null;
   sentiments: { userId: string }[];
   wantToPlay: string[];
@@ -83,6 +85,10 @@ export function mergeEditions<T extends ShelfGame>(games: T[]): T[] {
         ...main,
         ownerIds: union((e) => e.ownerIds),
         plays: editions.reduce((n, e) => n + e.plays, 0),
+        nightPlays: {
+          core: editions.reduce((n, e) => n + e.nightPlays.core, 0),
+          casual: editions.reduce((n, e) => n + e.nightPlays.casual, 0),
+        },
         lastPlayed,
         sentiments: [...main.sentiments, ...others.flatMap((e) => e.sentiments).filter((s) => !rated.has(s.userId) && rated.add(s.userId))],
         wantToPlay: union((e) => e.wantToPlay),
