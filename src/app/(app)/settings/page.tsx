@@ -10,6 +10,7 @@ import { inSentence } from "@/lib/text";
 import { canManageGroup, requireUser } from "@/lib/session";
 import { getPlayers } from "@/lib/queries";
 import { hasBggToken } from "@/lib/bgg";
+import { getSiteSetup } from "@/lib/site-setup-store";
 import { emailReady } from "@/lib/email";
 import { isPlaceholderEmail } from "@/lib/join";
 import { AddPassword, ConnectDiscord, ConnectError, ConfirmEmail, EmailForm, EmailUpdates, PasswordForm } from "./account-forms";
@@ -57,6 +58,7 @@ async function Settings() {
       .where(eq(schema.user.id, me.id)),
     db.select({ provider: schema.account.providerId }).from(schema.account).where(eq(schema.account.userId, me.id)),
   ]);
+  const setup = canManage && member && !DEMO ? (await getSiteSetup()).progress : null;
   const hasPassword = logins.some((x) => x.provider === "credential");
   const hasDiscord = logins.some((x) => x.provider === "discord");
   const plays = new Map(seatCounts.map((s) => [s.playerId, s.n]));
@@ -67,15 +69,22 @@ async function Settings() {
         <p role="note" className="rounded-xl border border-meeple-yellow/60 bg-meeple-yellow/10 px-4 py-3 text-sm">
           <strong>Anyone in the Discord server can sign in here</strong>, and everyone who signs in can edit and delete plays. That&apos;s fine
           if the server is just your group. If it isn&apos;t, give the group a role and {canManage ? "choose it" : "ask an admin to choose it"} as
-          the member role on <Link href="/settings/group" className="text-accent underline-offset-4 hover:underline">Group settings</Link>.
+          the member role on <Link href="/settings/group/discord" className="text-accent underline-offset-4 hover:underline">Group settings</Link>.
         </p>
       )}
       {!member ? null : canManage ? (
         <div className="space-y-2">
           <Link href="/settings/group" className="flex items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-3 hover:border-ink/40">
             <span>
-              <span className="block font-medium">Group settings</span>
-              <span className="block text-sm text-slate">The site&apos;s name, time zone, kinds of events{DISCORD_BOT && ", Discord channels"}, and who the admins are.</span>
+              <span className="flex flex-wrap items-center gap-x-2 font-medium">
+                Group settings
+                {setup && !setup.ready && (
+                  <span className="tabular rounded-full bg-meeple-yellow/30 px-2 text-xs font-semibold">
+                    Getting ready: {setup.done} of {setup.total}
+                  </span>
+                )}
+              </span>
+              <span className="block text-sm text-slate">The site&apos;s name and time zone, events, invites, rankings, email{DISCORD_BOT && ", Discord channels"}, and who the admins are.</span>
             </span>
             <span aria-hidden className="text-slate">→</span>
           </Link>

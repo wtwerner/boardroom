@@ -120,7 +120,7 @@ export function InviteForm({ players, casual, limit }: { players: Player[]; /** 
       </div>
       <p className="text-xs text-slate">
         {group
-          ? `Anyone with this link can join for the next ${limit.days === 1 ? "day" : `${limit.days} days`}, up to ${limit.people === 1 ? "1 person" : `${limit.people} people`}. Only share it where the group talks. You can change these limits in Group settings.`
+          ? `Anyone with this link can join for the next ${limit.days === 1 ? "day" : `${limit.days} days`}, up to ${limit.people === 1 ? "1 person" : `${limit.people} people`}. Only share it where the group talks. You can change these limits in Group settings → Joining.`
           : "It works once and expires in two weeks. If you pick their name from past plays, those plays become theirs."}
         {access === "member" && " Members can edit and delete the group's plays and events."}
       </p>

@@ -98,38 +98,42 @@ The button copies this repo into your GitHub account and asks for the variables 
 
 ### 4. Set up the group
 
-Open the site. It asks for your name, email, a password and the setup code, and makes you the admin. (With Discord sign-in, sign in with Discord instead and make yourself an admin at the bottom of **Group settings**: until someone is one, every member can change them.) Then choose, on **Settings → Group settings**:
+Open the site. It asks for your name, email, a password and the setup code, and makes you the admin. (With Discord sign-in, sign in with Discord instead and make yourself an admin under **Admins** on Group settings: until someone is one, every member can change them.)
 
-| Setting | Default | |
-| --- | --- | --- |
-| Site name | Boardroom | Page titles, the header, emails, and the button on posts in Discord |
-| Time zone | UTC | Play dates and night times use it |
-| What your events are called | Game night | What the group's own nights are called everywhere on the site |
-| New events' title | `{date} ` and the night's name | What a new night is called unless someone names it. `{date}` is its date ("10/29/26"), `{game}` the game locked in for it or TBD: `{date} Game Night — {game}` makes "10/29/26 Game Night — TBD", then "10/29/26 Game Night — Root" once Root is locked in. Its thread has the same name |
-| Fewest to set a date | 2, or 3 for a casual night | Picking a date, how many need to be able to come for a date to be worth setting. A date with fewer shows as too few |
-| Reminder | 3 | How many hours before a night starts whoever's going or a maybe is reminded, by email or with a reply on its post. `0` turns it off. Needs [the tick](#reminders-and-the-morning-after) |
-| How long an event runs | 3 | Hours, for when an event ends in people's calendars. Events only have a start time otherwise |
-| A casual night too | off | A second, casual night with its own name, title and channels (see [Core and casual nights](docs/how-it-works.md#core-and-casual-nights)) |
-| Casual players can sign in | off | With a casual night and Discord sign-in: anyone in the Discord server without the member role signs in with an account for the casual night only. Admins move people up, down or out on **People and access** (see [Casual accounts](docs/how-it-works.md#casual-accounts)) |
-| People can join without Discord | off | With Discord sign-in: admins can also invite people by link, who sign in with a password. Without Discord it's always on |
-| People per group link | 30 | The most people a link for the group's chat lets in, including links already out |
-| Days a group link works | 7 | How long a new link for the group's chat works. Admins can turn one off sooner |
-| Heavy from BGG weight | 2.75 | Where the two rankings, Heavy games and Light games, split. Set it to the weight your group's heavier games start at |
-| Show people's BGG ratings | off | Each person's own BGG rating beside their face on a game's page, and on the shelf when you point at a face. Off, BGG ratings still suggest faces, settle clear calls when ranking and count in the planner, out of sight |
-| Member role | none | Who's a member the first time they sign in; after that admins decide on **People and access**, and the bot keeps the role in step (see [Who can sign in](docs/how-it-works.md#who-can-sign-in)) |
-| Plays channel | none | Where plays logged on the site are posted, and where hand-written ones are read from. One for each kind of night |
-| Events channel | none | Where each kind of night is posted, with its thread: a text channel or a forum. Needs `DISCORD_PUBLIC_KEY` |
-| Announcements channel | none | A chat channel each kind of night is announced in, with its details and a link to its post, for events channels people don't read as they chat (a forum, say). The announcement takes the night's ping |
-| Ping when an event is posted | nobody | Who a night's post (or its announcement, when there is one) pings when it first goes up: @here, @everyone or a role. A night still picking its date pings when its date's set instead |
-| Welcome channel | the usual place | Where someone invited to the core group's nights is greeted, instead of its announcements, events or plays channel (see [Inviting people](docs/discord-setup.md#part-5-inviting-people-to-the-core-groups-nights-optional)) |
+You land on **Settings → Group settings**, which opens with a checklist of what's left to get the site running: its time zone (a new site starts on UTC), inviting the group, the scheduler that sends reminders (it shows when that last called the site), email, a second admin, a BGG token, and with Discord sign-in, adding the bot. Each step links to where it's done. The settings are in sections, each saved on its own:
 
-**Email** is on the same page: the mail server's name, port, username and password, and who emails come from. Saving it signs in and sends you a test email first, and nothing's saved if that fails. The password is stored encrypted with `BETTER_AUTH_SECRET` and never shown again, so changing that secret means typing it in again. Resend's free plan suits a group with a domain of its own (`smtp.resend.com`, username `resend`, an API key as the password); without one, a Gmail address and an [app password](https://myaccount.google.com/apppasswords) work.
+| Section | Setting | Default | |
+| --- | --- | --- | --- |
+| General | Site name | Boardroom | Page titles, the header, emails, and the button on posts in Discord |
+| General | Time zone | UTC | Play dates and night times use it. The page offers the time zone of the device you're on |
+| Events | What your events are called | Game night | What the group's own nights are called everywhere on the site |
+| Events | New events' title | `{date} ` and the night's name | What a new night is called unless someone names it. `{date}` is its date ("10/29/26"), `{game}` the game locked in for it or TBD: `{date} Game Night — {game}` makes "10/29/26 Game Night — TBD", then "10/29/26 Game Night — Root" once Root is locked in. Its thread has the same name. The page shows what a new one would be called as you type |
+| Events | Fewest to set a date | 2, or 3 for a casual night | Picking a date, how many need to be able to come for a date to be worth setting. A date with fewer shows as too few |
+| Events | Reminder | 3 | How many hours before a night starts whoever's going or a maybe is reminded, by email or with a reply on its post. `0` turns it off. Needs [the tick](#reminders-and-the-morning-after) |
+| Events | How long an event runs | 3 | Hours, for when an event ends in people's calendars. Events only have a start time otherwise |
+| Events | A casual night too | off | A second, casual night with its own name, title and channels (see [Core and casual nights](docs/how-it-works.md#core-and-casual-nights)) |
+| Joining | People can join without Discord | off | With Discord sign-in: admins can also invite people by link, who sign in with a password. Without Discord it's always on |
+| Joining | Casual players can sign in | off | With a casual night and Discord sign-in: anyone in the Discord server without the member role signs in with an account for the casual night only. Admins move people up, down or out on **People and access** (see [Casual accounts](docs/how-it-works.md#casual-accounts)) |
+| Joining | People per link | 30 | The most people a link for the group's chat lets in, including links already out |
+| Joining | Days a link works | 7 | How long a new link for the group's chat works. Admins can turn one off sooner |
+| Rankings | Heavy games from BGG weight | 2.75 | Where the two rankings, Heavy games and Light games, split. The page shows how the group's own games would split as you change it |
+| Rankings | Show people's BGG ratings | off | Each person's own BGG rating beside their face on a game's page, and on the shelf when you point at a face. Off, BGG ratings still suggest faces, settle clear calls when ranking and count in the planner, out of sight |
+| Discord | Member role | none | Who's a member the first time they sign in; after that admins decide on **People and access**, and the bot keeps the role in step (see [Who can sign in](docs/how-it-works.md#who-can-sign-in)) |
+| Discord | Welcome channel | the usual place | Where someone invited to the core group's nights is greeted, instead of its announcements, events or plays channel (see [Inviting people](docs/discord-setup.md#part-5-inviting-people-to-the-core-groups-nights-optional)) |
+| Discord | Plays channel | none | Where plays logged on the site are posted, and where hand-written ones are read from. One for each kind of night |
+| Discord | Events channel | none | Where each kind of night is posted, with its thread: a text channel or a forum. Needs `DISCORD_PUBLIC_KEY` |
+| Discord | Announcements channel | none | A chat channel each kind of night is announced in, with its details and a link to its post, for events channels people don't read as they chat (a forum, say). The announcement takes the night's ping |
+| Discord | Ping when an event is posted | nobody | Who a night's post (or its announcement, when there is one) pings when it first goes up: @here, @everyone or a role. A night still picking its date pings when its date's set instead |
 
-The Discord settings pick from the server's channels and roles, so they only show once the bot is in the server. Admins can make other members admins on the same page. A change shows across the site straight away, with no redeploy.
+The save bar shows once something in a section has changed, with a way to undo, and leaving with changes not saved asks first.
+
+**Email** has its own section: the mail server's name, port, username and password, and who emails come from. Saving it signs in and sends you a test email first, and nothing's saved if that fails. The password is stored encrypted with `BETTER_AUTH_SECRET` and never shown again, so changing that secret means typing it in again. Resend's free plan suits a group with a domain of its own (`smtp.resend.com`, username `resend`, an API key as the password); without one, a Gmail address and an [app password](https://myaccount.google.com/apppasswords) work.
+
+The Discord section shows on a site with Discord, and picks from the server's channels and roles once the bot is in the server. Admins can make other members admins on General. A change shows across the site straight away, with no redeploy.
 
 ### 5. Invite the group
 
-On **Settings → People and access**, make a link and send it wherever the group talks. A link for the group's chat lets in up to 30 people for a week (both are on Group settings); a link for one person works once, and can be for someone in past plays, who gets those plays. Links can be turned off, and members can be taken off the site. Anyone who joins as a member can edit and delete the group's plays and events, so keep the link to the group.
+On **Settings → People and access**, make a link and send it wherever the group talks. A link for the group's chat lets in up to 30 people for a week (both are on Group settings, under Joining); a link for one person works once, and can be for someone in past plays, who gets those plays. Links can be turned off, and members can be taken off the site. Anyone who joins as a member can edit and delete the group's plays and events, so keep the link to the group.
 
 Someone who forgets their password gets a link by email, if the site sends it and they've confirmed their address. Otherwise an admin makes them one on the same page. If that's the only admin, run `node scripts/with-env.mjs .env.production pnpm password:link their@email`.
 
@@ -158,6 +162,8 @@ The repo also has a GitHub Actions workflow that calls the tick (`.github/workfl
 gh secret set SITE_URL      # https://<your-domain>
 gh secret set CRON_SECRET   # the same value as in Vercel
 ```
+
+Group settings' checklist shows when something last called the tick, so you can tell it's working: it's done once a call has come in the last day.
 
 GitHub runs scheduled workflows when it has room, though, often hours apart, so on its own it can miss a night's reminder. Keep it as a backup: a night is only reminded once, however many schedulers call the tick. It's free for a public repo or fork. On a private repo each run counts against GitHub's free Actions minutes, so run it hourly there (change `"2-59/15 * * * *"` to `"7 * * * *"`). GitHub turns off scheduled workflows in a repo with no activity for 60 days, and in a new fork until you open its **Actions** tab.
 
@@ -197,7 +203,7 @@ pnpm seed:dev     # a fake group (Sam, Alex, Jordan, Casey) with about 40 plays
 pnpm dev
 ```
 
-Without Discord credentials, the sign-in page has **Sign in as…** buttons for the seeded members. Sam is the seeded group's admin, for Group settings. Turn on **A casual night too** there (or add `CASUAL_NIGHT=on` to `.env.local` before seeding) to see the casual night's side of the site, and run `pnpm seed:dev` again to give it plays and an event. Before opening a pull request, run `pnpm typecheck && pnpm test && pnpm lint`, the same checks CI runs. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest: testing against a Discord server of your own, where code goes, and migrations.
+Without Discord credentials, the sign-in page has **Sign in as…** buttons for the seeded members. Sam is the seeded group's admin, for Group settings. Turn on **A casual night too** on its Events section (or add `CASUAL_NIGHT=on` to `.env.local` before seeding) to see the casual night's side of the site, and run `pnpm seed:dev` again to give it plays and an event. Before opening a pull request, run `pnpm typecheck && pnpm test && pnpm lint`, the same checks CI runs. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest: testing against a Discord server of your own, where code goes, and migrations.
 
 ## License
 

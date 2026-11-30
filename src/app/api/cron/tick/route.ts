@@ -3,6 +3,7 @@ import { closeFinishedPolls, decideByDue } from "@/lib/poll-store";
 import { sayDecideBy } from "@/lib/poll-post";
 import { syncNightPost } from "@/lib/night-post";
 import { loadSettings } from "@/lib/settings-store";
+import { recordRun } from "@/lib/site-setup-store";
 
 /**
  * Every 15 minutes or so, from outside Vercel (Hobby's crons run once a day): the reminder
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
   }
 
   await loadSettings({ fresh: true });
+  await recordRun("tick");
   const results: Record<string, unknown> = {};
   try {
     results.reminded = await sendReminders();

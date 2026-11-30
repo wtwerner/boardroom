@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { type ActionResult, type MailServerResult, removeMailServer, saveMailServerSettings } from "@/app/actions";
 import { Panel, Section, buttonClass } from "@/components/ui";
 import type { MailServerForm } from "@/lib/mail-server";
-import { Field } from "./group-forms";
+import { Field } from "./settings-form";
 
 const input = "w-full rounded-lg border border-line bg-table px-3 py-2 text-sm";
 

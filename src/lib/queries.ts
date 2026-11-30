@@ -1093,3 +1093,26 @@ export async function getAccessOverview() {
 }
 
 export type AccessOverview = Awaited<ReturnType<typeof getAccessOverview>>;
+
+/**
+ * The group's games that their BGG weight puts in a ranking list (owned by a member, or played,
+ * and not moved to a list by hand), for Group settings to show where the heavy line falls.
+ * Unweighed ones have a null weight, and rank with the light games.
+ */
+export async function getWeighedGames() {
+  const rows = await db
+    .select({ name: game.name, weight: game.weight })
+    .from(game)
+    .where(
+      and(
+        isNull(game.tier),
+        or(
+          inArray(game.id, db.select({ id: collectionItem.gameId }).from(collectionItem).where(and(eq(collectionItem.own, true), inCrowd(collectionItem.userId)))),
+          inArray(game.id, db.select({ id: play.gameId }).from(play).where(isNotNull(play.gameId))),
+        ),
+      ),
+    );
+  // BGG gives 0 to a game nobody has weighed yet. Editions of one game share its name: count it once
+  const byName = new Map(rows.map((r) => [r.name, { name: r.name, weight: r.weight || null }]));
+  return [...byName.values()];
+}
