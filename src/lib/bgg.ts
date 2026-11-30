@@ -68,26 +68,39 @@ export const hasBggToken = () => Boolean(process.env.BGG_API_TOKEN);
  */
 const bggText = (s: string) => decodeHTMLStrict(s);
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits, unless what it's waiting for is called off first (then it throws, as fetch does) */
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(timer), reject(signal.reason)), { once: true });
+  });
+/** When the latest request was sent or is booked to be sent: each one books the next free slot */
 let lastRequestAt = 0;
 
-/** BGG throttles aggressively; space requests out and retry "queued" (202) responses. */
-async function bggFetch(path: string, api = API): Promise<string> {
+/**
+ * BGG throttles aggressively; space requests out and retry "queued" (202) responses. A request
+ * books its slot before waiting for it, so ones made at the same time (two searches) queue up
+ * rather than all going at once. `signal` drops one nobody wants any more (a search typed past).
+ */
+async function bggFetch(path: string, api = API, signal?: AbortSignal): Promise<string> {
   const token = process.env.BGG_API_TOKEN;
   if (!token) throw new Error("BGG_API_TOKEN is not set — use the CSV import until BGG approves your app");
 
   for (let attempt = 0; attempt < 8; attempt++) {
-    const wait = lastRequestAt + 2000 - Date.now();
-    if (wait > 0) await sleep(wait);
-    lastRequestAt = Date.now();
+    signal?.throwIfAborted();
+    const slot = Math.max(lastRequestAt + 2000, Date.now());
+    lastRequestAt = slot;
+    if (slot > Date.now()) await sleep(slot - Date.now(), signal);
 
     const res = await fetch(`${api}${path}`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
+      signal,
     });
     // 202 = collection export queued; 429/503 = slow down
     if (res.status === 202 || res.status === 429 || res.status === 503) {
-      await sleep(Math.min(3000 * 2 ** attempt, 30_000));
+      await sleep(Math.min(3000 * 2 ** attempt, 30_000), signal);
       continue;
     }
     if (!res.ok) throw new Error(`BGG ${path} → ${res.status}`);
@@ -157,11 +170,11 @@ export async function fetchCollection(username: string): Promise<BggCollectionEn
   }));
 }
 
-export async function fetchGameDetails(ids: number[]): Promise<BggGameDetails[]> {
+export async function fetchGameDetails(ids: number[], { signal }: { signal?: AbortSignal } = {}): Promise<BggGameDetails[]> {
   const out: BggGameDetails[] = [];
   // /thing accepts at most 20 ids per request
   for (let i = 0; i < ids.length; i += 20) {
-    out.push(...parseThings(await bggFetch(`/thing?id=${ids.slice(i, i + 20).join(",")}&stats=1`)));
+    out.push(...parseThings(await bggFetch(`/thing?id=${ids.slice(i, i + 20).join(",")}&stats=1`, API, signal)));
   }
   return out;
 }
@@ -273,8 +286,11 @@ function notRecommendedCounts(polls: Node[] | undefined): number[] {
 }
 
 /** BGG's games with a name that has these words in it (or is exactly them), in BGG's order, which isn't a useful one */
-export async function searchGameNames(query: string, { exact = false } = {}): Promise<{ id: number; name: string; year: number | null }[]> {
-  const body = await bggFetch(`/search?query=${encodeURIComponent(query)}&type=boardgame${exact ? "&exact=1" : ""}`);
+export async function searchGameNames(
+  query: string,
+  { exact = false, signal }: { exact?: boolean; signal?: AbortSignal } = {},
+): Promise<{ id: number; name: string; year: number | null }[]> {
+  const body = await bggFetch(`/search?query=${encodeURIComponent(query)}&type=boardgame${exact ? "&exact=1" : ""}`, API, signal);
   const items: Node[] = xml.parse(body).items?.item ?? [];
   return items.map((it) => ({
     id: Number(it.id),

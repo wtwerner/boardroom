@@ -15,8 +15,8 @@ export function linkedBggId(text: string) {
   return id ? Number(id) : null;
 }
 
-/** BGG is searched from this many letters: fewer match thousands of names */
-const MIN_LETTERS = 3;
+/** BGG is searched from this many letters (two only match a name exactly: Ra, Go) */
+const MIN_LETTERS = 2;
 /** How long typing pauses before BGG is asked: each search takes BGG a couple of seconds, so not every letter */
 const PAUSE_MS = 350;
 /** This tab's answers, so backspacing to something already searched shows it at once */
@@ -58,12 +58,16 @@ function useBggCards(query: string, enabled: boolean) {
   }, [q, wanted]);
 
   const current = wanted && found?.for === q ? found : null;
+  // While searching, what the last search found, but only when it's the same search typed on
+  // or trimmed back ("cat" → "catan"): another game's results could be tapped by mistake
+  const related = (a: string, b: string) => a.toLowerCase().startsWith(b.toLowerCase()) || b.toLowerCase().startsWith(a.toLowerCase());
+  const previous = wanted && found && !current && related(q, found.for) ? found.cards : [];
   return {
     q,
+    enabled,
     wanted,
     searching: wanted && !current,
-    // While searching, what the last search found
-    cards: current?.cards ?? (wanted ? (found?.cards ?? []) : []),
+    cards: current?.cards ?? previous,
     error: current?.error,
   };
 }
@@ -87,10 +91,26 @@ function CardBody({ card }: { card: BggCard }) {
 }
 
 /** What the search is doing, read out as it changes */
-function SearchStatus({ q, searching, count, error, linked }: { q: string; searching: boolean; count: number; error?: string; linked: boolean }) {
+function SearchStatus({
+  q,
+  enabled,
+  searching,
+  count,
+  error,
+  linked,
+}: {
+  q: string;
+  /** Off until the box is used: a prefilled one hasn't searched yet, so it has nothing to say */
+  enabled: boolean;
+  searching: boolean;
+  count: number;
+  error?: string;
+  linked: boolean;
+}) {
   let text: string | null = null;
   let shown = true;
-  if (linked) text = "A BGG link: tap it to use that game.";
+  if (!enabled) text = null;
+  else if (linked) text = "A BGG link: tap it to use that game.";
   else if (q.length > 0 && q.length < MIN_LETTERS) text = "Keep typing…";
   else if (searching && count === 0) text = "Looking on BGG…";
   else if (error) text = error;
@@ -128,19 +148,24 @@ export function BggSearch({
   const [text, setText] = useState(initialQuery);
   // Nothing's asked of BGG until someone uses the box, so a prefilled one doesn't search on load
   const [touched, setTouched] = useState(false);
-  const [active, setActive] = useState(-1);
+  // The highlighted game, by id: results arriving under it can reorder, and Enter has to pick what was highlighted
+  const [activeId, setActiveId] = useState<number | null>(null);
   const listId = useId();
   const linked = linkedBggId(text);
-  const { q, searching, cards, error } = useBggCards(text, touched);
+  const { q, enabled, searching, cards, error } = useBggCards(text, touched);
   const options: { pick: BggPick; card: BggCard | null }[] = linked
     ? [{ pick: { id: linked, name: null, year: null }, card: null }]
     : cards.map((c) => ({ pick: c, card: c }));
-  const at = Math.min(active, options.length - 1);
+  const at = options.findIndex((o) => o.pick.id === activeId);
+  const move = (by: number) => {
+    const next = Math.max(-1, Math.min(options.length - 1, at + by));
+    setActiveId(next >= 0 ? options[next].pick.id : null);
+  };
 
   const pick = (game: BggPick) => {
     onPick(game);
     setText("");
-    setActive(-1);
+    setActiveId(null);
   };
 
   return (
@@ -159,15 +184,15 @@ export function BggSearch({
         onChange={(e) => {
           setText(e.target.value);
           setTouched(true);
-          setActive(-1);
+          setActiveId(null);
         }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" && options.length) {
             e.preventDefault();
-            setActive((i) => Math.min(i + 1, options.length - 1));
+            move(1);
           } else if (e.key === "ArrowUp" && options.length) {
             e.preventDefault();
-            setActive((i) => Math.max(i - 1, -1));
+            move(-1);
           } else if (e.key === "Enter") {
             // Never submits a form the box is in
             e.preventDefault();
@@ -176,14 +201,14 @@ export function BggSearch({
           } else if (e.key === "Escape" && text) {
             e.preventDefault();
             setText("");
-            setActive(-1);
+            setActiveId(null);
           }
         }}
         placeholder={placeholder}
         aria-label={label}
         className="w-full max-w-md rounded-lg border border-line bg-table px-3 py-2 text-base sm:text-sm"
       />
-      <SearchStatus q={q} searching={searching} count={cards.length} error={error} linked={Boolean(linked)} />
+      <SearchStatus q={q} enabled={enabled} searching={searching} count={cards.length} error={error} linked={Boolean(linked)} />
       <ul id={listId} role="listbox" aria-label="Games on BGG" className={clsx("max-w-md space-y-1.5 transition-opacity", searching && options.length && "opacity-60")}>
         {options.map((o, i) => (
           // The box keeps focus and handles the keys (aria-activedescendant); a tap picks
@@ -193,7 +218,7 @@ export function BggSearch({
             role="option"
             aria-selected={i === at}
             onClick={() => pick(o.pick)}
-            onMouseEnter={() => setActive(i)}
+            onMouseEnter={() => setActiveId(o.pick.id)}
             className={clsx(
               "flex cursor-pointer items-center gap-3 rounded-xl border bg-card p-2 pr-3 text-sm",
               i === at ? "border-ink/70 bg-felt-soft" : "border-line",
@@ -210,28 +235,43 @@ export function BggSearch({
 
 /**
  * BGG's games for a search box already on the page (the shelf search on an event), under that
- * box's own matches, as it's typed: for a game nobody here owns. `exclude` leaves out the ones
- * already shown above it.
+ * box's own matches, as it's typed: for a game nobody here owns. `shownAbove` leaves out the games
+ * that box is already showing; when that's all BGG found, this says nothing. A pasted BGG link is
+ * offered as it is.
  */
-export function BggMatches({ query, onPick, exclude, pickLabel }: { query: string; onPick: (game: BggPick) => void; exclude?: Set<number>; pickLabel: string }) {
-  const { q, searching, cards, error } = useBggCards(query, true);
-  const shown = cards.filter((c) => !exclude?.has(c.id));
-  if (q.length < MIN_LETTERS) return null;
+export function BggMatches({ query, onPick, shownAbove, pickLabel }: { query: string; onPick: (game: BggPick) => void; shownAbove?: Set<number>; pickLabel: string }) {
+  const { q, enabled, searching, cards, error } = useBggCards(query, true);
+  const linked = linkedBggId(q);
+  const rest = cards.filter((c) => !shownAbove?.has(c.id));
+  if (!linked && q.length < MIN_LETTERS) return null;
+  if (!linked && !searching && !error && cards.length > 0 && rest.length === 0) return null;
+  const pickButton = (game: BggPick) => (
+    <button type="button" onClick={() => onPick(game)} className={buttonClass("secondary", "shrink-0 px-2.5 py-1.5 text-xs")}>
+      {pickLabel}
+    </button>
+  );
   return (
     <section aria-label="On BGG" className="space-y-2">
       <h3 className="text-xs font-semibold tracking-wide text-slate uppercase">Not on the shelf? On BGG</h3>
-      <SearchStatus q={q} searching={searching} count={shown.length} error={error} linked={false} />
-      {shown.length > 0 && (
-        <ul className={clsx("space-y-2 transition-opacity", searching && "opacity-60")}>
-          {shown.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 rounded-xl border border-line bg-card p-3 pr-2 text-sm">
-              <CardBody card={c} />
-              <button type="button" onClick={() => onPick(c)} className={buttonClass("secondary", "shrink-0 px-2.5 py-1.5 text-xs")}>
-                {pickLabel}
-              </button>
-            </li>
-          ))}
+      <SearchStatus q={q} enabled={enabled} searching={searching} count={cards.length} error={error} linked={Boolean(linked)} />
+      {linked ? (
+        <ul>
+          <li className="flex items-center gap-3 rounded-xl border border-line bg-card p-3 pr-2 text-sm">
+            <span className="flex-1 font-semibold">BGG game #{linked}</span>
+            {pickButton({ id: linked, name: null, year: null })}
+          </li>
         </ul>
+      ) : (
+        rest.length > 0 && (
+          <ul className={clsx("space-y-2 transition-opacity", searching && "opacity-60")}>
+            {rest.map((c) => (
+              <li key={c.id} className="flex items-center gap-3 rounded-xl border border-line bg-card p-3 pr-2 text-sm">
+                <CardBody card={c} />
+                {pickButton(c)}
+              </li>
+            ))}
+          </ul>
+        )
       )}
     </section>
   );

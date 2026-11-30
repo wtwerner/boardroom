@@ -356,7 +356,6 @@ export function GameSearch(props: {
   const [query, setQuery] = useState("");
   const [adding, startAdding] = useTransition();
   const [added, setAdded] = useState<ActionResult | null>(null);
-  const onShelf = useMemo(() => new Set(props.games.map((g) => g.id)), [props.games]);
   const addFromBgg = (gameId: number) =>
     startAdding(async () => {
       const res = await addGameToNight(props.nightId, gameId);
@@ -374,6 +373,7 @@ export function GameSearch(props: {
       .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name))
       .slice(0, 8);
   }, [props.games, q]);
+  const shownAbove = useMemo(() => new Set(matches.map((g) => g.id)), [matches]);
 
   return (
     <div className="space-y-2">
@@ -416,7 +416,7 @@ export function GameSearch(props: {
           <p className="text-sm text-slate">Nothing on the shelf called that.</p>
         ))}
       {props.canSearchBgg && !adding && (
-        <BggMatches query={query} exclude={onShelf} onPick={(g) => addFromBgg(g.id)} pickLabel={props.night === "core" ? "Propose" : "I'll bring it"} />
+        <BggMatches query={query} shownAbove={shownAbove} onPick={(g) => addFromBgg(g.id)} pickLabel={props.night === "core" ? "Propose" : "I'll bring it"} />
       )}
       {adding && <p className="text-sm text-slate">Adding it…</p>}
       {added && (
