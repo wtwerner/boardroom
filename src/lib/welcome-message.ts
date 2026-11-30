@@ -17,6 +17,8 @@ export type Welcome = {
   by: { name: string; discordId?: string | null };
   /** The member role's name in the server; null when the group has no role */
   roleName: string | null;
+  /** They had the role (or a member's account) already, so this is the hello and the DM again */
+  hadRole?: boolean;
   siteName: string;
   /** The setup page (/welcome), when the site's address is known */
   setupUrl: string | null;
@@ -34,6 +36,7 @@ const who = (p: { name: string; discordId?: string | null }) => (p.discordId ? `
 
 /** "Sam gave you the Strategy role, so Strategy events are open to you now too, plus a few more channels." */
 function whatChanged(w: Welcome, by: string) {
+  if (w.hadRole) return w.coreNight ? `${by} invited you to **${escape(inSentence(w.coreNight))}** events.` : `${by} invited you.`;
   if (!w.roleName) return `${by} added you.`;
   const extra = w.coreNight ? `, so **${escape(inSentence(w.coreNight))}** events are open to you now too, plus a few more channels` : "";
   return `${by} gave you the **${escape(w.roleName)}** role${extra}.`;
@@ -79,8 +82,8 @@ export function welcomeDm(w: Welcome) {
 
 export type WelcomeResult = {
   name: string;
-  /** given: the role was added; none: the group has no member role to give */
-  role: "given" | "none";
+  /** given: the role was added; had: they had it already; none: the group has no member role to give */
+  role: "given" | "had" | "none";
   roleName: string | null;
   /** The channel it said hi in, or why it couldn't */
   post: { channelId: string } | { error: string } | null;
