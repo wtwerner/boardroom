@@ -13,7 +13,7 @@ body:
     id: setup
     attributes:
       label: Your setup
-      description: Which optional parts you use (casual night, nights posted to Discord, BGG token, Claude), and any settings you've changed. No secrets or ids, please.
+      description: Which optional parts you use (casual night, nights posted to Discord, BGG token), and any settings you've changed. No secrets or ids, please.
   - type: textarea
     id: logs
     attributes:

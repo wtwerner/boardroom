@@ -6,22 +6,18 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
-import { AUTH_SECRET, CASUAL_NIGHT, CLAUDE_IDEAS_PER_DAY, DEMO, DISCORD_BOT, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TIME_ZONE } from "@/config";
+import { AUTH_SECRET, CASUAL_NIGHT, DEMO, DISCORD_BOT, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import { ACCESS, type Access, DATE_ANSWERS, MEEPLE_COLORS, MUST_PLAY_LIMIT, NIGHTS, type Night, POLL_MAX_DATES, RSVP_STATUSES, type RsvpStatus, SENTIMENTS, TIERS, type Tier } from "@/db/enums";
-import { claudeReady, pickForNight, recommendPurchases, type NightPicks } from "@/lib/ai";
-import { type BggGameDetails, fetchGameDetails, hasBggToken, searchGames } from "@/lib/bgg";
+import { fetchGameDetails, hasBggToken, searchGames } from "@/lib/bgg";
 import { canPostToDiscord, discordCode, getServerMember, giveMemberRole, hasInteractions, hasMemberRole, listGuildMembers, registerCommands, sendDirectMessage, takeMemberRole } from "@/lib/discord";
 import type { ParsedPlayer } from "@/lib/play-parser";
 import { isSyncOrigin } from "@/lib/calendar";
 import { feedTokenFor, replaceFeedToken } from "@/lib/calendar-store";
 import { addToLog, playOrder, refreshLogPost } from "@/lib/log-post";
 import { moveIn } from "@/lib/nights";
-import { buildGroupContext, buildNightContext } from "@/lib/insights";
-import { describeTaste, getRecommendations, getTasteChances } from "@/lib/recommend";
-import { PICK_COUNT, askFor, choosePicks } from "@/lib/picks";
 import { refreshCatalog } from "@/lib/catalog";
-import { type SeatNight, getGameTiers, getPlayerNights, inCrowd } from "@/lib/queries";
+import { type SeatNight, getGameTiers, getPlayerNights } from "@/lib/queries";
 import { nightsVersion } from "@/lib/events";
 import { replaceTier } from "@/lib/tier";
 import { type CurrentUser, PREVIEW_COOKIE, requireAdmin, requireMember, requireUser, seesNight } from "@/lib/session";
@@ -47,7 +43,6 @@ import { bringAskDm } from "@/lib/bring-message";
 import {
   ensureGame,
   findSamePlay,
-  normalizeTitle,
   importCollectionCsv,
   rememberDeletedDiscordPlays,
   replacePlay,
@@ -1626,29 +1621,6 @@ export async function dropPlan(id: number) {
   refresh();
 }
 
-// ---------------------------------------------------------------------------
-// AI
-// ---------------------------------------------------------------------------
-
-export async function askClaudeForNight(input: {
-  night: Night;
-  presentUserIds: string[];
-  others: number;
-  minutes: number | null;
-  candidateIds: number[];
-}): Promise<{ ok: true; picks: NightPicks } | { ok: false; error: string }> {
-  // Its context is the night's own (buildGroupContext), so it's for anyone who sees the night
-  await requireNight(input.night);
-  if (!claudeReady()) return { ok: false, error: "Claude's picks are off. An admin can turn them on in Group settings, once the site has an ANTHROPIC_API_KEY." };
-  const night: Night = input.night === "casual" ? "casual" : "core";
-  try {
-    const context = await buildNightContext({ ...input, night, others: Math.max(0, Math.min(20, Math.trunc(input.others) || 0)) });
-    return { ok: true, picks: await pickForNight(context, night) };
-  } catch (err) {
-    return fail(err) as { ok: false; error: string };
-  }
-}
-
 /** Fill the discovery catalog now rather than waiting for the nightly sync. */
 export async function loadCatalog(): Promise<ActionResult> {
   await requireMember();
@@ -1685,184 +1657,40 @@ export async function wantGame(gameId: number): Promise<ActionResult> {
   return { ok: true, message: `${g.name} is on the buy list.` };
 }
 
-/**
- * Take back my "Want it". Once nobody wants a game someone put on the buy list, it comes off;
- * a Claude pick stays in Claude's list, which it only left the buy list for.
- */
+/** Take back my "Want it". Once nobody wants a game, it comes off the buy list. */
 export async function unwantGame(gameId: number): Promise<ActionResult> {
   const me = await requireMember();
   const s = await db.query.suggestion.findFirst({ where: eq(schema.suggestion.bggId, gameId) });
   if (!s) return { ok: true };
   await db.delete(schema.suggestionVote).where(and(eq(schema.suggestionVote.suggestionId, s.id), eq(schema.suggestionVote.userId, me.id)));
   const stillWanted = await db.$count(schema.suggestionVote, and(eq(schema.suggestionVote.suggestionId, s.id), eq(schema.suggestionVote.value, 1)));
-  if (!stillWanted && s.source === "member") await db.update(schema.suggestion).set({ dismissed: true }).where(eq(schema.suggestion.id, s.id));
+  if (!stillWanted) await db.update(schema.suggestion).set({ dismissed: true }).where(eq(schema.suggestion.id, s.id));
   refresh();
   return { ok: true, message: stillWanted ? "Your vote's off it." : "Off the buy list." };
 }
 
-/**
- * Take a game off the buy list for everyone: its votes go, and one someone added comes off
- * the list. A Claude pick stays in Claude's list, which is where it came from.
- */
+/** Take a game off the buy list for everyone: its votes go, and it comes off the list. */
 export async function takeOffBuyList(suggestionId: number): Promise<ActionResult> {
   await requireMember();
   const s = await db.query.suggestion.findFirst({ where: eq(schema.suggestion.id, suggestionId) });
   if (!s) return { ok: true };
   await db.transaction(async (tx) => {
     await tx.delete(schema.suggestionVote).where(eq(schema.suggestionVote.suggestionId, s.id));
-    if (s.source === "member") await tx.update(schema.suggestion).set({ dismissed: true }).where(eq(schema.suggestion.id, s.id));
+    await tx.update(schema.suggestion).set({ dismissed: true }).where(eq(schema.suggestion.id, s.id));
   });
   refresh();
   return { ok: true, message: `${s.name} is off the buy list.` };
 }
 
-/**
- * Ask Claude for a fresh list of picks, for the group on one night or just for me. Each one is
- * checked on BGG and scored against everyone's current ratings and rankings, and the most
- * confident replace the list. Earlier picks someone wanted stay on the buy list.
- */
-export async function askClaudeForPicks(scope: "group" | "me", nightInput: Night = "core"): Promise<ActionResult> {
-  const me = await requireMember();
-  if (!claudeReady()) return { ok: false, error: "Claude's picks are off. An admin can turn them on in Group settings, once the site has an ANTHROPIC_API_KEY." };
-  if (!hasBggToken()) return { ok: false, error: "Picks need the BGG API token, so each one can be checked and scored." };
+async function findOnBgg(name: string) {
   try {
-    // A cap per person per day: each run is a large request to Claude
-    const capKey = `claude-ideas:${me.id}:${new Date().toISOString().slice(0, 10)}`;
-    const used = Number((await db.query.syncState.findFirst({ where: eq(schema.syncState.key, capKey) }))?.value ?? 0);
-    if (used >= CLAUDE_IDEAS_PER_DAY) return { ok: false, error: `That's ${CLAUDE_IDEAS_PER_DAY} asks today. More tomorrow.` };
-    await db
-      .insert(schema.syncState)
-      .values({ key: capKey, value: String(used + 1) })
-      .onConflictDoUpdate({ target: schema.syncState.key, set: { value: String(used + 1) } });
-
-    const forUserId = scope === "me" ? me.id : null;
-    // One member's list isn't for a particular night; the group has one per night
-    const night: Night | null = scope === "me" ? null : nightInput === "casual" ? "casual" : "core";
-    const ofThisList = and(
-      eq(schema.suggestion.source, "ai"),
-      eq(schema.suggestion.dismissed, false),
-      forUserId ? eq(schema.suggestion.forUserId, forUserId) : and(isNull(schema.suggestion.forUserId), eq(schema.suggestion.night, night ?? "core")),
-    );
-    const current = await db.select({ id: schema.suggestion.id, bggId: schema.suggestion.bggId, name: schema.suggestion.name }).from(schema.suggestion).where(ofThisList);
-
-    const rec = await getRecommendations(me.id, me.playerId);
-    const context = `${await buildGroupContext({ forPurchases: true, currentPicks: current.map((c) => c.name) })}\n\n${await describeTaste(rec, { forUserId: forUserId ?? undefined, night: night ?? undefined })}`;
-    const { recommendations } = await recommendPurchases(context, {
-      count: askFor(scope),
-      forMember: scope === "me" ? me.name : undefined,
-      night: night ?? undefined,
-      current: current.map((c) => c.name),
-    });
-
-    // Check every id Claude gave in one request; search for the rest (a few, to stay inside BGG's rate limit)
-    const claimed = recommendations.filter((r) => r.bggId);
-    const details = new Map((await fetchGameDetails(claimed.map((r) => r.bggId!))).map((d) => [d.id, d]));
-    let searches = 0;
-    const found = new Map<number, { details: BggGameDetails; reason: string }>();
-    for (const r of recommendations) {
-      let d = r.bggId ? details.get(r.bggId) : undefined;
-      if (!d || !sameTitle(d.name, r.name)) {
-        if (searches++ >= 6) continue;
-        const match = await findOnBgg(r.name, r.year);
-        d = match?.details;
-      }
-      if (d && !found.has(d.id)) found.set(d.id, { details: d, reason: r.reason });
-    }
-    // Stored so each one can be scored against everyone's taste
-    await upsertGameDetails([...found.values()].map((f) => f.details));
-
-    // Score them as Discover does, leaving out anything owned or turned down
-    const ids = [...found.keys()];
-    const [chances, owned, turnedDown] = await Promise.all([
-      getTasteChances(ids),
-      ids.length
-        ? db.selectDistinct({ id: schema.collectionItem.gameId }).from(schema.collectionItem).where(and(eq(schema.collectionItem.own, true), inArray(schema.collectionItem.gameId, ids), inCrowd(schema.collectionItem.userId)))
-        : [],
-      ids.length
-        ? db
-            .selectDistinct({ id: schema.opinion.gameId })
-            .from(schema.opinion)
-            .where(and(eq(schema.opinion.sentiment, "nope"), inArray(schema.opinion.gameId, ids), forUserId ? eq(schema.opinion.userId, forUserId) : inCrowd(schema.opinion.userId)))
-        : [],
-    ]);
-    // A night's list has to seat its usual table and be its kind of game, by weight
-    const wrongForTheNight = (d: BggGameDetails) => night !== null && !rec.nights[night].fits(d);
-    const excluded = new Set([
-      ...[...owned, ...turnedDown].map((r) => r.id),
-      ...[...found.values()].filter((f) => wrongForTheNight(f.details)).map((f) => f.details.id),
-    ]);
-    const chanceOf = (id: number) => {
-      const byMember = chances[id] ?? {};
-      if (forUserId) return byMember[forUserId] ?? null;
-      const all = Object.values(byMember);
-      return all.length ? all.reduce((a, b) => a + b, 0) / all.length : null;
-    };
-    const picks = choosePicks(
-      [...found.values()].filter((f) => !excluded.has(f.details.id)).map((f) => ({ ...f, chance: chanceOf(f.details.id) })),
-      PICK_COUNT[scope],
-    );
-    if (!picks.length) return { ok: false, error: "Claude didn't come back with any confident picks this time, so the current ones stay." };
-
-    // Every pick of this ask shares its time, which is how Discover tells the latest list apart
-    const askedAt = new Date();
-    const existing = new Map(
-      (await db.select().from(schema.suggestion).where(inArray(schema.suggestion.bggId, picks.map((p) => p.details.id)))).map((s) => [s.bggId!, s]),
-    );
-    const kept = new Set<number>();
-    let shown = 0;
-    for (const { details: d, reason } of picks) {
-      const row = existing.get(d.id);
-      if (row) {
-        // Already somewhere else (the buy list, the other list, or put away): leave it be
-        if (row.source !== "ai" || row.forUserId !== forUserId || row.night !== night || row.dismissed) continue;
-        await db.update(schema.suggestion).set({ reason, createdAt: askedAt }).where(eq(schema.suggestion.id, row.id));
-        kept.add(row.id);
-        shown++;
-      } else {
-        const [added] = await db
-          .insert(schema.suggestion)
-          .values({ name: d.name, year: d.year, bggId: d.id, thumbnail: d.thumbnail, reason, source: "ai", forUserId, night, createdAt: askedAt })
-          .onConflictDoNothing()
-          .returning({ id: schema.suggestion.id });
-        if (added) shown++;
-      }
-    }
-
-    // The rest of the old list goes, except picks someone wants: those stay on the buy list
-    const dropped = current.filter((c) => !kept.has(c.id)).map((c) => c.id);
-    if (dropped.length) {
-      const wanted = new Set(
-        (await db.selectDistinct({ id: schema.suggestionVote.suggestionId }).from(schema.suggestionVote).where(inArray(schema.suggestionVote.suggestionId, dropped))).map((r) => r.id),
-      );
-      const unwanted = dropped.filter((id) => !wanted.has(id));
-      if (unwanted.length) await db.delete(schema.suggestion).where(inArray(schema.suggestion.id, unwanted));
-    }
-
-    refresh();
-    return {
-      ok: true,
-      message: `${shown} ${shown === 1 ? "pick" : "picks"}${kept.size ? `, ${kept.size} kept from last time` : ""}.`,
-    };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
-const sameTitle = (a: string, b: string) => {
-  const [x, y] = [normalizeTitle(a), normalizeTitle(b)];
-  return x === y || x.startsWith(y) || y.startsWith(x);
-};
-
-async function findOnBgg(name: string, year: number | null) {
-  try {
-    const hits = await searchGames(name);
-    const hit = hits.find((h) => year && h.year === year) ?? hits[0];
+    const [hit] = await searchGames(name);
     if (!hit) return null;
     const [d] = await fetchGameDetails([hit.id]);
     if (!d) return null;
     // Stored so the game can be scored against everyone's taste
     await upsertGameDetails([d]);
-    return { id: hit.id, name: d.name, year: d.year, thumbnail: d.thumbnail, details: d };
+    return { id: hit.id, name: d.name, year: d.year, thumbnail: d.thumbnail };
   } catch {
     return null;
   }
@@ -1873,7 +1701,7 @@ export async function addSuggestion(_prev: ActionResult | null, form: FormData):
   const name = String(form.get("name") ?? "").trim();
   const reason = String(form.get("reason") ?? "").trim() || null;
   if (!name) return { ok: false, error: "Which game?" };
-  const match = hasBggToken() ? await findOnBgg(name, null) : null;
+  const match = hasBggToken() ? await findOnBgg(name) : null;
   const [row] = await db
     .insert(schema.suggestion)
     .values({

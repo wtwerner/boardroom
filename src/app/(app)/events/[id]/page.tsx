@@ -13,7 +13,6 @@ import { nightKey } from "@/lib/calendar-store";
 import { Empty, Panel, Section, Skeleton, TextLink } from "@/components/ui";
 import { requireUser, seesNight } from "@/lib/session";
 import { getAllGamesForPicker, getBggFacts, getMembers, getPlayedBy, getPlayers, getShelf, getTieredRankingLists } from "@/lib/queries";
-import { claudeReady } from "@/lib/ai";
 import { canListServer, canPostToDiscord, postsNights } from "@/lib/discord";
 import { isLegacy } from "@/lib/night";
 import { getTasteChances } from "@/lib/recommend";
@@ -255,8 +254,6 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
                 bggRatings={bgg.ratings}
                 bggPlays={bgg.plays}
                 today={new Date().toLocaleDateString("en-CA", { timeZone: TIME_ZONE })}
-                // Claude's context for the night is its own (buildGroupContext), so anyone who sees the night can ask
-                aiEnabled={claudeReady()}
                 explain
               />
             )}

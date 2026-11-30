@@ -3,7 +3,6 @@ import { and, eq, inArray, isNotNull, isNull, like, lt, lte, ne, or, sql } from 
 import { TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import type { Night } from "@/db/enums";
-import { claudeReady, parsePlayWithClaude } from "./ai";
 import {
   type BggCollectionEntry,
   type BggGameDetails,
@@ -20,7 +19,7 @@ import { type DiscordMessage, compareSnowflakes, fetchChannelMessagesAfter, play
 import { componentText } from "./discord-message";
 import { nightTitle, zonedToUtc } from "./nights";
 import { matchByName } from "./players";
-import { type ParsedPlay, type ParsedPlayer, parsePlayMessage, toLocalDate } from "./play-parser";
+import { type ParsedPlay, type ParsedPlayer, parsePlayMessage } from "./play-parser";
 
 /** Sync state keys per night; the core channel's keep the names they had before there were two */
 const stateKey = (night: Night, key: string) => (night === "core" ? `discord:${key}` : `discord:${night}:${key}`);
@@ -81,8 +80,7 @@ async function syncChannel(night: Night, result: SyncResult) {
 /**
  * Bring the plays imported from a post in line with what it says now: a game added in
  * an edit, or "A + B" that an older parser read as just A. Posts that never gave a
- * play are left alone, as are plays someone deleted. Only the template parser is
- * used here, so re-reading never sends old posts to Claude.
+ * play are left alone, as are plays someone deleted.
  */
 async function reconcileMessage(msg: DiscordMessage, night: Night, result: SyncResult) {
   // The app's own posts are written from the database, not the other way round
@@ -126,15 +124,12 @@ export async function rememberDeletedDiscordPlays(sourceRefs: (string | null)[])
 async function parseMessage(msg: DiscordMessage): Promise<ParsedPlay[] | null> {
   const content = msg.content.trim() || componentText(msg.components);
   if (!content.trim()) return null;
-  const parsed = parsePlayMessage({
+  return parsePlayMessage({
     content,
     timestamp: msg.timestamp,
     mentions: msg.mentions,
     timeZone: TIME_ZONE,
   });
-  if (parsed) return parsed;
-  if (!claudeReady()) return null;
-  return parsePlayWithClaude(content, toLocalDate(msg.timestamp, TIME_ZONE));
 }
 
 type SaveOpts = { source: "discord" | "manual"; sourceRef?: string; createdBy?: string; gameId?: number; night?: Night };

@@ -4,7 +4,7 @@ import { checkSettings, resolveSettings, settingRows } from "./settings";
 describe("resolveSettings", () => {
   it("uses the defaults with nothing stored or set", () => {
     const s = resolveSettings({}, {});
-    expect(s).toMatchObject({ siteName: "Boardroom", timeZone: "UTC", casualNight: false, coreNightName: "Game night", heavyWeight: 2.75, showBggRatings: false, reminderHours: 3, nightHours: 3, coreMinPeople: 2, casualMinPeople: 3, claude: false, claudeIdeasPerDay: 5 });
+    expect(s).toMatchObject({ siteName: "Boardroom", timeZone: "UTC", casualNight: false, coreNightName: "Game night", heavyWeight: 2.75, showBggRatings: false, reminderHours: 3, nightHours: 3, coreMinPeople: 2, casualMinPeople: 3 });
     expect(s.playsChannel).toBeNull();
     expect(s.coreNightTitle).toBeNull();
   });
@@ -12,9 +12,9 @@ describe("resolveSettings", () => {
   it("reads the old environment variables for settings never saved", () => {
     const s = resolveSettings(
       {},
-      { SITE_NAME: "Meeple Club", APP_TIMEZONE: "America/Chicago", DISCORD_PLAYS_CHANNEL_ID: "100000000000000001", NIGHT_REMINDER_HOURS: "0", CLAUDE: "on", DISCORD_CORE_NIGHT_PING: "here" },
+      { SITE_NAME: "Meeple Club", APP_TIMEZONE: "America/Chicago", DISCORD_PLAYS_CHANNEL_ID: "100000000000000001", NIGHT_REMINDER_HOURS: "0", DISCORD_CORE_NIGHT_PING: "here" },
     );
-    expect(s).toMatchObject({ siteName: "Meeple Club", timeZone: "America/Chicago", playsChannel: "100000000000000001", reminderHours: 0, claude: true, coreNightPing: "here" });
+    expect(s).toMatchObject({ siteName: "Meeple Club", timeZone: "America/Chicago", playsChannel: "100000000000000001", reminderHours: 0, coreNightPing: "here" });
   });
 
   it("turns the casual night on from its channel, as the environment variables always did", () => {

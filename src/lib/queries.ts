@@ -737,9 +737,6 @@ export async function getSuggestions(userId: string) {
         year: schema.suggestion.year,
         thumbnail: schema.suggestion.thumbnail,
         reason: schema.suggestion.reason,
-        source: schema.suggestion.source,
-        forUserId: schema.suggestion.forUserId,
-        night: schema.suggestion.night,
         addedBy: user.name,
         createdAt: schema.suggestion.createdAt,
         score: sql<number>`coalesce(sum(${schema.suggestionVote.value}), 0)`,
@@ -984,7 +981,7 @@ export async function getOnlineGames(night: Night = "core") {
       .groupBy(play.gameId),
     db.select({ gameId: opinion.gameId, userId: opinion.userId, sentiment: opinion.sentiment, playOnline: opinion.playOnline }).from(opinion).where(inCrowd(opinion.userId, night)),
     db.select({ gameId: collectionItem.gameId, userId: collectionItem.userId }).from(collectionItem).where(and(eq(collectionItem.wishlist, true), inCrowd(collectionItem.userId, night))),
-    // "Want it" votes put a game on the buy list; Claude's ideas nobody has voted for don't count
+    // "Want it" votes put a game on the buy list
     casual ? [] : db
       .select({ gameId: schema.suggestion.bggId })
       .from(schema.suggestion)

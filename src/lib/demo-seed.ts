@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, lt } from "drizzle-orm";
-import { CASUAL_NIGHT, CLAUDE, TIME_ZONE } from "@/config";
+import { CASUAL_NIGHT, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import type { DateAnswer, RsvpStatus } from "@/db/enums";
 import { DEMO_PEOPLE, demoCalendar, demoRefusal } from "./demo";
@@ -444,12 +444,7 @@ export async function seedGroup(now = new Date()) {
 
   const [s1] = await db
     .insert(schema.suggestion)
-    // Claude's pick only where Claude's on: off, the site never mentions it
-    .values(
-      CLAUDE
-        ? { name: "Arcs", year: 2024, source: "ai", reason: "Jordan and Alex both rank Brass and Root highly — Arcs has that same tense, interactive card play in about 90 minutes." }
-        : { name: "Arcs", year: 2024, source: "member", addedBy: "u-alex", reason: "Like Brass and Root, but in about 90 minutes" },
-    )
+    .values({ name: "Arcs", year: 2024, source: "member", addedBy: "u-alex", reason: "Like Brass and Root, but in about 90 minutes" })
     .returning();
   const [s2] = await db
     .insert(schema.suggestion)
@@ -468,9 +463,6 @@ export async function seedGroup(now = new Date()) {
   }
   await db.update(schema.suggestion).set({ bggId: 359871 }).where(eq(schema.suggestion.name, "Arcs"));
   await db.update(schema.suggestion).set({ bggId: 385761 }).where(eq(schema.suggestion.name, "Faraway"));
-  if (CLAUDE) {
-    await db.insert(schema.suggestion).values({ name: "Frosthaven", year: 2023, bggId: 295770, source: "ai", forUserId: "u-jordan", reason: "Jordan loves Spirit Island and Gloomhaven; this is the deeper campaign." });
-  }
 
   await db.insert(schema.suggestionVote).values([
     { suggestionId: s1.id, userId: "u-jordan", value: 1 },
