@@ -247,6 +247,26 @@ function casualMayChange(me: CurrentUser, p: { night: Night; createdBy: string |
 }
 
 /** Log one game, or a whole night of them with the same date, place and people. */
+/**
+ * BGG's games by name, for logging one nobody here owns or has played (someone's friend brought
+ * it). Exact title matches come back first; otherwise names starting with what was typed lead.
+ */
+export async function findBggGames(query: string): Promise<{ id: number; name: string; year: number | null }[]> {
+  await requireUser();
+  const q = query.trim();
+  if (q.length < 2 || !hasBggToken()) return [];
+  try {
+    const hits = await searchGames(q);
+    const starts = (name: string) => name.toLowerCase().startsWith(q.toLowerCase());
+    return hits
+      .toSorted((a, b) => Number(starts(b.name)) - Number(starts(a.name)) || a.name.length - b.name.length)
+      .slice(0, 8);
+  } catch (err) {
+    console.error("BGG search failed", err);
+    return [];
+  }
+}
+
 export async function logPlay(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const me = await requireUser();
   const f = readPlayForm(form);

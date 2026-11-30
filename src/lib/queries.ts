@@ -703,8 +703,24 @@ export async function getWhichQueue() {
   return [...asks.values()];
 }
 
+/**
+ * The games a play can be logged for: ones someone owns, has played, or has planned for a night.
+ * Discover's catalog and BGG's upcoming games are in the games table too, but nobody's played
+ * those, so they'd only bury the group's own in the list. A game someone brought from outside is
+ * found on BGG instead: the event page's search, or the Plays form's BGG link.
+ */
 export async function getAllGamesForPicker() {
-  return db.select({ id: game.id, name: game.name, year: game.year }).from(game).orderBy(game.name);
+  return db
+    .select({ id: game.id, name: game.name, year: game.year })
+    .from(game)
+    .where(
+      or(
+        inArray(game.id, db.select({ id: collectionItem.gameId }).from(collectionItem).where(eq(collectionItem.own, true))),
+        inArray(game.id, db.select({ id: play.gameId }).from(play).where(isNotNull(play.gameId))),
+        inArray(game.id, db.select({ id: schema.gamePlan.gameId }).from(schema.gamePlan)),
+      ),
+    )
+    .orderBy(game.name);
 }
 
 // ---------------------------------------------------------------------------
