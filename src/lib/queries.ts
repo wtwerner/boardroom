@@ -1093,3 +1093,25 @@ export async function getAccessOverview() {
 }
 
 export type AccessOverview = Awaited<ReturnType<typeof getAccessOverview>>;
+
+/**
+ * The group's games that their BGG weight puts in a ranking list (owned by a member, or played,
+ * and not moved to a list by hand), for Group settings to show where the heavy line falls.
+ */
+export async function getWeighedGames() {
+  const rows = await db
+    .select({ name: game.name, weight: game.weight })
+    .from(game)
+    .where(
+      and(
+        isNotNull(game.weight),
+        isNull(game.tier),
+        or(
+          inArray(game.id, db.select({ id: collectionItem.gameId }).from(collectionItem).where(and(eq(collectionItem.own, true), inCrowd(collectionItem.userId)))),
+          inArray(game.id, db.select({ id: play.gameId }).from(play).where(isNotNull(play.gameId))),
+        ),
+      ),
+    );
+  // BGG gives 0 to a game nobody has weighed yet
+  return rows.flatMap((r) => (r.weight ? [{ name: r.name, weight: r.weight }] : []));
+}

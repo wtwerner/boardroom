@@ -133,8 +133,8 @@ async function claimLink(tx: Tx, id: number) {
 
 /** An invite: for one person (perhaps one in past plays), or for everyone in a chat */
 export async function makeInvite(f: { access: "member" | "casual"; group: boolean; label: string | null; playerId: number | null }, createdBy: string) {
-  if (!PASSWORD_SIGN_IN) throw new Error('Turn on "People can join without Discord" on Group settings first.');
-  if (f.access === "casual" && !CASUAL_NIGHT) throw new Error('Turn on "A casual night too" on Group settings first: without it, there\'s nothing for them to see.');
+  if (!PASSWORD_SIGN_IN) throw new Error('Turn on "People can join without Discord" on Group settings → Joining first.');
+  if (f.access === "casual" && !CASUAL_NIGHT) throw new Error('Turn on "A casual night too" on Group settings → Events first: without it, there\'s nothing for them to see.');
   if (f.playerId) {
     if (f.group) throw new Error("An invite for someone in past plays is for one person.");
     const player = await db.query.player.findFirst({ where: eq(schema.player.id, f.playerId), columns: { userId: true } });
@@ -183,7 +183,7 @@ export async function acceptInvite(token: string, f: JoinFields) {
 
 /** A link for someone to choose a new password, or their first: an admin gives it to them, or it's emailed */
 export async function makePasswordLink(userId: string, createdBy: string | null) {
-  if (!PASSWORD_SIGN_IN) throw new Error('Turn on "People can join without Discord" on Group settings first.');
+  if (!PASSWORD_SIGN_IN) throw new Error('Turn on "People can join without Discord" on Group settings → Joining first.');
   const u = await db.query.user.findFirst({ where: eq(schema.user.id, userId), columns: { access: true } });
   if (!u || u.access === "removed") throw new Error("They're not on the site.");
   // Only the newest works

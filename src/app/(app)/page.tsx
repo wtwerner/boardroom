@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import clsx from "clsx";
-import { CASUAL_NIGHT, NIGHT_NAMES, PASSWORD_SIGN_IN } from "@/config";
+import { CASUAL_NIGHT, DEMO, NIGHT_NAMES, PASSWORD_SIGN_IN } from "@/config";
 import { canPostToDiscord, postsNights } from "@/lib/discord";
 import { AttendanceBars, MonthColumns } from "@/components/charts";
 import type { MeepleColor, Tier } from "@/db/enums";
@@ -32,6 +32,7 @@ import { MIN_EVIDENCE, type TasteInsights, getShelfOfShame, getTasteInsights } f
 import { TIER_LABEL, TIER_TAG } from "@/lib/tier";
 import { listNames } from "@/lib/discord-components";
 import { setupProgress, setupSteps } from "@/lib/setup";
+import { getSiteSetup } from "@/lib/site-setup-store";
 import { tierHref } from "./rankings/tabs";
 import { EmailPrompt } from "./email-prompt";
 import { inSentence } from "@/lib/text";
@@ -75,7 +76,11 @@ async function Home() {
   const onNow = plans.filter(isOn);
   const comingUp = plans.filter((n) => !isOn(n));
 
-  if (stats.all.plays === 0) return <FirstRun name={me.name} canInvite={PASSWORD_SIGN_IN && (await canManageGroup())} prompt={<EmailPrompt me={me} />} />;
+  if (stats.all.plays === 0) {
+    const admin = await canManageGroup();
+    const site = admin && !DEMO ? (await getSiteSetup()).progress : null;
+    return <FirstRun name={me.name} canInvite={PASSWORD_SIGN_IN && admin} site={site} prompt={<EmailPrompt me={me} />} />;
+  }
 
   const reviewCount = review.reduce((n, r) => n + r.count, 0);
   // A game played twice that night gets one cover
@@ -667,13 +672,24 @@ function NightTag({ tier }: { tier: Tier }) {
   );
 }
 
-function FirstRun({ name, canInvite, prompt }: { name: string; canInvite: boolean; prompt: ReactNode }) {
+function FirstRun({ name, canInvite, site, prompt }: { name: string; canInvite: boolean; site: { done: number; total: number; ready: boolean } | null; prompt: ReactNode }) {
   return (
     <div className="max-w-xl">
       <div className="mb-6 empty:hidden">{prompt}</div>
       <h1 className="font-display text-4xl">Welcome, {name}</h1>
-      <p className="mt-3 text-slate">Nothing&apos;s been logged yet. {canInvite ? "A few" : "Two"} things get the table set:</p>
+      <p className="mt-3 text-slate">Nothing&apos;s been logged yet. {canInvite || site?.ready === false ? "A few" : "Two"} things get the table set:</p>
       <Panel className="mt-6 divide-y divide-line">
+        {site && !site.ready && (
+          <Link href="/settings/group" className="block p-4 hover:bg-felt-soft">
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="font-semibold">Get the site ready</span>
+              <span className="tabular text-sm text-slate">
+                {site.done} of {site.total}
+              </span>
+            </span>
+            <span className="block text-sm text-slate">Its name and time zone, email, and reminders that go out on time.</span>
+          </Link>
+        )}
         {canInvite && (
           <Link href="/settings/access#invite" className="block p-4 hover:bg-felt-soft">
             <span className="font-semibold">Invite the group</span>

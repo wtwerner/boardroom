@@ -565,7 +565,7 @@ export async function saveMailServerSettings(_prev: MailServerResult | null, for
     const to = u && !isPlaceholderEmail(u.email) ? u.email : null;
     const problem = await tryMailServer(
       mail,
-      to ? { address: to, email: buildEmail(mailServerTest({ name: u.name, siteName: SITE_NAME }, { url: `${SITE_URL}/settings/group#email` }), { siteName: SITE_NAME }) } : null,
+      to ? { address: to, email: buildEmail(mailServerTest({ name: u.name, siteName: SITE_NAME }, { url: `${SITE_URL}/settings/group/email` }), { siteName: SITE_NAME }) } : null,
     );
     if (problem) return { ok: false, error: `Not saved. ${problem}` };
 
@@ -881,7 +881,7 @@ export async function setAccess(userId: string, to: Access): Promise<ActionResul
   try {
     const me = await requireAdmin();
     if (!ACCESS.includes(to)) return { ok: false, error: "Pick member, casual or removed." };
-    if (to === "casual" && !CASUAL_NIGHT) return { ok: false, error: 'Turn on "A casual night too" on Group settings first: without it, there\'s nothing for them to see.' };
+    if (to === "casual" && !CASUAL_NIGHT) return { ok: false, error: 'Turn on "A casual night too" on Group settings → Events first: without it, there\'s nothing for them to see.' };
     const target = await db.query.user.findFirst({ where: eq(schema.user.id, userId) });
     if (!target) return { ok: false, error: "They're not on the site." };
     const refusal = accessChangeRefusal(me.id, target, to);

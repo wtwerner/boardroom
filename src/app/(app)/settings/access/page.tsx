@@ -161,7 +161,7 @@ async function PeopleAndAccess() {
         <Section title={`${casualName} accounts (${casual.length})`}>
           {!CASUAL_NIGHT && (
             <p className="mb-3 max-w-2xl text-sm text-slate">
-              &quot;A casual night too&quot; is off on Group settings, so they can&apos;t sign in. Everything of theirs is kept: make them a member, take
+              &quot;A casual night too&quot; is off on Group settings → Events, so they can&apos;t sign in. Everything of theirs is kept: make them a member, take
               them off the site, or turn it back on.
             </p>
           )}
@@ -173,7 +173,7 @@ async function PeopleAndAccess() {
                 ? "Nobody yet. Anyone in the Discord server without the member role gets one when they sign in."
                 : PASSWORD_SIGN_IN
                   ? `Nobody yet. Invite someone to the ${names.casual} only and they get one.`
-                  : `Nobody yet. Turn on "${NIGHT_NAMES.casual} players can sign in" on Group settings to let them.`}
+                  : `Nobody yet. Turn on "${NIGHT_NAMES.casual} players can sign in" on Group settings → Joining to let them.`}
             </Empty>
           )}
         </Section>
