@@ -2,6 +2,8 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { applySettings } from "@/config";
 import { db, schema } from "@/db";
+import { eq } from "drizzle-orm";
+import { MAIL_SERVER_KEY, type StoredMailServer } from "./mail-server";
 import { type GroupSettings, type StoredSettings, resolveSettings, settingRows } from "./settings";
 
 /** Saving Group settings expires this tag, so pages built with the old settings are built again */
@@ -39,7 +41,7 @@ async function cachedStored(): Promise<StoredSettings> {
 export async function loadSettings({ fresh = false } = {}) {
   try {
     const stored = fresh || !process.env.__NEXT_USE_CACHE ? await readStored() : await cachedStored();
-    applySettings(resolveSettings(stored, process.env));
+    applySettings(resolveSettings(stored, process.env), stored[MAIL_SERVER_KEY]);
   } catch (err) {
     console.error("Couldn't load the group's settings", err);
   }
@@ -56,5 +58,25 @@ export async function saveSettings(settings: GroupSettings) {
         .onConflictDoUpdate({ target: schema.setting.key, set: { value: row.value, updatedAt: new Date() } });
     }
   });
-  applySettings(resolveSettings(Object.fromEntries(rows.map((r) => [r.key, r.value])), process.env));
+  // Read back with the mail server, which isn't one of these rows but takes the site's name
+  await loadSettings({ fresh: true });
+}
+
+/** The mail server saved on Group settings, as stored (its password sealed), or null */
+export async function readMailServer(): Promise<unknown> {
+  const [row] = await db.select({ value: schema.setting.value }).from(schema.setting).where(eq(schema.setting.key, MAIL_SERVER_KEY));
+  return row?.value ?? null;
+}
+
+/** Save the mail server (its password already sealed), or remove it with null, and put it in place */
+export async function saveMailServer(stored: StoredMailServer | null) {
+  if (stored) {
+    await db
+      .insert(schema.setting)
+      .values({ key: MAIL_SERVER_KEY, value: stored })
+      .onConflictDoUpdate({ target: schema.setting.key, set: { value: stored, updatedAt: new Date() } });
+  } else {
+    await db.delete(schema.setting).where(eq(schema.setting.key, MAIL_SERVER_KEY));
+  }
+  await loadSettings({ fresh: true });
 }

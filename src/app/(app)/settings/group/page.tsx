@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { asc, count, eq } from "drizzle-orm";
-import { DEMO, DISCORD_BOT, DISCORD_SIGN_IN, SETTINGS } from "@/config";
+import { asc, count, eq, ne } from "drizzle-orm";
+import { AUTH_SECRET, DEMO, DISCORD_BOT, DISCORD_SIGN_IN, EMAIL, SETTINGS, SITE_NAME } from "@/config";
 import { db, schema } from "@/db";
 import { DemoNote, PageHeader, Panel, Section, Skeleton } from "@/components/ui";
 import { hasAnthropicKey } from "@/lib/ai";
 import { emailReady } from "@/lib/email";
 import { hasInteractions, listGuildChannels, listGuildRoles } from "@/lib/discord";
+import { MAIL_SERVER_KEY, mailServerForm } from "@/lib/mail-server";
+import { readMailServer } from "@/lib/settings-store";
 import { canManageGroup, requireMemberPage } from "@/lib/session";
 import { AdminList, GroupSettingsForm } from "./group-forms";
+import { MailServerSettings } from "./mail-server-form";
 
 export const metadata: Metadata = { title: "Group settings" };
 
@@ -27,7 +30,7 @@ export default function GroupSettingsPage() {
 async function GroupSettings() {
   const me = await requireMemberPage();
   const discord = DISCORD_BOT;
-  const [canManage, members, [saved], channels, roles] = await Promise.all([
+  const [canManage, members, [saved], channels, roles, mailServer] = await Promise.all([
     canManageGroup(),
     // Everyone who has signed in
     db
@@ -35,9 +38,11 @@ async function GroupSettings() {
       .from(schema.user)
       .where(eq(schema.user.access, "member"))
       .orderBy(asc(schema.user.name)),
-    db.select({ n: count() }).from(schema.setting),
+    // The mail server is saved on its own, so it doesn't count as the settings having been saved
+    db.select({ n: count() }).from(schema.setting).where(ne(schema.setting.key, MAIL_SERVER_KEY)),
     discord ? listGuildChannels() : [],
     discord ? listGuildRoles() : [],
+    readMailServer(),
   ]);
   const admins = members.filter((m) => m.isAdmin);
 
@@ -74,6 +79,14 @@ async function GroupSettings() {
         claude={hasAnthropicKey()}
         discord={discord ? { channels, roles, interactions: hasInteractions() } : null}
         site={{ discordSignIn: DISCORD_SIGN_IN, email: emailReady() }}
+        readOnly={DEMO}
+      />
+
+      <MailServerSettings
+        saved={DEMO ? null : mailServerForm(mailServer, AUTH_SECRET)}
+        fromEnv={EMAIL?.source === "env"}
+        siteName={SITE_NAME}
+        discord={DISCORD_BOT}
         readOnly={DEMO}
       />
 
