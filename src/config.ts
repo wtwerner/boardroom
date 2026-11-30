@@ -62,7 +62,7 @@ export let SITE_NAME: string;
 
 /**
  * What each kind of night is called, everywhere the site names one: tags, switches, charts,
- * page text, Claude's prompts, and the titles of nights it makes (see NIGHT_TITLES).
+ * page text, and the titles of nights it makes (see NIGHT_TITLES).
  */
 export let NIGHT_NAMES: Record<Night, string>;
 
@@ -120,16 +120,6 @@ export let MIN_PEOPLE: Record<Night, number>;
 /** Whether people's own BGG ratings show beside their faces (a game's page, the shelf). Off, they still count, out of sight */
 export let SHOW_BGG_RATINGS: boolean;
 
-/**
- * Whether the site uses Claude: picks on Discover and a night's page, and reading hand-written
- * play posts the parser can't. It needs ANTHROPIC_API_KEY too. Off, the site never calls Claude
- * or mentions it.
- */
-export let CLAUDE: boolean;
-
-/** Claude's picks each person can ask for in a day, which keeps the Anthropic bill predictable */
-export let CLAUDE_IDEAS_PER_DAY: number;
-
 /** The mail server row EMAIL was last worked out from, so applying settings without it keeps it */
 let mailServerRow: unknown = null;
 
@@ -157,8 +147,6 @@ export function applySettings(s: GroupSettings, mailServer: unknown = mailServer
   REMINDER_HOURS = s.reminderHours;
   NIGHT_HOURS = s.nightHours;
   MIN_PEOPLE = { core: s.coreMinPeople, casual: s.casualMinPeople };
-  CLAUDE = s.claude;
-  CLAUDE_IDEAS_PER_DAY = s.claudeIdeasPerDay;
   EMAIL = resolveMail(mailServer, process.env, { secret: AUTH_SECRET, siteUrl: SITE_URL, siteName: s.siteName });
 }
 

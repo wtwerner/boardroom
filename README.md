@@ -1,6 +1,6 @@
 # Boardroom
 
-A private site for a board game group that plays together regularly. It keeps the group's play history, what everyone thinks of each game, and a shared shelf built from everyone's BoardGameGeek collections. It also plans each game night: who's coming, what to play, and what to read or watch beforehand. It runs on its own: you invite people with a link, and it emails them about events if you give it a mail server. If your group's on Discord, connect it and events and plays go to and from there too. Turn it on, and Claude can suggest what to play or buy next. Each group runs its own copy, on free tiers of Vercel and Turso.
+A private site for a board game group that plays together regularly. It keeps the group's play history, what everyone thinks of each game, and a shared shelf built from everyone's BoardGameGeek collections. It also plans each game night: who's coming, what to play, and what to read or watch beforehand. It runs on its own: you invite people with a link, and it emails them about events if you give it a mail server. If your group's on Discord, connect it and events and plays go to and from there too. Each group runs its own copy, on free tiers of Vercel and Turso.
 
 **[Try the demo](https://try-boardroom.vercel.app)**, with a made-up group you can sign in as. Play around: it all resets every night.
 
@@ -9,7 +9,7 @@ A private site for a board game group that plays together regularly. It keeps th
   <img alt="Home: the events coming up, the last one, plays and who shows up on each kind of night, the most played games, the group's favorites and what people want to play" src="docs/assets/screenshots/home.jpg">
 </picture>
 
-Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) · Better Auth (invites and passwords, or Discord) · Claude API
+Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) · Better Auth (invites and passwords, or Discord)
 
 ## What it does
 
@@ -21,7 +21,7 @@ Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) �
 - **Events in Discord, if you use it.** Make an event on the site or with `/event new`, and it's posted to the events channel with its own thread. People answer Going, Maybe or Can't make it with the post's buttons or on the site, and can answer for someone else, even someone who isn't in Discord yet. Changing the event in either place updates the post and tells the thread. A few hours before it starts, a reply on the post pings whoever's going or a maybe.
 - **Finding a date.** Offer a few dates on Plan or with `/event poll`, and the event's made right away with its date TBD: its own page (and, in Discord, its post and thread), which it keeps once the date's set. Everyone says *Works*, *If I have to* or *Can't* for each date (in Discord, **Works for me** or the **My answers** panel), and dates they leave count as can't. It shows who's answered and which date's best, tells whoever started it once everyone has, and again on the day to decide by if they gave one. **Set the date** lists them best first, and everyone's down as they answered. If the date falls through, **Date fell through** puts the event back to picking one, with every answer and game kept. With a casual night on, it can be for either kind of night.
 - **Planning a night.** Start from who's coming and get the shelf scored for that table: what they love, what they want to play, what hasn't been played in a while, and what suits the player count. Propose games, vote, lock one in, and the rules and teach videos are linked for prep.
-- **Discover.** Games nobody owns, scored against everyone's taste with a calibrated "chance you'd like it", plus, with Claude on, its picks for the group or just for you.
+- **Discover.** Games nobody owns, scored against everyone's taste with a calibrated "chance you'd like it", for the group or just for you.
 - **A casual night too, if you have one.** A second, lighter night with guests, with its own recommendations (and channels). Instead of voting on a game, people say what they're bringing, or ask whoever owns a game to bring it, who gets an email or a DM to answer. Casual regulars can have accounts of their own for that night, and when one wants in on the core group's nights, an admin moves them up.
 - **Online.** Which of your games are on Board Game Arena, and who's up for playing them there.
 
@@ -56,7 +56,6 @@ Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) �
 | **A mail server** | Optional: any SMTP account, for reminders, news about events and forgotten passwords. Set it on Group settings once the site's up. Without one the site works, and people look at it for what's on | Often free |
 | **Discord** | Optional: a server for the group, and a Discord application you create, for signing in and a bot | Free |
 | **BoardGameGeek API token** | Optional: syncs collections automatically. Approval takes a week or more, so [ask for one](#1-ask-boardgamegeek-for-an-api-token) first. Until then, collections can be uploaded as a CSV export | Free, non-commercial use |
-| **Anthropic API key** | Optional, for Claude's picks and reading hand-written play posts that don't follow the template | Pay as you go |
 
 ## Set it up
 
@@ -90,7 +89,6 @@ The button copies this repo into your GitHub account and asks for the variables 
 | `SMTP_URL`, `EMAIL_FROM` | Optional, and easier set on Group settings instead (see below). Sends email: `smtps://user:password@host:465` (with any special characters in the password percent-encoded), and who it's from: `Boardroom <games@example.com>`. A mail server saved on Group settings wins over these |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` | Optional: the Discord application and the group's server (see [Adding Discord](#adding-discord)) |
 | `BGG_API_TOKEN` | Optional: from step 1 |
-| `ANTHROPIC_API_KEY` | Optional: lets an admin turn Claude on in Group settings. Create it in a workspace of its own with a monthly spend limit, and mark it Sensitive in Vercel |
 | `DISCORD_PUBLIC_KEY` | Optional: turns on the buttons on nights' posts and the `/event` command (see [Nights in Discord](docs/discord-setup.md#part-4-nights-in-discord-optional)) |
 | `DISCORD_COMMAND_NAME` | Optional: the slash command's name instead of `event` (`/event new`, `poll`, `edit`, `cancel`). Run `pnpm discord:commands` again after changing it |
 | `BETTER_AUTH_URL` | The site's address. On Vercel it defaults to the project's production domain, so set it only for a custom domain or another host |
@@ -118,8 +116,6 @@ Open the site. It asks for your name, email, a password and the setup code, and 
 | Days a group link works | 7 | How long a new link for the group's chat works. Admins can turn one off sooner |
 | Heavy from BGG weight | 2.75 | Where the two rankings, Heavy games and Light games, split. Set it to the weight your group's heavier games start at |
 | Show people's BGG ratings | off | Each person's own BGG rating beside their face on a game's page, and on the shelf when you point at a face. Off, BGG ratings still suggest faces, settle clear calls when ranking and count in the planner, out of sight |
-| Use Claude | off | Claude's picks and reading hand-written play posts the parser can't. Shown once `ANTHROPIC_API_KEY` is set. Off, the site never calls Claude or mentions it |
-| Picks a day | 5 | Claude's picks each person can ask for in a day |
 | Member role | none | Who's a member the first time they sign in; after that admins decide on **People and access**, and the bot keeps the role in step (see [Who can sign in](docs/how-it-works.md#who-can-sign-in)) |
 | Plays channel | none | Where plays logged on the site are posted, and where hand-written ones are read from. One for each kind of night |
 | Events channel | none | Where each kind of night is posted, with its thread: a text channel or a forum. Needs `DISCORD_PUBLIC_KEY` |

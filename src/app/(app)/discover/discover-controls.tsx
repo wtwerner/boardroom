@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useActionState, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { Check, ChevronDown, ChevronUp, Plus, Sparkles, X } from "lucide-react";
+import { type ReactNode, useActionState, useOptimistic, useRef, useState, useTransition } from "react";
+import { Check, Plus, X } from "lucide-react";
 import clsx from "clsx";
-import { type ActionResult, addSuggestion, askClaudeForPicks, loadCatalog, setOpinion, takeOffBuyList, unwantGame, wantGame } from "@/app/actions";
+import { type ActionResult, addSuggestion, loadCatalog, setOpinion, takeOffBuyList, unwantGame, wantGame } from "@/app/actions";
 import { buttonClass } from "@/components/ui";
 import type { Night } from "@/db/enums";
 
@@ -32,7 +32,7 @@ export function DiscoverTabs({
   initial: View;
   initialNight: Night;
   twoPlayer: boolean;
-  /** The group view for each of the group's nights: its table, its kind of game and its own Claude picks */
+  /** The group view for each of the group's nights: its table and its kind of game */
   group: Partial<Record<Night, ReactNode>>;
   /** What each night is called, from the server's config */
   nightNames: Record<Night, string>;
@@ -117,96 +117,6 @@ export function DiscoverTabs({
         </div>
       ))}
     </div>
-  );
-}
-
-const subscribeToNothing = () => () => {};
-function readStorage(key: string) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Claude's picks, folded away on request. The choice is remembered in this browser
- * for this batch of picks only (`batch` changes when Claude is asked again), so new
- * picks always show up open.
- */
-export function CollapsiblePicks({
-  storageKey,
-  batch,
-  count,
-  title,
-  intro,
-  actions,
-  children,
-}: {
-  storageKey: string;
-  batch: string;
-  count: number;
-  title: ReactNode;
-  intro: ReactNode;
-  actions: ReactNode;
-  children: ReactNode;
-}) {
-  // The server renders it open; a remembered "hidden" applies once loaded
-  const saved = useSyncExternalStore(subscribeToNothing, () => readStorage(storageKey), () => null);
-  const [chosen, setChosen] = useState<{ batch: string; hidden: boolean } | null>(null);
-  const hidden = count > 0 && (chosen?.batch === batch ? chosen.hidden : saved === batch);
-  const toggle = () => {
-    setChosen({ batch, hidden: !hidden });
-    try {
-      if (hidden) localStorage.removeItem(storageKey);
-      else localStorage.setItem(storageKey, batch);
-    } catch {
-      // Remembering it is a nicety; private windows can refuse it
-    }
-  };
-  return (
-    <>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-2xl">
-          {title}
-          {!hidden && intro}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {actions}
-          {count > 0 && (
-            <button type="button" onClick={toggle} aria-expanded={!hidden} aria-controls={`${storageKey}-body`} className={buttonClass("ghost", "px-2.5 py-1.5 text-xs")}>
-              {hidden ? (
-                <>
-                  Show {count} {count === 1 ? "pick" : "picks"} <ChevronDown className="size-3.5" />
-                </>
-              ) : (
-                <>
-                  Hide <ChevronUp className="size-3.5" />
-                </>
-              )}
-            </button>
-          )}
-        </div>
-      </div>
-      <div id={`${storageKey}-body`} hidden={hidden}>
-        {children}
-      </div>
-    </>
-  );
-}
-
-/** Claude replaces its picks with a fresh list, each checked on BGG and scored against everyone's taste. */
-export function FindIdeasButton({ scope, night, label }: { scope: "group" | "me"; night?: Night; label: string }) {
-  const [state, action, pending] = useActionState<ActionResult | null>(() => askClaudeForPicks(scope, night), null);
-  return (
-    <form action={action} className="flex flex-wrap items-center justify-end gap-2">
-      {state && !pending && <span className={clsx("text-xs", state.ok ? "text-slate" : "text-meeple-red")}>{state.ok ? state.message : state.error}</span>}
-      {pending && <span className="text-xs text-slate">Asking Claude and checking BGG. This takes a minute.</span>}
-      <button className={buttonClass("secondary", "py-1.5")} disabled={pending}>
-        <Sparkles className="size-4" />
-        {pending ? "Finding…" : label}
-      </button>
-    </form>
   );
 }
 

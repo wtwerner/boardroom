@@ -3,7 +3,7 @@
  * emoji template (📅 date / 📍 place / 🤼 @mentions / 🎲 [Game](bgg link), or 🎲: with
  * one "- [Game](bgg link)" per line below it, or the bot's own symbols in their place) as
  * well as plain "Game: Cascadia / Players: Sam, Alex" lines. Pure and synchronous so it's easy to test; messages it
- * can't make sense of fall through to the Claude-based parser in `ai.ts`.
+ * can't make sense of aren't imported.
  */
 
 export type ParsedPlayer = {

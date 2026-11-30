@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { CLAUDE, NIGHT_NAMES } from "@/config";
+import { NIGHT_NAMES } from "@/config";
 import { inSentence } from "@/lib/text";
 import { MUST_PLAY_LIMIT, SENTIMENTS } from "@/db/enums";
 import { formatBggRating } from "@/lib/bgg-ratings";
@@ -50,7 +50,7 @@ async function Rate() {
       <p className="text-sm text-slate">
         Tap a face for how you feel about each game.{" "}
         {member ? (
-          <>These feed the dashboard, planning{CLAUDE ? <> and Claude&apos;s suggestions</> : " and Discover"}.</>
+          <>These feed the dashboard, planning and Discover.</>
         ) : (
           <>They help pick what to play at the {inSentence(NIGHT_NAMES.casual)}.</>
         )}{" "}

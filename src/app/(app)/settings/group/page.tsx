@@ -5,7 +5,6 @@ import { asc, count, eq, ne } from "drizzle-orm";
 import { AUTH_SECRET, DEMO, DISCORD_BOT, DISCORD_SIGN_IN, EMAIL, SETTINGS, SITE_NAME } from "@/config";
 import { db, schema } from "@/db";
 import { DemoNote, PageHeader, Panel, Section, Skeleton } from "@/components/ui";
-import { hasAnthropicKey } from "@/lib/ai";
 import { emailReady } from "@/lib/email";
 import { hasInteractions, listGuildChannels, listGuildRoles } from "@/lib/discord";
 import { MAIL_SERVER_KEY, mailServerForm } from "@/lib/mail-server";
@@ -76,7 +75,6 @@ async function GroupSettings() {
       <GroupSettingsForm
         settings={SETTINGS}
         timeZones={["UTC", ...Intl.supportedValuesOf("timeZone").filter((tz) => tz !== "UTC")]}
-        claude={hasAnthropicKey()}
         discord={discord ? { channels, roles, interactions: hasInteractions() } : null}
         site={{ discordSignIn: DISCORD_SIGN_IN, email: emailReady() }}
         readOnly={DEMO}

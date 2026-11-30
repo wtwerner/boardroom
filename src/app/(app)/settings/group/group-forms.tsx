@@ -16,14 +16,14 @@ type Discord = { channels: Channel[]; roles: Role[]; interactions: boolean };
 /** What the site has set up besides its settings: ways of signing in and of telling people things */
 type Site = { discordSignIn: boolean; email: boolean };
 
-export function GroupSettingsForm({ settings, timeZones, claude, discord, site, readOnly }: { settings: GroupSettings; timeZones: string[]; claude: boolean; discord: Discord | null; site: Site; readOnly: boolean }) {
+export function GroupSettingsForm({ settings, timeZones, discord, site, readOnly }: { settings: GroupSettings; timeZones: string[]; discord: Discord | null; site: Site; readOnly: boolean }) {
   const [state, action, pending] = useActionState<GroupSettingsResult | null, FormData>(saveGroupSettings, null);
   const errors = state && !state.ok && "fields" in state ? state.fields : {};
   return (
     <form action={action} className="space-y-10">
       {/* Saved values come back tidied (a blank name is the default again), so the fields start over from them */}
       <fieldset disabled={readOnly} className="space-y-10">
-        <Fields key={JSON.stringify(settings)} settings={settings} timeZones={timeZones} claude={claude} discord={discord} site={site} errors={errors} />
+        <Fields key={JSON.stringify(settings)} settings={settings} timeZones={timeZones} discord={discord} site={site} errors={errors} />
       </fieldset>
       {!readOnly && <div className="sticky bottom-24 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-card px-4 py-3 shadow-token md:bottom-4">
         <button className={buttonClass("primary")} disabled={pending}>{pending ? "Saving…" : "Save"}</button>
@@ -37,11 +37,10 @@ export function GroupSettingsForm({ settings, timeZones, claude, discord, site, 
   );
 }
 
-function Fields({ settings: s, timeZones, claude, discord, site, errors }: { settings: GroupSettings; timeZones: string[]; claude: boolean; discord: Discord | null; site: Site; errors: Partial<Record<SettingKey, string>> }) {
+function Fields({ settings: s, timeZones, discord, site, errors }: { settings: GroupSettings; timeZones: string[]; discord: Discord | null; site: Site; errors: Partial<Record<SettingKey, string>> }) {
   const [casual, setCasual] = useState(s.casualNight);
   const [casualSignIn, setCasualSignIn] = useState(s.casualSignIn);
   const [passwords, setPasswords] = useState(s.passwordSignIn);
-  const [useClaude, setUseClaude] = useState(s.claude);
   const [showBgg, setShowBgg] = useState(s.showBggRatings);
   const [names, setNames] = useState({ core: s.coreNightName, casual: s.casualNightName });
   const field = (key: SettingKey) => ({ id: key, error: errors[key] });
@@ -125,21 +124,6 @@ function Fields({ settings: s, timeZones, claude, discord, site, errors }: { set
           </div>
         </Panel>
       </Section>
-
-      {claude && (
-        <Section title="Claude">
-          <Panel className="space-y-4 p-4">
-            <Toggle name="claude" checked={useClaude} onChange={setUseClaude} label="Use Claude">
-              Picks on Discover and an event&apos;s page, and reading hand-written play posts the parser can&apos;t.
-            </Toggle>
-            {useClaude && (
-              <Field label="Picks a day" hint="How many times each person can ask for Claude's picks in a day. Keeps the Anthropic bill predictable." {...field("claudeIdeasPerDay")}>
-                <input id="claudeIdeasPerDay" name="claudeIdeasPerDay" type="number" min={1} max={50} step={1} defaultValue={s.claudeIdeasPerDay} className={clsx(input, "max-w-28")} />
-              </Field>
-            )}
-          </Panel>
-        </Section>
-      )}
 
       {discord && (
         <Section title="Discord">

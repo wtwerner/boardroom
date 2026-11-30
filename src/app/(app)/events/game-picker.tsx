@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { Fragment, useDeferredValue, useMemo, useState, useTransition } from "react";
-import { Check, Minus, Plus, Search, Sparkles } from "lucide-react";
+import { Check, Minus, Plus, Search } from "lucide-react";
 import clsx from "clsx";
 import type { MeepleColor, Night } from "@/db/enums";
-import { type ActionResult, addGameToNight, askClaudeForNight, askToBring } from "@/app/actions";
-import type { NightPicks } from "@/lib/ai";
+import { type ActionResult, addGameToNight, askToBring } from "@/app/actions";
 import { type NightGame, type NightOpinion, scoreNight } from "@/lib/night";
 import { BggMatches } from "@/components/bgg-search";
-import { GameCover, Meeple, Panel, buttonClass, playerRange, playtime } from "@/components/ui";
+import { GameCover, Meeple, buttonClass, playerRange, playtime } from "@/components/ui";
 import { inSentence } from "@/lib/text";
 
 type Member = { id: string; name: string; color: MeepleColor | null };
@@ -60,7 +59,6 @@ export function GamePicker(props: {
   /** Plays people have logged on BGG, so someone who knows a game from elsewhere counts as able to teach it */
   bggPlays: Record<number, Record<string, number>>;
   today: string;
-  aiEnabled: boolean;
   /** How it works is the members' for now, so a casual account isn't sent there */
   explain?: boolean;
 }) {
@@ -71,9 +69,6 @@ export function GamePicker(props: {
   const [weight, setWeight] = useState<Weight>(() => WEIGHTS.find((w) => w.label === start.weight)!);
   const [ownedOnly, setOwnedOnly] = useState(true);
   const [newOnly, setNewOnly] = useState(false);
-  const [ai, setAi] = useState<NightPicks | null>(null);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [asking, startAsking] = useTransition();
 
   const playerCount = present.size + others;
   const names = useMemo(() => Object.fromEntries(props.members.map((m) => [m.id, m.name])), [props.members]);
@@ -103,32 +98,12 @@ export function GamePicker(props: {
     [props.games, props.opinions, props.rankings, props.chances, props.bggRatings, props.bggPlays, present, names, playerCount, minutes, weight, ownedOnly, newOnly, props.night, props.nightName, props.today],
   );
 
-  const reset = () => {
-    setAi(null);
-    setAiError(null);
-  };
-
   const toggle = (id: string) => {
     const next = new Set(present);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setPresent(next);
-    reset();
   };
-
-  const askClaude = () =>
-    startAsking(async () => {
-      setAiError(null);
-      const res = await askClaudeForNight({
-        night: props.night,
-        presentUserIds: [...present],
-        others,
-        minutes,
-        candidateIds: scored.slice(0, 20).map((s) => s.game.id),
-      });
-      if (res.ok) setAi(res.picks);
-      else setAiError(res.error);
-    });
 
   return (
     <div className="grid gap-10 lg:grid-cols-[18rem_1fr]">
@@ -158,7 +133,7 @@ export function GamePicker(props: {
               type="button"
               aria-label="One fewer"
               disabled={others === 0}
-              onClick={() => { setOthers(others - 1); reset(); }}
+              onClick={() => setOthers(others - 1)}
               className={buttonClass("secondary", "size-8 p-0")}
             >
               <Minus className="size-4" />
@@ -168,7 +143,7 @@ export function GamePicker(props: {
               type="button"
               aria-label="One more"
               disabled={others >= 10}
-              onClick={() => { setOthers(others + 1); reset(); }}
+              onClick={() => setOthers(others + 1)}
               className={buttonClass("secondary", "size-8 p-0")}
             >
               <Plus className="size-4" />
@@ -187,7 +162,7 @@ export function GamePicker(props: {
                 key={w.label}
                 type="button"
                 aria-pressed={weight === w}
-                onClick={() => { setWeight(w); reset(); }}
+                onClick={() => setWeight(w)}
                 className={clsx(
                   "rounded-full border px-3 py-1.5 text-sm",
                   weight === w ? "border-ink/80 bg-felt text-felt-ink shadow-token" : "border-line bg-card",
@@ -207,7 +182,7 @@ export function GamePicker(props: {
                 key={t.label}
                 type="button"
                 aria-pressed={minutes === t.value}
-                onClick={() => { setMinutes(t.value); reset(); }}
+                onClick={() => setMinutes(t.value)}
                 className={clsx(
                   "rounded-full border px-3 py-1.5 text-sm",
                   minutes === t.value ? "border-ink/80 bg-felt text-felt-ink shadow-token" : "border-line bg-card",
@@ -220,50 +195,16 @@ export function GamePicker(props: {
         </fieldset>
 
         <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" checked={ownedOnly} onChange={(e) => { setOwnedOnly(e.target.checked); reset(); }} className="mt-0.5 size-4 accent-[var(--felt)]" />
+          <input type="checkbox" checked={ownedOnly} onChange={(e) => setOwnedOnly(e.target.checked)} className="mt-0.5 size-4 accent-[var(--felt)]" />
           Only games someone coming owns
         </label>
         <label className="-mt-3 flex items-start gap-2 text-sm">
-          <input type="checkbox" checked={newOnly} onChange={(e) => { setNewOnly(e.target.checked); reset(); }} className="mt-0.5 size-4 accent-[var(--felt)]" />
+          <input type="checkbox" checked={newOnly} onChange={(e) => setNewOnly(e.target.checked)} className="mt-0.5 size-4 accent-[var(--felt)]" />
           Only games nobody coming has played with the group
         </label>
-
-        {props.aiEnabled && (
-          <button type="button" onClick={askClaude} disabled={asking || scored.length === 0} className={buttonClass("primary", "w-full")}>
-            <Sparkles className="size-4" />
-            {asking ? "Thinking…" : "Ask Claude to pick"}
-          </button>
-        )}
       </div>
 
       <div className="min-w-0 space-y-6">
-        {aiError && <p role="alert" className="rounded-lg border border-meeple-red/40 px-3 py-2 text-sm text-meeple-red">{aiError}</p>}
-        {ai && (
-          <Panel className="border-felt/40 bg-felt-soft p-4">
-            <h2 className="mb-3 flex items-center gap-2 font-wide"><Sparkles className="size-4 text-accent" /> Claude&apos;s picks</h2>
-            <ol className="space-y-3">
-              {ai.picks.map((p) => {
-                const g = gameById.get(p.gameId);
-                if (!g) return null;
-                return (
-                  <li key={p.gameId} className="flex gap-3">
-                    <GameCover src={g.thumbnail} name={g.name} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <Link href={`/games/${g.id}`} className="font-semibold hover:underline">{g.name}</Link>
-                      <p className="text-sm text-slate">{p.reason}</p>
-                      {props.night === "casual" && (
-                        <Copies nightId={props.nightId} gameId={g.id} owners={owners(g.ownerIds, names, present)} meId={props.meId} onList={Boolean(props.onNight[g.id])} className="mt-0.5" />
-                      )}
-                    </div>
-                    <NightButton nightId={props.nightId} gameId={g.id} night={props.night} status={props.onNight[g.id]} owners={owners(g.ownerIds, names, present)} meId={props.meId} />
-                  </li>
-                );
-              })}
-            </ol>
-            {ai.note && <p className="mt-3 text-sm">{ai.note}</p>}
-          </Panel>
-        )}
-
         {scored.length > 0 && (
           <p className="text-sm text-slate">
             Ordered by what the people coming have said (ratings, want to play, 🔥 must play, rankings), with their taste filling in

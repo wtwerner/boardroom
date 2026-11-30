@@ -12,7 +12,7 @@ pnpm seed:dev     # a fake group (Sam, Alex, Jordan, Casey) with about 40 plays
 pnpm dev
 ```
 
-Locally, the sign-in page has **Sign in as…** buttons for the seeded members. Before seeding, with nobody in the database, it opens on setting up a new site instead (no code needed). That shortcut only exists under `pnpm dev` with a local `file:` database; production builds strip it out, except on a demo (`DEMO=on`, see [The demo](docs/how-it-works.md#the-demo)), where it signs in as the seeded members and no one else. Sam is the seeded group's admin, for **Settings → Group settings**. Add `CASUAL_NIGHT=on` to `.env.local` and run `pnpm seed:dev` again to see the casual night's side of the site with plays and an event (seeding clears Group settings back to `.env.local`). Claude's picks need an `ANTHROPIC_API_KEY`, then **Use Claude** on Group settings (or `CLAUDE=on`).
+Locally, the sign-in page has **Sign in as…** buttons for the seeded members. Before seeding, with nobody in the database, it opens on setting up a new site instead (no code needed). That shortcut only exists under `pnpm dev` with a local `file:` database; production builds strip it out, except on a demo (`DEMO=on`, see [The demo](docs/how-it-works.md#the-demo)), where it signs in as the seeded members and no one else. Sam is the seeded group's admin, for **Settings → Group settings**. Add `CASUAL_NIGHT=on` to `.env.local` and run `pnpm seed:dev` again to see the casual night's side of the site with plays and an event (seeding clears Group settings back to `.env.local`).
 
 Open the dev server at the address in `BETTER_AUTH_URL` (`localhost` in `.env.example`). To try it on a phone, start it with the computer's address on your network, `BETTER_AUTH_URL=http://192.168.1.20:3000 pnpm dev`, and open that: at any other address the buttons don't work, links point to the wrong place, and passwords are refused.
 
@@ -47,7 +47,6 @@ Nights' buttons and `/event` need Discord to reach your machine: give the test a
 - Mutations that change the group's settings start with `requireAdmin()` instead.
 - Casual-night UI and copy only show when `CASUAL_NIGHT` is on, so the site reads right for a group with one kind of night.
 - The same goes for Discord: text that mentions it only shows when the site has it (`DISCORD_BOT`, `DISCORD_SIGN_IN`, or `postsNights` and `canPostToDiscord` for what's posted). Anything people are told in Discord about an event, people it doesn't reach are emailed (`src/lib/event-email.ts`, from the same place), and a DM that doesn't go through falls back to email. A route people open signed out goes in `src/proxy.ts`'s matcher.
-- And for Claude and `CLAUDE`: off, the site never calls Claude or mentions it. Check `claudeReady()` from `src/lib/ai.ts` before calling it.
 - `src/config.ts` is server only. Client components get its values as props.
 - When a number, score or vote rule changes, update the site's How it works page (`src/app/(app)/about/page.tsx`) and [docs/how-it-works.md](docs/how-it-works.md).
 - Tests and docs use the Sam/Alex/Jordan/Casey fixtures and made-up ids like `10000000000000000N`, never real people's names or Discord ids.

@@ -141,6 +141,13 @@
       "when": 1795665213978,
       "tag": "0019_regular_shotgun",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796053569647,
+      "tag": "0020_remove_claude_picks",
+      "breakpoints": true
     }
   ]
 }

@@ -3,13 +3,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import clsx from "clsx";
-import { CASUAL_NIGHT, CLAUDE, NIGHT_NAMES } from "@/config";
+import { CASUAL_NIGHT, NIGHT_NAMES } from "@/config";
 import type { MeepleColor, Night } from "@/db/enums";
 import { nightParam } from "@/components/night-switch";
 import { Empty, Face, GameCover, PageHeader, Section, Skeleton, TextLink, playerRange, playtime } from "@/components/ui";
 import { topFew } from "@/lib/meeple";
 import { requireUser } from "@/lib/session";
-import { hasAnthropicKey } from "@/lib/ai";
 import { hasBggToken } from "@/lib/bgg";
 import { bggUrl } from "@/lib/bgg-links";
 import { bgaGameUrl } from "@/lib/bga";
@@ -18,12 +17,11 @@ import { type Candidate, MIN_EVIDENCE, type MemberFit, getRecommendations } from
 import { describeReason } from "@/lib/taste";
 import { inSentence } from "@/lib/text";
 import { PRELAUNCH_LIST_URL, UPCOMING_GROUPS } from "@/lib/upcoming";
-import { HEAVY_WEIGHT, TIER_LABEL } from "@/lib/tier";
-import { Sparkles } from "lucide-react";
-import { AddSuggestionForm, CollapsiblePicks, DiscoverTabs, FindIdeasButton, LoadCatalogButton, PickActions, TakeOffBuyList } from "./discover-controls";
+import { HEAVY_WEIGHT } from "@/lib/tier";
+import { AddSuggestionForm, DiscoverTabs, LoadCatalogButton, PickActions, TakeOffBuyList } from "./discover-controls";
 
 export const metadata: Metadata = { title: "Discover" };
-// Finding ideas asks Claude, then checks each one on BGG
+// Loading BGG's lists from here can take a while
 export const maxDuration = 300;
 
 type Member = { id: string; name: string; image: string | null; color: MeepleColor | null };
@@ -41,8 +39,7 @@ export default function DiscoverPage(props: PageProps<"/discover">) {
 
 /**
  * Picks for the group and for you. A casual account gets the casual night's, scored for its people
- * (getNightPeople) with everyone's games as the shelf. The buy list, adding ideas and Claude's
- * picks are the core group's: Claude's are written from the core group's context.
+ * (getNightPeople) with everyone's games as the shelf. The buy list and adding ideas are the core group's.
  */
 async function Discover({ searchParams }: { searchParams: PageProps<"/discover">["searchParams"] }) {
   const me = await requireUser();
@@ -53,10 +50,7 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
   const twoPlayer = params.two === "1";
   const [rec, bga] = await Promise.all([getRecommendations(me.id, me.playerId, { twoPlayer, crowd: member ? "core" : "casual" }), getBgaByBggId()]);
   const members: Member[] = rec.members.map((m) => ({ id: m.id, name: m.name, image: m.image, color: m.color }));
-  const canFind = hasAnthropicKey() && hasBggToken();
-  const evidenceCount = Object.values(rec.insights.evidence).reduce((a, b) => a + b, 0);
   const cardProps = { members, meId: me.id, scoredIds: rec.scoredMemberIds, bga, limited: !member };
-  const claude = CLAUDE && member;
 
   const forNight = (night: Night) => {
     const n = rec.nights[night];
@@ -69,24 +63,6 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
         : `a ${n.tableSize}-player table, weight ${HEAVY_WEIGHT} and up`;
     return (
       <>
-        {claude && (
-          <ClaudeSection
-            title={`Claude's picks for ${forWhom}`}
-            intro={
-              night === "casual"
-                ? `Quick to teach and good with guests, for ${table}. Checked against each member's profile from ${evidenceCount} ratings and rankings.`
-                : `${TIER_LABEL.heavy} for ${table}, tailored to everyone's taste from ${evidenceCount} ratings and rankings.`
-            }
-            picks={n.claude}
-            updatedAt={n.claudeUpdatedAt}
-            scope="group"
-            night={night}
-            canAsk={canFind}
-            {...cardProps}
-            mode="group"
-          />
-        )}
-
         {member && rec.group.buyList.length > 0 && (
           <Section title="Buy list" action={<span className="text-xs text-slate">most wanted first</span>}>
             <PickGrid picks={rec.group.buyList} {...cardProps} mode="group" buyList />
@@ -187,18 +163,6 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
           </Empty>
         ) : (
           <>
-            {claude && (
-              <ClaudeSection
-                title="Claude's picks for you"
-                intro="Tailored to your own rankings and ratings: games you might love that the group doesn't own."
-                picks={rec.me.claude}
-                updatedAt={rec.me.claudeUpdatedAt}
-                scope="me"
-                canAsk={canFind}
-                {...cardProps}
-                mode="me"
-              />
-            )}
             <Section title="More that fit you">
               <PickGrid picks={rec.me.more} {...cardProps} mode="me" />
             </Section>
@@ -210,56 +174,6 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
         )
       }
     />
-  );
-}
-
-function ClaudeSection({
-  title,
-  intro,
-  picks,
-  updatedAt,
-  scope,
-  night,
-  canAsk,
-  ...card
-}: CardProps & { title: string; intro: string; picks: Candidate[]; updatedAt: Date | null; scope: "group" | "me"; night?: Night; canAsk: boolean }) {
-  // Both nights' sections are on the page at once
-  const headingId = scope === "group" ? `claude-${night ?? "core"}` : "claude-me";
-  return (
-    <section aria-labelledby={headingId} className="rounded-2xl border border-ink/70 bg-card p-4 shadow-token sm:p-5">
-      <CollapsiblePicks
-        storageKey={`claude-picks-hidden-${scope}${night === "casual" ? "-casual" : ""}`}
-        batch={updatedAt?.toISOString() ?? ""}
-        count={canAsk ? picks.length : 0}
-        title={
-          <h2 id={headingId} className="font-wide flex items-center gap-2 text-lg">
-            <Sparkles className="size-4 text-accent" /> {title}
-          </h2>
-        }
-        intro={
-          <p className="mt-1 text-sm text-slate">
-            {intro}
-            {updatedAt && ` Last asked ${timeAgo(updatedAt)}.`}
-          </p>
-        }
-        actions={canAsk && <FindIdeasButton scope={scope} night={night} label={picks.length ? "New picks" : "Get picks"} />}
-      >
-        <div className="mt-4">
-          {!canAsk ? (
-            <p className="rounded-xl border border-dashed border-line px-4 py-5 text-sm text-slate">
-              Claude&apos;s picks need an Anthropic API key on the server (<code className="text-xs">ANTHROPIC_API_KEY</code>). Everything else on this page
-              works without it.
-            </p>
-          ) : picks.length ? (
-            <PickGrid picks={picks} {...card} />
-          ) : (
-            <p className="rounded-xl border border-dashed border-line px-4 py-5 text-sm text-slate">
-              No picks yet. Claude reads the taste analysis and suggests games you may not have heard of; each one is checked on BGG.
-            </p>
-          )}
-        </div>
-      </CollapsiblePicks>
-    </section>
   );
 }
 
@@ -303,8 +217,6 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
 
   const sources = c.sources.map((s) => {
     switch (s.kind) {
-      case "claude":
-        return s.forUserId ? `Claude's pick for ${s.forUserId === meId ? "you" : name(s.forUserId)}` : "Claude's pick";
       case "member":
         return `Added by ${s.name ?? "someone"}`;
       case "wishlist":
@@ -465,9 +377,4 @@ function HowScored({ mode }: { mode: "group" | "me" }) {
       </div>
     </details>
   );
-}
-
-function timeAgo(d: Date) {
-  const days = Math.round((Date.now() - d.getTime()) / 86_400_000);
-  return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
 }

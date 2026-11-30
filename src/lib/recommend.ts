@@ -7,9 +7,8 @@ import { isLegacy } from "./night";
 import { localDate } from "./nights";
 import { MIN_UPCOMING_CHANCE, UPCOMING_PER_GROUP, type UpcomingKind, upcomingStatus } from "./upcoming";
 import { type RankingLists, type ShelfGame, getMembers, getNightPeople, getShelf, getSuggestions, getTieredRankingLists, inCrowd } from "./queries";
-import { isFromLatestAsk } from "./picks";
 import { rankShare } from "./ranking";
-import { HEAVY_WEIGHT, NIGHT_TIER, gameTier } from "./tier";
+import { NIGHT_TIER, gameTier } from "./tier";
 import {
   type FitReason,
   type GameFeatures,
@@ -17,7 +16,6 @@ import {
   type Signal,
   buildProfile,
   featureConsensus,
-  featureLabel,
   fit,
   similarity,
 } from "./taste";
@@ -31,7 +29,6 @@ export const MIN_EVIDENCE = 6;
 
 /** Why a game is in the running */
 export type Source =
-  | { kind: "claude"; forUserId: string | null; night: Night | null }
   | { kind: "member"; userId: string | null; name: string | null }
   | { kind: "wishlist"; userIds: string[] }
   | { kind: "hot" | "top" | "upcoming" };
@@ -58,7 +55,7 @@ export type Candidate = {
   group: GroupChance;
   sources: Source[];
   ownerIds: string[];
-  suggestion: { id: number; reason: string | null; source: "ai" | "member"; forUserId: string | null; score: number; myVote: number; createdAt: Date } | null;
+  suggestion: { id: number; reason: string | null; score: number; myVote: number } | null;
   /** Members who marked it "not for me" */
   vetoedBy: string[];
   unplayed: boolean;
@@ -231,16 +228,16 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
   };
   for (const s of suggestions) {
     if (!s.bggId) continue;
-    add(s.bggId, s.source === "ai" ? { kind: "claude", forUserId: s.forUserId, night: s.night } : { kind: "member", userId: null, name: s.addedBy });
+    add(s.bggId, { kind: "member", userId: null, name: s.addedBy });
     const c = pool.get(s.bggId);
-    if (c) c.suggestion = { id: s.id, reason: s.reason, source: s.source, forUserId: s.forUserId, score: s.score, myVote: s.myVote, createdAt: s.createdAt };
+    if (c) c.suggestion = { id: s.id, reason: s.reason, score: s.score, myVote: s.myVote };
   }
   const byStatus = (pick: (c: (typeof collection)[number]) => boolean) => {
     const out = new Map<number, string[]>();
     for (const c of collection) if (pick(c)) out.set(c.gameId, [...(out.get(c.gameId) ?? []), c.userId]);
     return out;
   };
-  // Buying ideas come from wishlists and BGG's lists, besides Claude and members. Games people
+  // Buying ideas come from wishlists and BGG's lists, besides members. Games people
   // used to own, rated on BGG or played elsewhere aren't ideas in themselves: nobody can bring them.
   for (const [id, userIds] of byStatus((c) => c.wishlist)) add(id, { kind: "wishlist", userIds });
   for (const c of catalog) add(c.gameId, { kind: c.source });
@@ -270,19 +267,6 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
   };
   const byNight = { core: nightFit("core", usualTable(coreTables, "core"), null), casual: nightFit("casual", usualTable(casualTables, "casual"), casualCeiling) };
 
-  // The group has a list for each night; one member's list is the same whichever night is showing
-  const ofList = (s: { forUserId: string | null; night: Night | null }, forUserId: string | null, night: Night) =>
-    s.forUserId === forUserId && (forUserId !== null || s.night === night);
-  const lastRun = (forUserId: string | null, night: Night = "core") =>
-    suggestions
-      .filter((s) => s.source === "ai" && ofList(s, forUserId, night))
-      .reduce<Date | null>((latest, s) => (!latest || s.createdAt > latest ? s.createdAt : latest), null);
-  const latestAsk = { core: lastRun(null, "core"), casual: lastRun(null, "casual"), me: lastRun(meId) };
-  // Each ask replaces the list; earlier picks someone wanted stay on the buy list
-  const isClaude = (c: Candidate, forUserId: string | null, night: Night = "core") =>
-    c.sources.some((s) => s.kind === "claude" && ofList(s, forUserId, night)) &&
-    c.suggestion !== null &&
-    isFromLatestAsk(c.suggestion.createdAt, forUserId === null ? latestAsk[night] : latestAsk.me);
   const byMatch = (a: Candidate, b: Candidate) => b.group.chance - a.group.chance;
   const mine = (c: Candidate) => c.fits[meId]?.chance ?? 0.5;
   const byMine = (a: Candidate, b: Candidate) => mine(b) - mine(a);
@@ -307,8 +291,7 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
     .map(candidate)
     .filter((c): c is Candidate => c !== null && notWidelyVetoed(c));
 
-  const myClaude = unowned.filter((c) => isClaude(c, meId) && notVetoedByMe(c)).sort(byMine);
-  const onBuyList = (c: Candidate) => c.suggestion !== null && (c.suggestion.score > 0 || c.suggestion.source === "member");
+  const onBuyList = (c: Candidate) => c.suggestion !== null;
   /** How many want it: people with it on their BGG wishlist, plus Want it votes for the buy list */
   const wantCount = (c: Candidate) =>
     new Set(c.sources.flatMap((s) => (s.kind === "wishlist" ? s.userIds : []))).size + Math.max(0, c.suggestion?.score ?? 0);
@@ -323,11 +306,8 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
       ...table,
       fits,
       upcoming: { opening: ofKind("opening"), crowdfunded: ofKind("crowdfunded"), new: ofKind("new") },
-      /** Claude's latest picks for this night that are still its kind of game */
-      claude: unowned.filter((c) => isClaude(c, null, night) && fits(c.game)).sort(byMatch),
-      claudeUpdatedAt: latestAsk[night],
-      /** Everything else nobody owns that fits the night, best match first */
-      more: unowned.filter((c) => !isClaude(c, null, night) && !onlyComingUp(c) && fits(c.game) && notWidelyVetoed(c)).sort(byMatch).slice(0, 18),
+      /** Everything nobody owns that fits the night, best match first */
+      more: unowned.filter((c) => !onlyComingUp(c) && fits(c.game) && notWidelyVetoed(c)).sort(byMatch).slice(0, 18),
       /** Games someone owns now that fit the night, best match first */
       shelf: owned.filter((c) => fits(c.game) && notWidelyVetoed(c)).sort(byMatch).slice(0, 12),
     };
@@ -347,9 +327,7 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
       online: online.sort(byMatch).slice(0, 12),
     },
     me: {
-      claude: myClaude,
-      claudeUpdatedAt: latestAsk.me,
-      more: unowned.filter((c) => !isClaude(c, meId) && !onlyComingUp(c) && notVetoedByMe(c)).sort(byMine).slice(0, 18),
+      more: unowned.filter((c) => !onlyComingUp(c) && notVetoedByMe(c)).sort(byMine).slice(0, 18),
       shelf: owned.filter((c) => !playedByMe.has(c.game.id)).sort(byMine).slice(0, 12),
       enoughData: (profileById.get(meId)?.evidence ?? 0) >= MIN_EVIDENCE,
     },
@@ -524,65 +502,3 @@ function buildInsights(profiles: Profile[], scored: Profile[], games: Map<number
 
 export type Recommendations = Awaited<ReturnType<typeof getRecommendations>>;
 export type TasteInsights = Recommendations["insights"];
-
-/**
- * The statistics in words, for Claude: what each person and the group like and
- * dislike (with strengths), weights, their highest and lowest rated games, and what
- * has already been turned down.
- */
-/** For Claude: the taste analysis, and for one of the group's nights, its table and weight. */
-export async function describeTaste(rec: Recommendations, { forUserId, night }: { forUserId?: string; night?: Night } = {}) {
-  const name = new Map(rec.members.map((m) => [m.id, m.name]));
-  const gameName = new Map((await db.select({ id: schema.game.id, name: schema.game.name }).from(schema.game)).map((g) => [g.id, g.name]));
-  const pct = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v * 100)}`;
-  const i = rec.insights;
-
-  const lines = [
-    "## Taste analysis",
-    "Computed from every ranking, rating and BGG rating. Feature strengths are centered on each person's average (+ likes, − dislikes; ±20 is strong).",
-    `Usual table size: ${rec.nights[night ?? "core"].tableSize} players.`,
-  ];
-  if (night === "core") lines.push(`Weight for this night: BGG weight ${HEAVY_WEIGHT} and up. Nothing lighter.`);
-  if (night === "casual") {
-    const ceiling = rec.nights.casual.maxWeight;
-    lines.push(`Weight for this night: under BGG weight ${HEAVY_WEIGHT}${ceiling !== null && ceiling < HEAVY_WEIGHT ? `, and no heavier than ${ceiling}` : ""}. Nothing heavier.`);
-  }
-  if (i.sharedLikes.length) lines.push(`Everyone likes: ${i.sharedLikes.map((f) => `${f.label} (min ${pct(f.min)})`).join(", ")}`);
-  if (i.sharedDislikes.length) lines.push(`Nobody likes: ${i.sharedDislikes.map((f) => `${f.label} (max ${pct(f.max)})`).join(", ")}`);
-  if (i.divisive.length) {
-    lines.push(
-      `Splits the group: ${i.divisive
-        .map((f) => `${f.label} (${Object.entries(f.values).map(([id, v]) => `${name.get(id)} ${pct(v)}`).join(", ")})`)
-        .join("; ")}`,
-    );
-  }
-  if (i.pairs.length) lines.push(`Taste similarity (correlation): ${i.pairs.map((p) => `${name.get(p.a)} & ${name.get(p.b)} ${p.r.toFixed(2)}`).join(", ")}`);
-
-  for (const p of rec.profiles.values()) {
-    if (forUserId && p.userId !== forUserId) continue;
-    if (p.evidence < MIN_EVIDENCE) continue;
-    const features = [...p.affinity].filter(([, a]) => a.games >= 2);
-    const likes = features.filter(([, a]) => a.value > 0.05).sort((a, b) => b[1].value - a[1].value).slice(0, 10);
-    const dislikes = features.filter(([, a]) => a.value < -0.05).sort((a, b) => a[1].value - b[1].value).slice(0, 6);
-    const ranked = [...p.rawPrefs].sort((a, b) => b[1] - a[1]);
-    lines.push(
-      "",
-      `### ${name.get(p.userId)} (${p.evidence} games with an opinion)`,
-      p.weight ? `Likes weight ${p.weight.mean.toFixed(1)} ± ${p.weight.sd.toFixed(1)}` : "",
-      likes.length ? `Leans toward: ${likes.map(([k, a]) => `${featureLabel(k)} ${pct(a.value)}`).join(", ")}` : "",
-      dislikes.length ? `Leans away from: ${dislikes.map(([k, a]) => `${featureLabel(k)} ${pct(a.value)}`).join(", ")}` : "",
-      `Favorites: ${ranked.slice(0, 12).map(([id]) => gameName.get(id)).filter(Boolean).join(", ")}`,
-      `Least favorite: ${ranked.slice(-6).reverse().map(([id]) => gameName.get(id)).filter(Boolean).join(", ")}`,
-    );
-  }
-
-  const turnedDown = (await db
-    .select({ name: schema.game.name, userId: schema.opinion.userId })
-    .from(schema.opinion)
-    .innerJoin(schema.game, eq(schema.game.id, schema.opinion.gameId))
-    .where(and(eq(schema.opinion.sentiment, "nope"), inCrowd(schema.opinion.userId))))
-    .filter((r) => !forUserId || r.userId === forUserId)
-    .map((r) => `${r.name} (${name.get(r.userId)})`);
-  if (turnedDown.length) lines.push("", `Marked "not for me" (don't suggest these or close cousins): ${turnedDown.join(", ")}`);
-  return lines.filter((l) => l !== "").join("\n");
-}

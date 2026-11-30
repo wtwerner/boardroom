@@ -132,7 +132,7 @@ export function capabilities(names: { core: string; casual: string }, { discord 
     },
     { area: "Events", what: "Suggest a date", admin: "yes", member: "yes", casual: "casual", actions: ["suggestPollDate"] },
     { area: "Events", what: "Bring games and ask others to bring", admin: "yes", member: "yes", casual: "casual", actions: ["addGameToNight", "askToBring", "answerBringAsk", "dropPlan"] },
-    { area: "Events", what: "Vote on and prep the game, and ask Claude for picks", admin: "yes", member: "yes", casual: "casual", actions: ["setPlanVote", "setPrepped", "askClaudeForNight"] },
+    { area: "Events", what: "Vote on and prep the game", admin: "yes", member: "yes", casual: "casual", actions: ["setPlanVote", "setPrepped"] },
     {
       area: "Events",
       what: "Make, edit, date, call off or delete events, and lock in the game",
@@ -154,14 +154,7 @@ export function capabilities(names: { core: string; casual: string }, { discord 
     { area: "Housekeeping", what: "Add prep links to a game", admin: "yes", member: "yes", casual: "yes", actions: ["addPrepLink"] },
     { area: "Housekeeping", what: "Take prep links off, move a game to the other ranking list", admin: "yes", member: "yes", casual: "no", actions: ["removePrepLink", "setGameTier"] },
     { area: "Housekeeping", what: "Load BGG's and BGA's lists now", admin: "yes", member: "yes", casual: "no", actions: ["loadCatalog", "loadBgaGames"] },
-    {
-      area: "Housekeeping",
-      what: `The buy list, adding ideas and Claude's picks on Discover (written from the ${names.core}'s taste)`,
-      admin: "yes",
-      member: "yes",
-      casual: "no",
-      actions: ["wantGame", "unwantGame", "takeOffBuyList", "addSuggestion", "askClaudeForPicks"],
-    },
+    { area: "Housekeeping", what: "The buy list, and adding ideas on Discover", admin: "yes", member: "yes", casual: "no", actions: ["wantGame", "unwantGame", "takeOffBuyList", "addSuggestion"] },
     { area: "Admin", what: "Group settings, and who's an admin", admin: "yes", member: "no", casual: "no", actions: ["saveGroupSettings", "saveMailServerSettings", "removeMailServer", "setAdmin"] },
     { area: "Admin", what: "Invite people, and move them up, down or off the site", admin: "yes", member: "no", casual: "no", actions: ["welcomeToGroup", "makeInvite", "closeInvite", "makePasswordLink", "setAccess", "matchDiscordRole"] },
   ];

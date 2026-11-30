@@ -323,11 +323,11 @@ export const suggestion = sqliteTable(
     year: integer("year"),
     thumbnail: text("thumbnail"),
     reason: text("reason"),
-    source: text("source", { enum: ["ai", "member"] }).notNull(),
+    source: text("source", { enum: ["member"] }).notNull(),
     addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
-    /** Claude ideas asked for one member ("For you"), not the whole group */
+    /** Unused, always null: kept because columns are only ever added (see CONTRIBUTING.md) */
     forUserId: text("for_user_id").references(() => user.id, { onDelete: "set null" }),
-    /** The night Claude picked it for, on the group's lists; null for one member's picks and members' ideas */
+    /** Unused, always null: kept because columns are only ever added */
     night: text("night", { enum: NIGHTS }),
     dismissed: integer("dismissed", { mode: "boolean" }).notNull().default(false),
     ...timestamps,

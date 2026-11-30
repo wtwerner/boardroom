@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
-import { CASUAL_NIGHT, CLAUDE, CLAUDE_IDEAS_PER_DAY, DISCORD_BOT, MIN_PEOPLE, NIGHT_NAMES } from "@/config";
+import { CASUAL_NIGHT, DISCORD_BOT, MIN_PEOPLE, NIGHT_NAMES } from "@/config";
 import { emailReady } from "@/lib/email";
 import { MUST_PLAY_LIMIT, SENTIMENTS } from "@/db/enums";
 import { PageHeader, Panel, Skeleton, TextLink } from "@/components/ui";
@@ -128,7 +128,7 @@ async function About() {
               </p>
             )}
             <p>
-              Everything that uses rankings (the group lists, the planner, Discover&apos;s percentages{CLAUDE && ", Claude"}) uses a game&apos;s place in its
+              Everything that uses rankings (the group lists, the planner, Discover&apos;s percentages) uses a game&apos;s place in its
               own list. Love it / Like it ratings are a single scale across both.
             </p>
           </Part>
@@ -168,14 +168,6 @@ async function About() {
                 ["Wanted", "Every game nobody owns that's on someone's BGG wishlist or the buy list, whatever kind of event it suits. Most wanted first: each wishlist it's on and each Want it vote counts one, then the group number."],
               ]}
             />
-            {CLAUDE && (
-              <p>
-                <strong>Claude&apos;s picks</strong> are Claude&apos;s suggestions from a summary of everyone&apos;s taste. Each one is checked on BGG
-                and given a percentage the same way, and only the most likely hits are kept: up to 8 for the group and 6 for you, each at 60% or
-                better. Asking again replaces the list using everyone&apos;s latest ratings and rankings, so a good pick can come back; one
-                someone wants stays on the buy list. Each person can ask {CLAUDE_IDEAS_PER_DAY} times a day.
-              </p>
-            )}
             <p>
               <strong>Coming up</strong>, Discover&apos;s third tab, is games nobody owns, in three groups: campaigns yet to open, from a list BGG members keep; recent games from BGG&apos;s Kickstarter and Gamefound families, dated this
               year or later; and new games trending on BGG or on someone&apos;s wishlist. Their percentages work the same way but leave out BGG&apos;s rating, which comes mostly from fans this early, and up to{" "}
@@ -272,11 +264,11 @@ async function About() {
               </p>
               <Facts
                 rows={[
-                  ["Counts both kinds", `What you've played (so it's yours to rate and rank), clearing your votes when you play a game, the shelf's play counts${CLAUDE ? `, and what Claude sees (plays at ${casual} are marked)` : ""}.`],
+                  ["Counts both kinds", `What you've played (so it's yours to rate and rank), clearing your votes when you play a game, and the shelf's play counts.`],
                   ["Home", `Its numbers and charts count both kinds, split by color: green for ${core}, gold for ${casual}. Last event is the latest of either kind.`],
                   [
                     "Switches between them",
-                    `Plays, Plan, and Discover's group picks. Each Discover tab shows the games for its kind of event, at its usual table size: ${heavy} (weight ${HEAVY_WEIGHT} and up) for ${core}, ${light} for ${casual}, no heavier than 4 in 5 of the games it has played.${CLAUDE ? " Each has its own list of Claude's picks." : ""}`,
+                    `Plays, Plan, and Discover's group picks. Each Discover tab shows the games for its kind of event, at its usual table size: ${heavy} (weight ${HEAVY_WEIGHT} and up) for ${core}, ${light} for ${casual}, no heavier than 4 in 5 of the games it has played.`,
                   ],
                 ]}
               />
@@ -310,14 +302,6 @@ async function About() {
                 ["Shelf", "Everyone's BGG collection: from the BGG username in Settings, refreshed nightly, or a CSV export uploaded there. It brings your own BGG ratings and logged plays too. Editions of one game are one game on it, with everyone's copies and every play: ones BGG links with the same name (Citadels from 2000 and 2016), and a big box or special edition named for the game inside (The Castles of Burgundy: Special Edition)."],
                 ["Game details", "Player counts, the counts BGG's voters call best or advise against, weight, mechanics and ratings come from BGG."],
                 ["Board Game Arena", "Which games are on BGA, matched to BGG by id, from BGA's public game list every night. BGG details for BGA's 400 most played games are fetched a batch a night so they can be recommended. BGA has no way to read anyone's plays without signing in."],
-                ...(CLAUDE
-                  ? [
-                      [
-                        "What Claude sees",
-                        "Names, recent plays and who played them, everyone's ratings, votes and rankings, the shared shelf, BGG wishlists and the taste summary. Nothing about people's accounts. It's only asked when someone taps a Claude button.",
-                      ] as [string, string],
-                    ]
-                  : []),
               ]}
             />
           </Part>
