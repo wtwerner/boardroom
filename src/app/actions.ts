@@ -206,7 +206,7 @@ function readPlayForm(form: FormData) {
   };
 }
 
-const MISSING_PLAY_FIELDS = "Pick a game (or paste its BGG link), a date, and who played.";
+const MISSING_PLAY_FIELDS = "Pick a game (or find it on BGG), a date, and who played.";
 
 /** The games from the form (fetching any new to us from BGG) and the details they share. */
 async function nightFromForm(f: NonNullable<ReturnType<typeof readPlayForm>>) {
@@ -251,19 +251,23 @@ function casualMayChange(me: CurrentUser, p: { night: Night; createdBy: string |
  * BGG's games by name, for logging one nobody here owns or has played (someone's friend brought
  * it). Exact title matches come back first; otherwise names starting with what was typed lead.
  */
-export async function findBggGames(query: string): Promise<{ id: number; name: string; year: number | null }[]> {
+export async function findBggGames(
+  query: string,
+): Promise<{ ok: true; hits: { id: number; name: string; year: number | null }[] } | { ok: false; error: string }> {
   await requireUser();
   const q = query.trim();
-  if (q.length < 2 || !hasBggToken()) return [];
+  if (q.length < 2) return { ok: true, hits: [] };
+  if (!hasBggToken()) return { ok: false, error: "Searching BGG needs an API token. Paste the game's BGG link instead." };
   try {
     const hits = await searchGames(q);
     const starts = (name: string) => name.toLowerCase().startsWith(q.toLowerCase());
-    return hits
-      .toSorted((a, b) => Number(starts(b.name)) - Number(starts(a.name)) || a.name.length - b.name.length)
-      .slice(0, 8);
+    return {
+      ok: true,
+      hits: hits.toSorted((a, b) => Number(starts(b.name)) - Number(starts(a.name)) || a.name.length - b.name.length).slice(0, 8),
+    };
   } catch (err) {
     console.error("BGG search failed", err);
-    return [];
+    return { ok: false, error: "BGG didn't answer. Try again in a minute." };
   }
 }
 
@@ -1248,6 +1252,8 @@ export async function addGameToNight(nightId: number, gameId: number): Promise<A
   const me = await requireUser();
   const n = await db.query.gameNight.findFirst({ where: eq(schema.gameNight.id, nightId) });
   if (!n || !seesNight(me, n.night)) return { ok: false, error: "That event is gone." };
+  // A game found on BGG that the site hasn't seen yet (nobody here owns it or has played it)
+  await ensureGame(gameId, `BGG #${gameId}`);
   const existing = await db.query.gamePlan.findFirst({
     where: and(eq(schema.gamePlan.gameNightId, n.id), eq(schema.gamePlan.gameId, gameId)),
   });
@@ -1266,14 +1272,22 @@ export async function addGameToNight(nightId: number, gameId: number): Promise<A
     const other = await db.query.user.findFirst({ where: eq(schema.user.id, existing.bringerId) });
     return { ok: false, error: `${other?.name ?? "Someone"}'s already bringing it.` };
   }
-  // Only a copy someone has can come
-  if (!(await owns(me.id, gameId))) return { ok: false, error: "You don't own it. Ask someone who does to bring it." };
+  // Only a copy someone has can come. One nobody here owns (a friend's, or one just bought) is whoever says they'll bring it.
+  if (!(await owns(me.id, gameId)) && (await ownedByAnyone(gameId))) return { ok: false, error: "You don't own it. Ask someone who does to bring it." };
   // Saying I'll bring mine answers anyone else's ask
   if (existing) await db.update(schema.gamePlan).set({ bringerId: me.id, askedId: null }).where(eq(schema.gamePlan.id, existing.id));
   else await db.insert(schema.gamePlan).values({ gameId, night: n.night, gameNightId: n.id, bringerId: me.id, createdBy: me.id });
   syncNightPostLater(n.id);
   refresh();
   return { ok: true, message: "On the bring list." };
+}
+
+async function ownedByAnyone(gameId: number) {
+  const copy = await db.query.collectionItem.findFirst({
+    where: and(eq(schema.collectionItem.gameId, gameId), eq(schema.collectionItem.own, true)),
+    columns: { gameId: true },
+  });
+  return Boolean(copy);
 }
 
 async function owns(userId: string, gameId: number) {

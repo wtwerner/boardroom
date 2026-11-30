@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { ignoreGameName, resolveGameName } from "@/app/actions";
+import { BggSearch } from "@/components/bgg-search";
 import { buttonClass } from "@/components/ui";
 import { withYear } from "@/lib/text";
 
@@ -9,10 +10,13 @@ export function ReviewRow({
   gameName,
   count,
   games,
+  canSearchBgg = false,
 }: {
   gameName: string;
   count: number;
   games: { id: number; name: string; year: number | null }[];
+  /** BGG can be searched by name (there's an API token), starting from the name as it was posted */
+  canSearchBgg?: boolean;
 }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +51,19 @@ export function ReviewRow({
             <option key={g.id} value={label(g)} />
           ))}
         </datalist>
+        {canSearchBgg && (
+          <BggSearch
+            initialQuery={gameName}
+            onPick={(g) =>
+              start(async () => {
+                const res = await resolveGameName(gameName, String(g.id));
+                setError(res.ok ? null : res.error);
+              })
+            }
+            placeholder="Or find it on BGG"
+            label={`Find "${gameName}" on BGG`}
+          />
+        )}
         {error && <p className="text-xs text-meeple-red">{error}</p>}
       </div>
       <div className="flex gap-2">

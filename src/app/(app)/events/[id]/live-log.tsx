@@ -5,7 +5,8 @@ import Link from "next/link";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import type { MeepleColor, Night } from "@/db/enums";
-import { type ActionResult, endNight, findBggGames, logPlay, movePlay } from "@/app/actions";
+import { type ActionResult, endNight, logPlay, movePlay } from "@/app/actions";
+import { BggSearch } from "@/components/bgg-search";
 import { GameCover, PlayerChip, buttonClass } from "@/components/ui";
 import { DeletePlayButton } from "../../plays/delete-play-button";
 import { type Guest, type PlayerOption, WhoPlayed } from "../../plays/log-play-form";
@@ -158,7 +159,7 @@ export function LiveLog({
             ))}
           </select>
         </label>
-        {canSearchBgg && <BggSearch onPick={log} logging={logging} />}
+        {canSearchBgg && <BggSearch onPick={(g) => log(g.id)} />}
       </div>
 
       <fieldset>
@@ -194,7 +195,7 @@ export function LiveLog({
   );
 
   return (
-    <PlayEditorProvider games={games} players={players} canPost={canPost} nightNames={nightNames}>
+    <PlayEditorProvider games={games} players={players} canPost={canPost} nightNames={nightNames} canSearchBgg={canSearchBgg}>
       {plays.length > 0 && (
         <ol className="mb-3 space-y-2">
           {plays.map((p, i) => (
@@ -277,61 +278,3 @@ function MoveButton({ label, disabled, onClick, children }: { label: string; dis
   );
 }
 
-/**
- * A game someone brought that isn't in the list (nobody here owns it or has played it): find it
- * on BGG by name, and tap it to log it like any other.
- */
-function BggSearch({ onPick, logging }: { onPick: (gameId: number) => void; logging: Set<number> }) {
-  const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<{ id: number; name: string; year: number | null }[] | null>(null);
-  const [searching, startSearch] = useTransition();
-
-  return (
-    <div className="space-y-2">
-      <form
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          startSearch(async () => setHits(await findBggGames(query)));
-        }}
-        className="flex flex-wrap items-center gap-2"
-      >
-        <input
-          type="search"
-          enterKeyHint="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Not listed? Find it on BGG"
-          aria-label="Find a game on BGG"
-          className="min-w-0 max-w-full flex-1 rounded-lg border border-line bg-table px-3 py-2 text-base sm:max-w-xs sm:text-sm"
-        />
-        <button type="submit" disabled={searching || query.trim().length < 2} className={buttonClass("secondary")}>
-          {searching ? "Looking…" : "Find"}
-        </button>
-      </form>
-      {hits && !searching && (
-        hits.length ? (
-          <div className="flex flex-wrap gap-1.5">
-            {hits.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                disabled={logging.has(g.id)}
-                onClick={() => {
-                  onPick(g.id);
-                  setHits(null);
-                  setQuery("");
-                }}
-                className="rounded-xl border border-line bg-table px-3 py-2 text-left text-sm shadow-token hover:border-ink/70"
-              >
-                + {withYear(g)}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="text-slate">Nothing on BGG by that name.</p>
-        )
-      )}
-    </div>
-  );
-}

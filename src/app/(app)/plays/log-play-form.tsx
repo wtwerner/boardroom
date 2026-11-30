@@ -4,6 +4,7 @@ import { startTransition, useActionState, useMemo, useState } from "react";
 import clsx from "clsx";
 import { X } from "lucide-react";
 import { type ActionResult, logPlay, updatePlay } from "@/app/actions";
+import { type BggPick, BggSearch } from "@/components/bgg-search";
 import { DateInput } from "@/components/date-input";
 import type { Night } from "@/db/enums";
 import { Meeple, buttonClass } from "@/components/ui";
@@ -32,6 +33,7 @@ export function LogPlayForm({
   nightNames,
   editing,
   onDone,
+  canSearchBgg = false,
 }: {
   games: { id: number; name: string; year: number | null }[];
   players: PlayerOption[];
@@ -41,12 +43,14 @@ export function LogPlayForm({
   nightNames: Record<Night, string>;
   editing?: EditingPlay;
   onDone?: () => void;
+  /** BGG can be searched by name (there's an API token). A pasted BGG link works either way. */
+  canSearchBgg?: boolean;
 }) {
   const [seated, setSeated] = useState<Set<number>>(() => new Set(editing?.playerIds));
   const [guests, setGuests] = useState<Guest[]>([]);
   const [draft, setDraft] = useState(() =>
     editing
-      ? { ...emptyDraft(), games: [{ gameId: editing.gameId ? String(editing.gameId) : "", bggLink: "" }], playedOn: editing.playedOn, location: editing.location ?? "", notes: editing.notes ?? "" }
+      ? { ...emptyDraft(), games: [{ gameId: editing.gameId ? String(editing.gameId) : "" }], playedOn: editing.playedOn, location: editing.location ?? "", notes: editing.notes ?? "" }
       : emptyDraft(),
   );
   const setGame = (i: number, patch: Partial<GameRow>) =>
@@ -80,8 +84,8 @@ export function LogPlayForm({
   const chosen = useMemo(
     () =>
       draft.games.map((row) => {
-        const id = row.gameId ? Number(row.gameId) : linkedBggId(row.bggLink);
-        return id ? { id, name: games.find((g) => g.id === id)?.name ?? "(game from BGG link)" } : null;
+        const id = row.gameId ? Number(row.gameId) : null;
+        return id ? { id, name: games.find((g) => g.id === id)?.name ?? row.picked?.name ?? "(game from BGG link)" } : null;
       }),
     [draft.games, games],
   );
@@ -130,6 +134,10 @@ export function LogPlayForm({
                 className={clsx(field, "min-w-0 flex-1")}
               >
                 <option value="">Choose…</option>
+                {/* Found on BGG: not in the list, so it's added to it */}
+                {row.picked && !games.some((g) => g.id === row.picked!.id) && (
+                  <option value={row.picked.id}>{row.picked.name ? withYear({ name: row.picked.name, year: row.picked.year }) : "Game from BGG link"}</option>
+                )}
                 {games.map((g) => (
                   <option key={g.id} value={g.id}>{withYear(g)}</option>
                 ))}
@@ -146,12 +154,10 @@ export function LogPlayForm({
               )}
             </div>
             {!row.gameId && (
-              <input
-                value={row.bggLink}
-                onChange={(e) => setGame(i, { bggLink: e.target.value })}
-                placeholder="Not listed? Paste its BGG link"
-                aria-label={`BGG link for game ${i + 1}`}
-                className={field}
+              <BggSearch
+                onPick={(g) => setGame(i, { gameId: String(g.id), picked: g })}
+                placeholder={canSearchBgg ? "Not listed? Find it on BGG or paste its link" : "Not listed? Paste its BGG link"}
+                label={`Find game ${i + 1} on BGG`}
               />
             )}
             {chosen[i] && <input type="hidden" name="game" value={chosen[i].id} />}
@@ -160,7 +166,7 @@ export function LogPlayForm({
         {!editing && draft.games.length < 10 && (
           <button
             type="button"
-            onClick={() => setDraft((d) => ({ ...d, games: [...d.games, { gameId: "", bggLink: "" }] }))}
+            onClick={() => setDraft((d) => ({ ...d, games: [...d.games, { gameId: "" }] }))}
             className="justify-self-start text-sm font-medium text-accent underline-offset-4 hover:underline"
           >
             + Another game that day
@@ -390,14 +396,10 @@ function DiscordPreview({ text }: { text: string }) {
   );
 }
 
-type GameRow = { gameId: string; bggLink: string };
+/** A game in the form: its id, and what was picked on BGG when it isn't in the list */
+type GameRow = { gameId: string; picked?: BggPick };
 
 function emptyDraft() {
-  return { games: [{ gameId: "", bggLink: "" }] as GameRow[], playedOn: new Date().toLocaleDateString("en-CA"), location: "", notes: "" };
+  return { games: [{ gameId: "" }] as GameRow[], playedOn: new Date().toLocaleDateString("en-CA"), location: "", notes: "" };
 }
 
-/** A BGG game link (or just its id) → the id */
-function linkedBggId(link: string) {
-  const id = /boardgamegeek\.com\/\w+\/(\d+)/.exec(link)?.[1] ?? /^\s*(\d+)\s*$/.exec(link)?.[1];
-  return id ? Number(id) : null;
-}

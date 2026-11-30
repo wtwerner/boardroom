@@ -17,6 +17,7 @@ export function PlayEditorProvider({
   players,
   canPost,
   nightNames,
+  canSearchBgg,
   children,
 }: Omit<React.ComponentProps<typeof LogPlayForm>, "editing" | "onDone"> & { children: React.ReactNode }) {
   const [editing, setEditing] = useState<Target | null>(null);
@@ -42,7 +43,7 @@ export function PlayEditorProvider({
             <h2 id="edit-play-title" tabIndex={-1} autoFocus className="font-wide mb-4 text-lg outline-none">
               Edit {editing.name}
             </h2>
-            <LogPlayForm key={editing.playId} games={games} players={players} canPost={canPost} nightNames={nightNames} editing={editing} onDone={() => setEditing(null)} />
+            <LogPlayForm key={editing.playId} games={games} players={players} canPost={canPost} nightNames={nightNames} canSearchBgg={canSearchBgg} editing={editing} onDone={() => setEditing(null)} />
           </>
         )}
       </dialog>

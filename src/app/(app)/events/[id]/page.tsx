@@ -184,6 +184,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
               members={people}
               comingIds={table.memberIds}
               meId={me.id}
+              canSearchBgg={hasBggToken()}
               games={everything.map((g) => ({
                 id: g.id,
                 name: g.name,
