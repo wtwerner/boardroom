@@ -61,7 +61,7 @@ async function Settings() {
     {
       title: "You",
       items: [
-        { href: "#you", label: "Name and color" },
+        { href: "#you", label: me.playerId ? "Name and color" : "Color" },
         ...(showAccount ? [{ href: "#email", label: "Sign-in and email" }] : []),
         ...(me.playerId ? [{ href: "#calendar", label: "Calendar" }] : []),
         { href: "#bgg", label: "BoardGameGeek" },
@@ -119,7 +119,7 @@ async function Settings() {
           walks you through rating and ranking games, and adding your BGG collection and Board Game Arena name.
         </p>
 
-        <Section id="you" title="Name and color" className="scroll-mt-6">
+        <Section id="you" title={me.playerId ? "Name and color" : "Color"} className="scroll-mt-6">
           <Panel className="space-y-4 p-4">
             {me.playerId && (
               <div>
@@ -272,9 +272,10 @@ async function Settings() {
             )}
             {CASUAL_NIGHT && (
               <Panel id="preview" className="mt-4 scroll-mt-6 space-y-3 p-4">
-                <h3 className="text-sm font-semibold">See the site as a {inSentence(NIGHT_NAMES.casual)} player</h3>
+                <h3 className="text-sm font-semibold">See it as a {inSentence(NIGHT_NAMES.casual)} player</h3>
                 <p className="text-sm text-slate">
-                  What someone with a {inSentence(NIGHT_NAMES.casual)} account sees: only the {inSentence(NIGHT_NAMES.casual)}, with their own ratings and collection.
+                  What someone with a {inSentence(NIGHT_NAMES.casual)} account sees: everything except the {inSentence(NIGHT_NAMES.core)}&apos;s events, plays and group
+                  list, with their own ratings and collection.
                   While you look, you can only do what they can. Only you see this, and a bar at the top takes you back.
                 </p>
                 <form action={previewCasual.bind(null, true)}>

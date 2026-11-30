@@ -8,8 +8,6 @@ import type { SiteStep, siteProgress } from "@/lib/site-setup";
 
 type Progress = ReturnType<typeof siteProgress>;
 
-/** What each step's link says, for the steps done on the site */
-const LINK_TEXT: Partial<Record<SiteStep["key"], string>> = { basics: "Set them below", invite: "Invite people", email: "Open Email", admin: "Choose an admin" };
 
 /**
  * Group settings' checklist for getting a new site running. Open while a step that counts is
@@ -91,13 +89,12 @@ function StepRow({ step: s }: { step: SiteStep }) {
             <p className="mt-1.5">
               {s.external ? (
                 <a href={s.href} target="_blank" rel="noreferrer" className={link}>
-                  See how <ArrowUpRight className="size-3.5" aria-hidden />
+                  {s.action} <ArrowUpRight className="size-3.5" aria-hidden />
                   <span className="sr-only"> (opens the setup guide)</span>
                 </a>
               ) : (
                 <Link href={s.href} className={link}>
-                  {/* Without invite links, a Discord-only group's step just opens People and access */}
-                  {s.key === "invite" && !s.href.includes("#") ? "Open People and access" : (LINK_TEXT[s.key] ?? "Open")}
+                  {s.action}
                 </Link>
               )}
             </p>

@@ -150,7 +150,7 @@ function EventsFields({ settings: s, sampleDate, reminder, discord }: { settings
           id="reminderHours"
           hint={
             <>
-              Remind people who said Going or Maybe {reminder.how}. 0 turns reminders off.
+              How many hours before an event starts to remind people who said Going or Maybe, {reminder.how}. 0 turns reminders off.
               {reminder.warning && (
                 <span className="mt-1.5 block rounded-lg bg-meeple-yellow/15 px-2.5 py-1.5 text-ink">
                   {reminder.warning}{" "}
