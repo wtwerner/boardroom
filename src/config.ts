@@ -130,8 +130,15 @@ export let CLAUDE: boolean;
 /** Claude's picks each person can ask for in a day, which keeps the Anthropic bill predictable */
 export let CLAUDE_IDEAS_PER_DAY: number;
 
-/** Put the group's settings in place. Only settings-store.ts calls this, with what it read from the database */
-export function applySettings(s: GroupSettings, mailServer?: unknown) {
+/** The mail server row EMAIL was last worked out from, so applying settings without it keeps it */
+let mailServerRow: unknown = null;
+
+/**
+ * Put the group's settings in place. Only settings-store.ts calls this, with what it read from the
+ * database. Without `mailServer`, the one already in place stays (worked out again for the site's name).
+ */
+export function applySettings(s: GroupSettings, mailServer: unknown = mailServerRow) {
+  mailServerRow = mailServer;
   SETTINGS = s;
   SITE_NAME = s.siteName;
   NIGHT_NAMES = { core: s.coreNightName, casual: s.casualNightName };

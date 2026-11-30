@@ -58,8 +58,7 @@ export async function saveSettings(settings: GroupSettings) {
         .onConflictDoUpdate({ target: schema.setting.key, set: { value: row.value, updatedAt: new Date() } });
     }
   });
-  // Read back with the mail server, which isn't one of these rows but takes the site's name
-  await loadSettings({ fresh: true });
+  applySettings(resolveSettings(Object.fromEntries(rows.map((r) => [r.key, r.value])), process.env));
 }
 
 /** The mail server saved on Group settings, as stored (its password sealed), or null */

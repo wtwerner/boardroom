@@ -27,7 +27,7 @@ import { replaceTier } from "@/lib/tier";
 import { type CurrentUser, PREVIEW_COOKIE, requireAdmin, requireMember, requireUser, seesNight } from "@/lib/session";
 import { SETTING_KEYS, type SettingKey, checkSettings } from "@/lib/settings";
 import { SETTINGS_TAG, readMailServer, saveMailServer, saveSettings } from "@/lib/settings-store";
-import { MAIL_SERVER_FIELDS, type MailServerField, type StoredMailServer, checkMailServer, resolveMail, savedPassword, seal } from "@/lib/mail-server";
+import { MAIL_SERVER_FIELDS, type MailServerField, type StoredMailServer, checkMailServer, resolveMail, savedServer, seal } from "@/lib/mail-server";
 import { emailReady, tryMailServer } from "@/lib/email";
 import { buildEmail, mailServerTest } from "@/lib/email-message";
 import { zonedToUtc } from "@/lib/nights";
@@ -558,9 +558,8 @@ export async function saveMailServerSettings(_prev: MailServerResult | null, for
     if (!AUTH_SECRET) return { ok: false, error: "The site needs BETTER_AUTH_SECRET set before it can keep a password." };
     if (!SITE_URL) return { ok: false, error: "The site needs its address (BETTER_AUTH_URL) before it can send email, for the links in them." };
 
-    const pass = savedPassword(await readMailServer(), AUTH_SECRET);
     const input = Object.fromEntries(MAIL_SERVER_FIELDS.map((k) => [k, form.get(k)]));
-    const checked = checkMailServer(input, pass === null ? null : { pass });
+    const checked = checkMailServer(input, savedServer(await readMailServer(), AUTH_SECRET));
     if (!checked.ok) return { ok: false, error: "Some of those need fixing first.", fields: checked.errors };
 
     const server = checked.server;

@@ -9,6 +9,11 @@ export const emailReady = () => EMAIL !== null;
 
 type Transport = ReturnType<typeof createTransport>;
 
+/** A server that doesn't answer gives up in seconds, not nodemailer's minutes, so saving or a cron isn't left waiting */
+const TIMEOUTS = { connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000 };
+
+const connect = (mail: Mail) => createTransport(typeof mail.transport === "string" ? { url: mail.transport, ...TIMEOUTS } : { ...mail.transport, ...TIMEOUTS });
+
 /** One transport per server, made again when an admin changes it */
 let transport: { key: string; t: Transport } | undefined;
 
@@ -16,7 +21,7 @@ function transportFor(mail: Mail): Transport {
   const key = JSON.stringify(mail.transport);
   if (transport?.key !== key) {
     transport?.t.close();
-    transport = { key, t: createTransport(mail.transport) };
+    transport = { key, t: connect(mail) };
   }
   return transport.t;
 }
@@ -26,7 +31,7 @@ function transportFor(mail: Mail): Transport {
  * wrong, in words for whoever set it up, or null when it went.
  */
 export async function tryMailServer(mail: Mail, to: { address: string; email: Email } | null): Promise<string | null> {
-  const t = createTransport(mail.transport);
+  const t = connect(mail);
   try {
     await t.verify();
     if (to) await t.sendMail({ from: mail.from, to: to.address, ...to.email });

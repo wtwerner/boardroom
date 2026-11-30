@@ -22,7 +22,7 @@ export type MailServerForm = { host: string; port: number; user: string; fromNam
 
 /** How the site sends: a server set on the site, or SMTP_URL */
 export type Mail = {
-  transport: string | { host: string; port: number; secure: boolean; auth: { user: string; pass: string } };
+  transport: string | { host: string; port: number; secure: boolean; requireTLS: boolean; auth: { user: string; pass: string } };
   from: string;
   source: "site" | "env";
 };
@@ -80,7 +80,8 @@ export function resolveMail(stored: unknown, env: Env, o: { secret: string | und
     const pass = o.secret ? unseal(s.pass, o.secret) : null;
     if (pass === null) return null;
     return {
-      transport: { host: s.host, port: s.port, secure: s.port === 465, auth: { user: s.user, pass } },
+      // 465 is TLS from the start; any other port has to upgrade with STARTTLS, so the password never goes in the clear
+      transport: { host: s.host, port: s.port, secure: s.port === 465, requireTLS: s.port !== 465, auth: { user: s.user, pass } },
       from: fromLine(s.fromName ?? o.siteName, s.fromAddress),
       source: "site",
     };
@@ -90,17 +91,18 @@ export function resolveMail(stored: unknown, env: Env, o: { secret: string | und
   return url && from ? { transport: url, from, source: "env" } : null;
 }
 
-/** The saved server's password in the clear, or null when there's none or it can't be opened */
-export function savedPassword(stored: unknown, secret: string | undefined): string | null {
+/** The saved server and its password in the clear, or null when there's none or the password can't be opened */
+export function savedServer(stored: unknown, secret: string | undefined): (Omit<StoredMailServer, "pass"> & { pass: string }) | null {
   const s = asStored(stored);
-  return s && secret ? unseal(s.pass, secret) : null;
+  const pass = s && secret ? unseal(s.pass, secret) : null;
+  return s && pass !== null ? { ...s, pass } : null;
 }
 
 /** The saved server for the form, without its password */
 export function mailServerForm(stored: unknown, secret: string | undefined): MailServerForm | null {
   const s = asStored(stored);
   if (!s) return null;
-  return { host: s.host, port: s.port, user: s.user, fromName: s.fromName, fromAddress: s.fromAddress, broken: savedPassword(s, secret) === null };
+  return { host: s.host, port: s.port, user: s.user, fromName: s.fromName, fromAddress: s.fromAddress, broken: savedServer(s, secret) === null };
 }
 
 // ---------------------------------------------------------------------------
@@ -115,11 +117,12 @@ const ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 
 /**
  * Check what an admin sent. A blank password keeps the one already saved, so the form never has
- * to show it. Returns the server with its password in the clear, for testing and then sealing.
+ * to show it, but only for the same server and username: the saved password is never sent
+ * anywhere else. Returns the server with its password in the clear, for testing and then sealing.
  */
 export function checkMailServer(
   input: Partial<Record<MailServerField, unknown>>,
-  saved: { pass: string } | null,
+  saved: { host: string; port: number; user: string; pass: string } | null,
 ): { ok: true; server: Omit<StoredMailServer, "pass"> & { pass: string } } | { ok: false; errors: Partial<Record<MailServerField, string>> } {
   const str = (k: MailServerField) => (typeof input[k] === "string" ? (input[k] as string).trim() : "");
   const errors: Partial<Record<MailServerField, string>> = {};
@@ -136,8 +139,9 @@ export function checkMailServer(
 
   // Passwords keep their spaces: Gmail's app passwords are shown with them, and work either way
   const typed = typeof input.pass === "string" ? input.pass : "";
-  const pass = typed.trim() ? typed : (saved?.pass ?? "");
-  if (!pass) errors.pass = "Add the password your mail service gave you.";
+  const sameServer = saved !== null && saved.host === host && saved.port === port && saved.user === user;
+  const pass = typed.trim() ? typed : sameServer ? saved.pass : "";
+  if (!pass) errors.pass = saved ? "Type the password again, since the server or username changed." : "Add the password your mail service gave you.";
   else if (pass.length > 500) errors.pass = "That's too long for a password.";
 
   const fromName = str("fromName");

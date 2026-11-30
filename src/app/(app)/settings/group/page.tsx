@@ -84,7 +84,7 @@ async function GroupSettings() {
 
       <MailServerSettings
         saved={DEMO ? null : mailServerForm(mailServer, AUTH_SECRET)}
-        fromEnv={EMAIL?.source === "env"}
+        sending={EMAIL?.source ?? null}
         siteName={SITE_NAME}
         discord={DISCORD_BOT}
         readOnly={DEMO}

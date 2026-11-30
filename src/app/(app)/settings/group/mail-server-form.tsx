@@ -21,14 +21,14 @@ const PRESETS = [
  */
 export function MailServerSettings({
   saved,
-  fromEnv,
+  sending,
   siteName,
   discord,
   readOnly,
 }: {
   saved: MailServerForm | null;
-  /** Sending through SMTP_URL, with nothing saved here */
-  fromEnv: boolean;
+  /** What the site's sending through right now (EMAIL), if anything */
+  sending: "site" | "env" | null;
   siteName: string;
   discord: boolean;
   readOnly: boolean;
@@ -49,9 +49,11 @@ export function MailServerSettings({
 
   const status = saved
     ? saved.broken
-      ? "The saved password can't be read anymore, since the site's secret changed. Type it again below to keep sending email."
-      : `On. Emails come from ${saved.fromName ?? siteName} <${saved.fromAddress}>, through ${saved.host}.`
-    : fromEnv
+      ? "Off. The saved password can't be read anymore, since the site's secret changed. Type it again below to turn email back on."
+      : sending === "site"
+        ? `On. Emails come from ${saved.fromName ?? siteName} <${saved.fromAddress}>, through ${saved.host}.`
+        : "Off. The site needs its address (BETTER_AUTH_URL) to send email, for the links in them."
+    : sending === "env"
       ? "On, through SMTP_URL in the site's environment. Save a server here and the site uses that instead."
       : "Off. Add a mail server and the site can send reminders, news about events and password resets.";
 
