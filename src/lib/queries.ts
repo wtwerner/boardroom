@@ -1032,8 +1032,9 @@ export async function getOnlineGames(night: Night = "core") {
 /**
  * Everyone with an account, for admins deciding who's a member: their access, whether they're an
  * admin, the nights of each kind they've come to in the last year (CROWD_DAYS) and the last one,
- * how many games they've rated, and when they were last on the site. Also the casual night's
- * regulars without an account, who could sign in once they're in the Discord server.
+ * how many games they've rated, and when they were last on the site. Also the nights of every
+ * player without an account (to match to people in the Discord server who haven't signed in), and
+ * the casual night's regulars among them.
  */
 export async function getAccessOverview() {
   const since = crowdSince(localDate(new Date()));
@@ -1075,6 +1076,7 @@ export async function getAccessOverview() {
   const came = new Map(attendance.map((a) => [a.playerId, a]));
   const ratedBy = new Map(rated.map((r) => [r.userId, r.n]));
   const lastSeen = new Map(seen.map((s) => [s.userId, s.last]));
+  const withoutAccount = attendance.filter((a) => !a.userId);
   return {
     accounts: accounts.map((a) => {
       const nights = a.playerId ? came.get(a.playerId) : undefined;
@@ -1088,7 +1090,8 @@ export async function getAccessOverview() {
       };
     }),
     // Twice or more in the last year: one-off guests aren't worth listing
-    regulars: attendance.filter((a) => !a.userId && a.casual >= 2).sort((a, b) => b.casual - a.casual || a.name.localeCompare(b.name)),
+    withoutAccount,
+    regulars: withoutAccount.filter((a) => a.casual >= 2).sort((a, b) => b.casual - a.casual || a.name.localeCompare(b.name)),
   };
 }
 
