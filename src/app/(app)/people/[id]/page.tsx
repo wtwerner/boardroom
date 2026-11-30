@@ -90,7 +90,7 @@ async function Person({ params }: { params: PageProps<"/people/[id]">["params"] 
 
       <Section
         title={`${isMe ? "Your" : `${m.name}'s`} games (${collection.length})`}
-        action={collection.length > 0 && <TextLink href={`/shelf?owner=${m.id}`}>Filter the shelf</TextLink>}
+        action={collection.length > 0 && <TextLink href={`/shelf?owners=${m.id}`}>Filter the shelf</TextLink>}
       >
         {collection.length ? (
           <ul className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-5 lg:grid-cols-8">

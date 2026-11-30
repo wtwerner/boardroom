@@ -310,6 +310,21 @@ export const ranking = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.gameId] })],
 );
 
+/** A search of the Shelf someone saved under a name: the page's filter as a query (shelf-filter.ts) */
+export const savedFilter = sqliteTable(
+  "saved_filter",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    query: text("query").notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("saved_filter_user_name").on(t.userId, t.name)],
+);
+
 // ---------------------------------------------------------------------------
 // Games we don't own yet
 // ---------------------------------------------------------------------------

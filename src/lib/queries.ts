@@ -251,6 +251,7 @@ export async function getShelf(opts: { night?: Night; everyone?: boolean } = {})
       weight: game.weight,
       tier: game.tier,
       bggRating: game.bggRating,
+      categories: game.categories,
       mechanics: game.mechanics,
       implementations: game.implementations,
       containedIn: game.containedIn,
@@ -274,7 +275,7 @@ export async function getShelf(opts: { night?: Night; everyone?: boolean } = {})
       .from(collectionItem)
       .where(and(eq(collectionItem.own, true), inCrowd(collectionItem.userId, crowd))),
     db
-      .select({ gameId: play.gameId, plays: count(), lastPlayed: max(play.playedOn) })
+      .select({ gameId: play.gameId, plays: count(), core: count(on("core")), casual: count(on("casual")), lastPlayed: max(play.playedOn) })
       .from(play)
       .where(and(isNotNull(play.gameId), opts.night ? eq(play.night, opts.night) : undefined))
       .groupBy(play.gameId),
@@ -292,6 +293,7 @@ export async function getShelf(opts: { night?: Night; everyone?: boolean } = {})
     ...g,
     ownerIds: owners.filter((o) => o.gameId === g.id).map((o) => o.userId),
     plays: playMap.get(g.id)?.plays ?? 0,
+    nightPlays: { core: playMap.get(g.id)?.core ?? 0, casual: playMap.get(g.id)?.casual ?? 0 },
     lastPlayed: playMap.get(g.id)?.lastPlayed ?? null,
     // Each with their own BGG rating of it, for groups that show them
     sentiments: opinions
@@ -322,6 +324,15 @@ export async function getNightPeople(night: Night) {
 export async function getWholeShelf() {
   const [games, people, regulars] = await Promise.all([getShelf({ everyone: true }), getMembers("casual"), getNightPeople("casual")]);
   return { games, people, regulars: regulars.map((p) => p.id) };
+}
+
+/** Someone's saved searches of the Shelf, by name */
+export async function getSavedFilters(userId: string) {
+  return db
+    .select({ id: schema.savedFilter.id, name: schema.savedFilter.name, query: schema.savedFilter.query })
+    .from(schema.savedFilter)
+    .where(eq(schema.savedFilter.userId, userId))
+    .orderBy(schema.savedFilter.name);
 }
 
 export async function getWantToPlay(limit = 6) {

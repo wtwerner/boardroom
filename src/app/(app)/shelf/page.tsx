@@ -2,20 +2,21 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CASUAL_NIGHT, NIGHT_NAMES, SHOW_BGG_RATINGS } from "@/config";
 import { Empty, PageHeader, Skeleton, TextLink } from "@/components/ui";
-import { requireUser } from "@/lib/session";
-import { getBgaByBggId, getMembers, getShelf, getWholeShelf } from "@/lib/queries";
+import { nightsFor, requireUser } from "@/lib/session";
+import { getBgaByBggId, getMembers, getSavedFilters, getShelf, getWholeShelf } from "@/lib/queries";
+import { type Played, groupToken } from "@/lib/shelf-filter";
 import { getShelfOfShame } from "@/lib/recommend";
 import { inSentence } from "@/lib/text";
 import { ShelfBrowser } from "./shelf-browser";
 
 export const metadata: Metadata = { title: "Shelf" };
 
-export default function ShelfPage(props: PageProps<"/shelf">) {
+export default function ShelfPage() {
   return (
     <>
       <PageHeader title="Shelf" />
       <Suspense fallback={<Skeleton className="h-96" />}>
-        <Shelf searchParams={props.searchParams} />
+        <Shelf />
       </Suspense>
     </>
   );
@@ -23,19 +24,20 @@ export default function ShelfPage(props: PageProps<"/shelf">) {
 
 /**
  * Everyone's games, members' and casual accounts' alike, so anyone can see what the whole group
- * owns. It narrows to the casual night's regulars (what could come there) or, for members, to the
- * core group's. A casual account never sees the core group named.
+ * owns, with a search kept in the address (shelf-filter.ts) so it can be shared or saved. Whose
+ * games and who's playing can be a group: the casual night's regulars or, for members, the core
+ * group. A casual account never sees the core group named.
  */
-async function Shelf({ searchParams }: { searchParams: PageProps<"/shelf">["searchParams"] }) {
+async function Shelf() {
   const me = await requireUser();
-  const params = await searchParams;
   const member = me.access === "member";
-  const [{ games, people, regulars }, bga, members, coreShelf] = await Promise.all([
+  const [{ games, people, regulars }, bga, members, coreShelf, saved] = await Promise.all([
     getWholeShelf(),
     member ? getBgaByBggId() : null,
     member ? getMembers() : [],
     // The shelf of shame is the core group's: owned by members, unplayed together, scored against their taste
     member ? getShelf() : [],
+    getSavedFilters(me.id),
   ]);
   if (games.length === 0) {
     return (
@@ -46,29 +48,39 @@ async function Shelf({ searchParams }: { searchParams: PageProps<"/shelf">["sear
   }
   const shame = coreShelf.length ? await getShelfOfShame(Infinity, coreShelf) : [];
   const groups = [
-    ...(member && CASUAL_NIGHT ? [{ id: "core", label: `${NIGHT_NAMES.core} group`, ownerIds: members.map((m) => m.id) }] : []),
-    ...(CASUAL_NIGHT ? [{ id: "casual", label: `${NIGHT_NAMES.casual} regulars`, ownerIds: regulars }] : []),
+    ...(member && CASUAL_NIGHT ? [{ token: groupToken("core"), label: `${NIGHT_NAMES.core} group`, ownerIds: members.map((m) => m.id) }] : []),
+    ...(CASUAL_NIGHT ? [{ token: groupToken("casual"), label: `${NIGHT_NAMES.casual} regulars`, ownerIds: regulars }] : []),
+  ];
+  // The nights this person sees: a casual account never sees the core group's named
+  const nights = CASUAL_NIGHT ? nightsFor(me) : [];
+  const playedOptions: { value: Played; label: string }[] = [
+    { value: "yes", label: "Played together" },
+    { value: "never", label: "Never played together" },
+    ...nights.flatMap((n) => [
+      { value: n, label: `Played at ${inSentence(NIGHT_NAMES[n])}` },
+      { value: `new-${n}` as const, label: `New to ${inSentence(NIGHT_NAMES[n])}` },
+    ]),
   ];
 
   return (
     <div className="space-y-4">
       <p className="max-w-2xl text-sm text-slate">
-        Everyone&apos;s games.
-        {CASUAL_NIGHT &&
-          ` Pick ${NIGHT_NAMES.casual} regulars for what could come to the ${inSentence(NIGHT_NAMES.casual)}: the games of everyone who's played at one in the last year${member ? `, and everyone with a ${inSentence(NIGHT_NAMES.casual)} account` : ""}.`}
+        Everyone&apos;s games. Narrow it to how many are playing, how long you have and who&apos;s coming, then share the link: it opens the
+        same search for anyone.
       </p>
       <ShelfBrowser
         games={games}
         onBga={bga ? games.filter((g) => bga.has(g.id)).map((g) => g.id) : []}
         members={people}
         groups={groups}
+        playedOptions={playedOptions}
+        nightNames={{ core: member ? inSentence(NIGHT_NAMES.core) : "", casual: inSentence(NIGHT_NAMES.casual) }}
         myId={me.id}
-        // Linked from a person's page: open on their games
-        initialOwner={people.find((m) => m.id === params.owner)?.id ?? null}
+        // A link from someone else, or a search saved before, can name what this person can't pick: that drops out
+        allowed={{ people: [...people.map((p) => p.id), ...groups.map((g) => g.token)], played: playedOptions.map((o) => o.value), shame: shame.length > 0 }}
+        saved={saved}
         // Best bets first; the chance is null when nobody has enough ratings for a guess
         shame={shame.map((g) => ({ id: g.id, chance: g.group.of ? g.group.chance : null }))}
-        // Linked from Home's shelf of shame
-        initialShame={member && params.shame === "1"}
         // Everyone with an account has a People page
         linkIds={people.map((m) => m.id)}
         showBgg={SHOW_BGG_RATINGS}
