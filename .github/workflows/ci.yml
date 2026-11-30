@@ -20,3 +20,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      # A package can type-check and pass the tests but still break the production build. It also
+      # applies every migration to an empty database. The values are placeholders, not secrets.
+      - run: pnpm build
+        env:
+          DATABASE_URL: file:ci.db
+          BETTER_AUTH_URL: http://localhost:3000
+          BETTER_AUTH_SECRET: ci-only-not-a-real-secret-0123456789
