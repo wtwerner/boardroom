@@ -39,6 +39,8 @@ export type BggGameDetails = {
   weight: number | null;
   bggRating: number | null;
   bggRank: number | null;
+  /** How many people have rated it on BGG: which edition of a name most people mean */
+  usersRated?: number | null;
   categories: string[];
   mechanics: string[];
   description: string | null;
@@ -190,6 +192,7 @@ function toDetails(it: Node): BggGameDetails {
     weight: num(attr(ratings?.averageweight)),
     bggRating: num(attr(ratings?.average)),
     bggRank: num(rank?.value),
+    usersRated: num(attr(ratings?.usersrated)),
     categories: links.filter((l) => l.type === "boardgamecategory").map((l) => l.value),
     mechanics: links.filter((l) => l.type === "boardgamemechanic").map((l) => l.value),
     implementations: links.filter((l) => l.type === "boardgameimplementation").map((l) => Number(l.id)).filter(Boolean),
@@ -269,20 +272,21 @@ function notRecommendedCounts(polls: Node[] | undefined): number[] {
     .map((v) => v.n);
 }
 
+/** BGG's games with a name that has these words in it (or is exactly them), in BGG's order, which isn't a useful one */
+export async function searchGameNames(query: string, { exact = false } = {}): Promise<{ id: number; name: string; year: number | null }[]> {
+  const body = await bggFetch(`/search?query=${encodeURIComponent(query)}&type=boardgame${exact ? "&exact=1" : ""}`);
+  const items: Node[] = xml.parse(body).items?.item ?? [];
+  return items.map((it) => ({
+    id: Number(it.id),
+    name: (it.name as Node[])[0]?.value ?? query,
+    year: num(attr(it.yearpublished)),
+  }));
+}
+
+/** The games named exactly this, or failing that, ones with these words in their name */
 export async function searchGames(query: string): Promise<{ id: number; name: string; year: number | null }[]> {
-  const run = async (exact: boolean) => {
-    const body = await bggFetch(
-      `/search?query=${encodeURIComponent(query)}&type=boardgame${exact ? "&exact=1" : ""}`,
-    );
-    const items: Node[] = xml.parse(body).items?.item ?? [];
-    return items.map((it) => ({
-      id: Number(it.id),
-      name: (it.name as Node[])[0]?.value ?? query,
-      year: num(attr(it.yearpublished)),
-    }));
-  };
-  const exact = await run(true);
-  return exact.length ? exact : run(false);
+  const exact = await searchGameNames(query, { exact: true });
+  return exact.length ? exact : searchGameNames(query);
 }
 
 // ---------------------------------------------------------------------------

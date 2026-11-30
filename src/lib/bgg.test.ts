@@ -26,6 +26,7 @@ const XML = `<?xml version="1.0" encoding="utf-8"?>
     <link type="boardgamecompilation" id="10000003" value="Brass: Birmingham Deluxe Edition" />
     <link type="boardgamecompilation" id="10000004" value="Brass: Birmingham – Some Expansion" inbound="true"/>
     <statistics page="1"><ratings>
+      <usersrated value="54321" />
       <average value="8.56" />
       <ranks>
         <rank type="subtype" id="1" name="boardgame" friendlyname="Board Game Rank" value="1" bayesaverage="8.4" />
@@ -49,13 +50,14 @@ describe("parseThings", () => {
       bggRank: 1,
       bestPlayers: [3, 4],
       weight: 3.87,
+      usersRated: 54321,
       categories: ["Economic"],
       mechanics: ["Hand Management"],
       implementations: [28720, 10000002],
       containedIn: [10000003],
       expansion: false,
     });
-    expect(exp).toMatchObject({ expansion: true, bggRank: null });
+    expect(exp).toMatchObject({ expansion: true, bggRank: null, usersRated: null });
   });
 
   it("reads the player counts most voters say not to play at, once enough have voted", () => {
