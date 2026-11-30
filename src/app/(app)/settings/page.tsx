@@ -62,7 +62,7 @@ async function Settings() {
       title: "You",
       items: [
         { href: "#you", label: "Name and color" },
-        ...(showAccount ? [{ href: "#email", label: "Signing in" }] : []),
+        ...(showAccount ? [{ href: "#email", label: "Sign-in and email" }] : []),
         ...(me.playerId ? [{ href: "#calendar", label: "Calendar" }] : []),
         { href: "#bgg", label: "BoardGameGeek" },
         { href: "#bga", label: "Board Game Arena" },
@@ -103,7 +103,7 @@ async function Settings() {
             className="flex items-center justify-between gap-3 rounded-xl border border-meeple-yellow/60 bg-meeple-yellow/10 px-4 py-3 text-sm hover:border-meeple-yellow"
           >
             <span>
-              <strong>The site isn&apos;t ready yet</strong>: {setup.done} of {setup.total} steps done. Finish them on Group settings.
+              <strong>Finish setting up the site.</strong> {setup.done} of {setup.total} steps done.
             </span>
             <span aria-hidden className="text-slate">
               →
@@ -111,7 +111,15 @@ async function Settings() {
           </Link>
         )}
 
-        <Section id="you" title="You" className="scroll-mt-6">
+        <p className="text-sm text-slate">
+          New here? The{" "}
+          <Link href="/welcome" className="text-accent underline-offset-4 hover:underline">
+            setup guide
+          </Link>{" "}
+          walks you through rating and ranking games, and adding your BGG collection and Board Game Arena name.
+        </p>
+
+        <Section id="you" title="Name and color" className="scroll-mt-6">
           <Panel className="space-y-4 p-4">
             {me.playerId && (
               <div>
@@ -122,21 +130,14 @@ async function Settings() {
               </div>
             )}
             <div className={me.playerId ? "border-t border-line pt-4" : undefined}>
-              <p className="mb-3 text-sm text-slate">Your meeple color goes beside your name on plays and rankings, and around your picture. Others can pick the same one.</p>
+              <p className="mb-3 text-sm text-slate">Your meeple color goes beside your name on plays and rankings, and around your picture. Others can pick the same color.</p>
               <ColorPicker current={me.color} />
             </div>
           </Panel>
-          <p className="mt-3 text-sm text-slate">
-            New here, or missing something? The{" "}
-            <Link href="/welcome" className="text-accent underline-offset-4 hover:underline">
-              setup guide
-            </Link>{" "}
-            walks through rating, ranking and connecting BGG and Board Game Arena.
-          </p>
         </Section>
 
         {showAccount && account && (
-          <Section id="email" title="Signing in and email" className="scroll-mt-6">
+          <Section id="email" title="Sign-in and email" className="scroll-mt-6">
             <Panel className="space-y-5 p-4">
               {hasPassword && PASSWORD_SIGN_IN && (
                 <>
@@ -176,9 +177,9 @@ async function Settings() {
         )}
 
         {me.playerId && (
-          <Section id="calendar" title="Your calendar" className="scroll-mt-6">
+          <Section id="calendar" title="Calendar" className="scroll-mt-6">
             <Panel className="space-y-3 p-4">
-              <p className="text-sm text-slate">Subscribe your phone&apos;s calendar to every event you say Going or Maybe to. It follows moves and cancellations.</p>
+              <p className="text-sm text-slate">Get every event you say Going or Maybe to in your phone&apos;s calendar. It updates when an event moves or is called off.</p>
               <CalendarSync hasLink={Boolean(myCalendar?.calendarToken)} />
             </Panel>
           </Section>
@@ -186,22 +187,22 @@ async function Settings() {
 
         <Section id="bgg" title="BoardGameGeek collection" className="scroll-mt-6">
           <Panel className="space-y-5 p-4">
-            <p className="text-sm text-slate">Where you keep track of the games you own, at boardgamegeek.com.</p>
+            <p className="text-sm text-slate">The games you own, from your collection on boardgamegeek.com.</p>
             <div>
               <BggForm username={me.bggUsername} />
-              <p className="mt-2 text-xs text-slate">
+              <p className="mt-2 text-sm text-slate">
                 {owned.n
                   ? member
-                    ? `${owned.n} games from your collection are on the shared shelf. `
-                    : `${owned.n} games from your collection can be brought to the ${inSentence(NIGHT_NAMES.casual)}. `
+                    ? `${owned.n} of your games are on the group's shelf. `
+                    : `${owned.n} of your games can be brought to the ${inSentence(NIGHT_NAMES.casual)}. `
                   : ""}
-                {hasBggToken() ? "Collections re-sync every night." : "Automatic syncing starts once the site's BGG API token is set up. Until then, use the CSV import."}
+                {hasBggToken() ? "Your collection syncs every night." : "Your collection will sync every night once the site has a BGG API token. Until then, import a CSV."}
               </p>
             </div>
             <details className="border-t border-line pt-4" open={!hasBggToken()}>
               <summary className="cursor-pointer text-sm font-semibold">Import a CSV instead</summary>
-              <p className="mt-1 mb-3 text-xs text-slate">
-                On BGG, open your collection, choose <em>Download</em> (under the table options), then upload the file here. This replaces your current shelf entries.
+              <p className="mt-1 mb-3 text-sm text-slate">
+                On BGG, open your collection and choose <em>Download</em> (in the table options). Upload that file here. It replaces the games you have on the shelf now.
               </p>
               <CsvForm />
             </details>
@@ -210,14 +211,14 @@ async function Settings() {
 
         <Section id="bga" title="Board Game Arena" className="scroll-mt-6">
           <Panel className="p-4">
-            <p className="mb-3 text-sm text-slate">For playing online, at boardgamearena.com. It&apos;s a different site from BoardGameGeek.</p>
+            <p className="mb-3 text-sm text-slate">Your name on boardgamearena.com, for playing online. It&apos;s a different site from BoardGameGeek.</p>
             <BgaForm username={bga?.username ?? null} premium={bga?.premium ?? false} />
-            <p className="mt-2 text-xs text-slate">
-              Shown on the{" "}
+            <p className="mt-2 text-sm text-slate">
+              It&apos;s shown on the{" "}
               <Link href="/online" className="text-accent underline-offset-4 hover:underline">
                 Online
               </Link>{" "}
-              page so the others can find you there. Only whoever opens a table needs Premium for a Premium game.
+              page so others can find you. For a Premium game, only the person who opens the table needs Premium.
             </p>
           </Panel>
         </Section>
@@ -229,7 +230,7 @@ async function Settings() {
                 <span>
                   <span className="block font-medium">Players</span>
                   <span className="block text-sm text-slate">
-                    Everyone in the play log: one person under two names, two people under one, a guest&apos;s name to fix{DISCORD_BOT && ", and who's who in Discord"}.
+                    Everyone in the play log. Merge two names for one person, split one name between two people, or fix a guest&apos;s name{DISCORD_BOT && ". Link people to Discord"}.
                   </span>
                 </span>
                 <span aria-hidden className="text-slate">
@@ -242,7 +243,7 @@ async function Settings() {
                     <span>
                       <span className="block font-medium">Group settings</span>
                       <span className="block text-sm text-slate">
-                        The site&apos;s name and time zone, events, invites, rankings, email{DISCORD_BOT && ", Discord channels"}, and who the admins are.
+                        Site name, time zone, events, invites, rankings, email{DISCORD_BOT && ", Discord channels"} and admins.
                       </span>
                     </span>
                     <span aria-hidden className="text-slate">
@@ -253,9 +254,8 @@ async function Settings() {
                     <span>
                       <span className="block font-medium">People and access</span>
                       <span className="block text-sm text-slate">
-                        {PASSWORD_SIGN_IN && "Invite people, and see "}
-                        {PASSWORD_SIGN_IN ? "who" : "Who"}&apos;s a member{CASUAL_NIGHT && ` or a ${inSentence(NIGHT_NAMES.casual)} account`}, who&apos;s an admin, and
-                        what each can do.
+                        {PASSWORD_SIGN_IN ? "Invite people and choose" : "Choose"} who&apos;s a member{CASUAL_NIGHT && `, who has a ${inSentence(NIGHT_NAMES.casual)} account`}{" "}
+                        and who&apos;s an admin.
                       </span>
                     </span>
                     <span aria-hidden className="text-slate">
@@ -267,19 +267,18 @@ async function Settings() {
             </Panel>
             {!canManage && (
               <p className="mt-3 text-sm text-slate">
-                The site&apos;s name{DISCORD_BOT ? ", time zone and Discord channels" : " and time zone"} are on Group settings, which {admins.map((a) => a.name).join(", ")}{" "}
-                {admins.length === 1 ? "looks after" : "look after"} as {admins.length === 1 ? "admin" : "admins"}.
+                Only admins can change Group settings. {admins.length === 1 ? "Admin" : "Admins"}: {admins.map((a) => a.name).join(", ")}.
               </p>
             )}
             {CASUAL_NIGHT && (
               <Panel id="preview" className="mt-4 scroll-mt-6 space-y-3 p-4">
-                <h3 className="text-sm font-semibold">See it as a {inSentence(NIGHT_NAMES.casual)} player</h3>
+                <h3 className="text-sm font-semibold">See the site as a {inSentence(NIGHT_NAMES.casual)} player</h3>
                 <p className="text-sm text-slate">
-                  The site as someone with a {inSentence(NIGHT_NAMES.casual)} account would see it: their own night, their ratings and collection, and nothing of the{" "}
-                  {inSentence(NIGHT_NAMES.core)}&apos;s. Everything you do while you look is limited the same way. Only you see it, and a bar at the top brings you back.
+                  What someone with a {inSentence(NIGHT_NAMES.casual)} account sees: only the {inSentence(NIGHT_NAMES.casual)}, with their own ratings and collection.
+                  While you look, you can only do what they can. Only you see this, and a bar at the top takes you back.
                 </p>
                 <form action={previewCasual.bind(null, true)}>
-                  <button className={buttonClass("secondary")}>Preview it</button>
+                  <button className={buttonClass("secondary")}>Start preview</button>
                 </form>
               </Panel>
             )}

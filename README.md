@@ -106,17 +106,17 @@ You land on **Settings → Group settings**, which opens with a checklist of wha
 | --- | --- | --- | --- |
 | General | Site name | Boardroom | Page titles, the header, emails, and the button on posts in Discord |
 | General | Time zone | UTC | Play dates and night times use it. The page offers the time zone of the device you're on |
-| Events | What your events are called | Game night | What the group's own nights are called everywhere on the site |
-| Events | New events' title | `{date} ` and the night's name | What a new night is called unless someone names it. `{date}` is its date ("10/29/26"), `{game}` the game locked in for it or TBD: `{date} Game Night — {game}` makes "10/29/26 Game Night — TBD", then "10/29/26 Game Night — Root" once Root is locked in. Its thread has the same name. The page shows what a new one would be called as you type |
-| Events | Fewest to set a date | 2, or 3 for a casual night | Picking a date, how many need to be able to come for a date to be worth setting. A date with fewer shows as too few |
-| Events | Reminder | 3 | How many hours before a night starts whoever's going or a maybe is reminded, by email or with a reply on its post. `0` turns it off. Needs [the tick](#reminders-and-the-morning-after) |
-| Events | How long an event runs | 3 | Hours, for when an event ends in people's calendars. Events only have a start time otherwise |
+| Events | Event name | Game night | What the group's own nights are called everywhere on the site |
+| Events | Title for new events | `{date} ` and the night's name | What a new night is called unless someone names it. `{date}` is its date ("10/29/26"), `{game}` the game locked in for it or TBD: `{date} Game Night — {game}` makes "10/29/26 Game Night — TBD", then "10/29/26 Game Night — Root" once Root is locked in. Its thread has the same name. The page shows what a new one would be called as you type |
+| Events | Minimum people for a date | 2, or 3 for a casual night | Picking a date, how many need to be able to come for a date to be worth setting. A date with fewer shows as too few |
+| Events | Reminder (hours before) | 3 | How many hours before a night starts whoever's going or a maybe is reminded, by email or with a reply on its post. `0` turns it off. Needs [the tick](#reminders-and-the-morning-after) |
+| Events | Event length (hours) | 3 | Hours, for when an event ends in people's calendars. Events only have a start time otherwise |
 | Events | A casual night too | off | A second, casual night with its own name, title and channels (see [Core and casual nights](docs/how-it-works.md#core-and-casual-nights)) |
 | Joining | People can join without Discord | off | With Discord sign-in: admins can also invite people by link, who sign in with a password. Without Discord it's always on |
 | Joining | Casual players can sign in | off | With a casual night and Discord sign-in: anyone in the Discord server without the member role signs in with an account for the casual night only. Admins move people up, down or out on **People and access** (see [Casual accounts](docs/how-it-works.md#casual-accounts)) |
-| Joining | People per link | 30 | The most people a link for the group's chat lets in, including links already out |
-| Joining | Days a link works | 7 | How long a new link for the group's chat works. Admins can turn one off sooner |
-| Rankings | Heavy games from BGG weight | 2.75 | Where the two rankings, Heavy games and Light games, split. The page shows how the group's own games would split as you change it |
+| Joining | Most people per link | 30 | The most people a link for the group's chat lets in, including links already out |
+| Joining | Days before a link expires | 7 | How long a new link for the group's chat works. Admins can turn one off sooner |
+| Rankings | Heavy games start at BGG weight | 2.75 | Where the two rankings, Heavy games and Light games, split. The page shows how the group's own games would split as you change it |
 | Rankings | Show people's BGG ratings | off | Each person's own BGG rating beside their face on a game's page, and on the shelf when you point at a face. Off, BGG ratings still suggest faces, settle clear calls when ranking and count in the planner, out of sight |
 | Discord | Member role | none | Who's a member the first time they sign in; after that admins decide on **People and access**, and the bot keeps the role in step (see [Who can sign in](docs/how-it-works.md#who-can-sign-in)) |
 | Discord | Welcome channel | the usual place | Where someone invited to the core group's nights is greeted, instead of its announcements, events or plays channel (see [Inviting people](docs/discord-setup.md#part-5-inviting-people-to-the-core-groups-nights-optional)) |

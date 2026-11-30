@@ -19,7 +19,7 @@ const unsaved = new Set<string>();
 
 /** Whether it's fine to leave the page: nothing unsaved, or the admin says so */
 export function confirmLeave() {
-  return unsaved.size === 0 || window.confirm("Leave without saving your changes?");
+  return unsaved.size === 0 || window.confirm("Leave without saving?");
 }
 
 /** Everything the form would send, to tell whether it's changed since it was saved */
@@ -111,12 +111,12 @@ export function SettingsForm({ saved, readOnly, children }: { saved: unknown; re
           )}
         >
           <p role="status" className={clsx("mr-auto text-sm", result && !result.ok ? "text-meeple-red" : "text-slate")}>
-            {result ? (result.ok ? result.message : result.error) : "You have changes that aren't saved."}
+            {result ? (result.ok ? result.message : result.error) : "Unsaved changes"}
           </p>
           {dirty && (
             <>
               <button type="button" onClick={reset} disabled={pending} className={buttonClass("ghost")}>
-                Undo changes
+                Discard
               </button>
               <button disabled={pending} className={buttonClass("primary")}>
                 {pending ? "Saving…" : "Save changes"}
@@ -140,12 +140,12 @@ export function Field({ label, hint, id, error, children }: { label: string; hin
       </label>
       {children}
       {shown ? (
-        <p id={`${id}-note`} className="text-xs text-meeple-red">
+        <p id={`${id}-note`} className="text-sm text-meeple-red">
           {shown}
         </p>
       ) : (
         hint && (
-          <div id={`${id}-note`} className="text-xs text-slate">
+          <div id={`${id}-note`} className="text-sm text-slate">
             {hint}
           </div>
         )
@@ -173,7 +173,7 @@ export function Toggle({ name, checked, onChange, label, children }: { name: str
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--felt)]" />
       <span>
         <span className="block text-sm font-medium">{label}</span>
-        <span className="block text-xs text-slate">{children}</span>
+        <span className="mt-0.5 block text-sm text-slate">{children}</span>
       </span>
     </label>
   );

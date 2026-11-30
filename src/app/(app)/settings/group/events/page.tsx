@@ -24,7 +24,7 @@ async function Events() {
   const { canManage, admins } = await groupSettingsViewer();
   if (!canManage) return <AdminsOnly admins={admins} />;
   const tick = DEMO ? null : siteSteps(await getSiteFacts()).find((s) => s.key === "tick")!;
-  const how = postsNights("core") ? "with a reply on its post in Discord" : emailReady() ? "by email" : "by email, once the site sends it";
+  const how = postsNights("core") ? "with a reply on its post in Discord" : emailReady() ? "by email" : "by email, once email is set up";
 
   return (
     <div className="space-y-8">

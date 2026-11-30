@@ -21,8 +21,8 @@ const short = "max-w-28";
 export function GeneralForm({ settings: s, timeZones, discord, readOnly }: { settings: GroupSettings; timeZones: string[]; discord: boolean; readOnly: boolean }) {
   return (
     <SettingsForm saved={[s.siteName, s.timeZone]} readOnly={readOnly}>
-      <Group title="The group">
-        <Field label="Site name" id="siteName" hint={`In the header and page titles, and on emails${discord ? " and the button under plays posted to Discord" : ""}.`}>
+      <Group title="Name and time zone">
+        <Field label="Site name" id="siteName" hint={`Shown in the header, page titles and emails${discord ? ", and on the button under plays posted to Discord" : ""}.`}>
           <Input id="siteName" defaultValue={s.siteName} maxLength={40} autoComplete="off" />
         </Field>
         <TimeZoneField value={s.timeZone} zones={timeZones} />
@@ -64,11 +64,11 @@ function TimeZoneField({ value, zones }: { value: string; zones: string[] }) {
       id="timeZone"
       hint={
         <>
-          Where the group plays, for event times and play dates.
+          Used for event times and play dates.
           {suggest && (
             <>
               {" "}
-              This device is on <strong className="font-medium text-ink">{suggest.replaceAll("_", " ")}</strong>.{" "}
+              Your device is set to <strong className="font-medium text-ink">{suggest.replaceAll("_", " ")}</strong>.{" "}
               <button
                 type="button"
                 onClick={() => {
@@ -77,7 +77,7 @@ function TimeZoneField({ value, zones }: { value: string; zones: string[] }) {
                 }}
                 className="font-medium text-accent underline-offset-4 hover:underline"
               >
-                Use it
+                Use this
               </button>
             </>
           )}
@@ -140,17 +140,17 @@ function EventsFields({ settings: s, sampleDate, reminder, discord }: { settings
   const [names, setNames] = useState<Names>({ core: s.coreNightName, casual: s.casualNightName });
   return (
     <>
-      <Group title="Your events" intro="What the group's nights are called, and how they're planned.">
+      <Group title="Names and dates">
         <NightFields night="core" names={names} setNames={setNames} title={s.coreNightTitle} minPeople={s.coreMinPeople} sampleDate={sampleDate} />
       </Group>
 
       <Group title="Reminders and calendars">
         <Field
-          label="Reminder"
+          label="Reminder (hours before)"
           id="reminderHours"
           hint={
             <>
-              Hours before an event starts that whoever&apos;s going or a maybe is reminded {reminder.how}. 0 turns it off.
+              Remind people who said Going or Maybe {reminder.how}. 0 turns reminders off.
               {reminder.warning && (
                 <span className="mt-1.5 block rounded-lg bg-meeple-yellow/15 px-2.5 py-1.5 text-ink">
                   {reminder.warning}{" "}
@@ -164,15 +164,15 @@ function EventsFields({ settings: s, sampleDate, reminder, discord }: { settings
         >
           <Input id="reminderHours" type="number" inputMode="numeric" min={0} max={72} step={1} defaultValue={s.reminderHours} className={short} />
         </Field>
-        <Field label="How long an event runs" id="nightHours" hint="Hours, for when an event ends in people's calendars.">
+        <Field label="Event length (hours)" id="nightHours" hint="Sets the end time in people's calendars.">
           <Input id="nightHours" type="number" inputMode="decimal" min={0.5} max={24} step={0.5} defaultValue={s.nightHours} className={short} />
         </Field>
       </Group>
 
-      <Group title="A second kind of night">
+      <Group title="A second night">
         <Toggle name="casualNight" checked={casual} onChange={setCasual} label="A casual night too">
-          A second, lighter night with guests, with its own events, plays, {discord ? "channels " : ""}and picks. People say what they&apos;re bringing instead of
-          voting on a game.
+          A lighter night that can include guests, with its own events, plays{discord ? ", channels" : ""} and game picks. People say what they&apos;re bringing instead
+          of voting on a game.
         </Toggle>
         {casual && (
           <div className="border-t border-line pt-4">
@@ -207,19 +207,19 @@ function NightFields({
   const used = template.trim() || `{date} ${titleCase(name)}`;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label={night === "core" ? "What your events are called" : "What the casual night is called"} id={nameKey} hint={`Used across the site, as in “the next ${inSentence(name)}”.`}>
+      <Field label={night === "core" ? "Event name" : "Casual night name"} id={nameKey} hint={`Used across the site, like “the next ${inSentence(name)}”.`}>
         <Input id={nameKey} defaultValue={names[night]} placeholder={FALLBACK[night]} maxLength={30} autoComplete="off" onChange={(e) => setNames({ ...names, [night]: e.target.value })} />
       </Field>
       <Field
-        label="New events' title"
+        label="Title for new events"
         id={titleKey}
         hint={
           <>
-            <code>{"{date}"}</code> is its date and <code>{"{game}"}</code> the game locked in. New ones look like{" "}
+            Use <code>{"{date}"}</code> for the date and <code>{"{game}"}</code> for the game once it&apos;s locked in. New events will be called{" "}
             <span className="font-medium text-ink">“{fillTitle(used, sampleDate)}”</span>
             {used.includes("{game}") && (
               <>
-                , then <span className="font-medium text-ink">“{fillTitle(used, sampleDate, "Cascadia")}”</span> once a game&apos;s locked in
+                , then <span className="font-medium text-ink">“{fillTitle(used, sampleDate, "Cascadia")}”</span>
               </>
             )}
             .
@@ -228,7 +228,7 @@ function NightFields({
       >
         <Input id={titleKey} defaultValue={title ?? ""} placeholder={`{date} ${titleCase(name)}`} maxLength={80} autoComplete="off" spellCheck={false} onChange={(e) => setTemplate(e.target.value)} />
       </Field>
-      <Field label="Fewest to set a date" id={minKey} hint="When picking a date, one with fewer who can come shows as too few.">
+      <Field label="Minimum people for a date" id={minKey} hint="When picking a date, dates with fewer people free are marked as too few.">
         <Input id={minKey} type="number" inputMode="numeric" min={1} max={50} step={1} defaultValue={minPeople} className={short} />
       </Field>
     </div>
@@ -257,26 +257,26 @@ function JoiningFields({ settings: s, discordSignIn }: { settings: GroupSettings
         <Group title="Signing in">
           {/* Without Discord sign-in it's the only way in, so there's nothing to turn on */}
           <Toggle name="passwordSignIn" checked={passwords} onChange={setPasswords} label="People can join without Discord">
-            Admins can invite people who aren&apos;t in Discord, with a link from People and access. They sign in with an email and password. Turning it off keeps
-            their accounts, but they can&apos;t sign in.
+            Admins can invite people who aren&apos;t on Discord with a link from People and access. They sign in with email and a password. Turning this off keeps
+            their accounts but stops them signing in.
           </Toggle>
           {s.casualNight && (
             <div className="border-t border-line pt-4">
               <Toggle name="casualSignIn" checked={casualSignIn} onChange={setCasualSignIn} label={`${s.casualNightName} players can sign in`}>
-                Anyone in the Discord server without the member role signs in with an account for the {inSentence(s.casualNightName)} only: their own ratings, rankings
-                and collection, its events and plays, and nothing of the {inSentence(s.coreNightName)}. Admins move people up, down or out on People and access.
+                Anyone in the Discord server without the member role can sign in with an account for the {inSentence(s.casualNightName)} only: their own ratings,
+                rankings and collection, plus its events and plays. They don&apos;t see the {inSentence(s.coreNightName)}. Change someone&apos;s access on People and access.
               </Toggle>
             </div>
           )}
         </Group>
       )}
       {invites && (
-        <Group title="Links for the group's chat" intro="A link for one person always works once. These limit a link everyone in a chat can use.">
+        <Group title="Group invite links" intro="Limits for links shared in a group chat. A link for one person always works once.">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="People per link" id="groupInvitePeople" hint="Including links already out.">
+            <Field label="Most people per link" id="groupInvitePeople" hint="Also applies to links already shared.">
               <Input id="groupInvitePeople" type="number" inputMode="numeric" min={1} max={500} step={1} defaultValue={s.groupInvitePeople} className={short} />
             </Field>
-            <Field label="Days a link works" id="groupInviteDays" hint="For links made from now on. Admins can turn one off sooner.">
+            <Field label="Days before a link expires" id="groupInviteDays" hint="Applies to new links. You can turn a link off sooner on People and access.">
               <Input id="groupInviteDays" type="number" inputMode="numeric" min={1} max={90} step={1} defaultValue={s.groupInviteDays} className={short} />
             </Field>
           </div>
@@ -320,18 +320,18 @@ function RankingsFields({ settings: s, games, lists }: { settings: GroupSettings
     <>
       <Group title={`${lists.heavy} and ${inSentence(lists.light)}`} intro="Games are ranked in two lists, so a party game never has to beat a long strategy game.">
         <Field
-          label={`${lists.heavy} from BGG weight`}
+          label={`${lists.heavy} start at BGG weight`}
           id="heavyWeight"
-          hint={`BGG's weight runs from 1 (lightest) to 5 (heaviest). Games this heavy or heavier are ranked with the ${inSentence(lists.heavy)}, the rest with the ${inSentence(lists.light)}. Anyone can move a single game to the other list from its page.`}
+          hint={`BGG weight runs from 1 (lightest) to 5 (heaviest). Games at this weight or above are ranked with the ${inSentence(lists.heavy)}, the rest with the ${inSentence(lists.light)}. Anyone can move a game to the other list from its page.`}
         >
           <Input id="heavyWeight" type="number" inputMode="decimal" min={1} max={5} step={0.05} defaultValue={s.heavyWeight} onChange={(e) => setWeight(e.target.value)} className={short} />
         </Field>
         {games.length > 0 && valid && (
           <div className="rounded-lg bg-table px-3 py-2.5 text-sm" aria-live="polite">
             <p>
-              Of the group&apos;s games, <strong className="tabular font-semibold">{heavy.length}</strong> would be ranked with the {inSentence(lists.heavy)} and{" "}
+              At this weight, <strong className="tabular font-semibold">{heavy.length}</strong> of the group&apos;s games go with the {inSentence(lists.heavy)} and{" "}
               <strong className="tabular font-semibold">{light.length + unweighed}</strong> with the {inSentence(lists.light)}
-              {unweighed > 0 && <span className="text-slate"> ({unweighed} BGG hasn&apos;t weighed yet)</span>}.
+              {unweighed > 0 && <span className="text-slate"> (including {unweighed} BGG hasn&apos;t weighed yet)</span>}.
             </p>
             {(lightestHeavy || heaviestLight) && (
               <ul className="mt-1.5 space-y-0.5 text-xs text-slate">
@@ -352,8 +352,8 @@ function RankingsFields({ settings: s, games, lists }: { settings: GroupSettings
       </Group>
       <Group title="BGG ratings">
         <Toggle name="showBggRatings" checked={showBgg} onChange={setShowBgg} label="Show people's BGG ratings">
-          Beside each person&apos;s face on a game&apos;s page (on the shelf, when you point at it), the rating they gave it on BGG. They count either way: they suggest faces,
-          settle clear calls when ranking, and stand in for a rating in the planner.
+          Shows each person&apos;s BGG rating next to their face on a game&apos;s page, and on the shelf when you point at a face. BGG ratings are used either way: they
+          suggest how you&apos;d rate a game, settle easy calls when ranking, and fill in for missing ratings in the planner.
         </Toggle>
       </Group>
     </>
@@ -371,14 +371,14 @@ export function DiscordForm({ settings: s, discord, readOnly }: { settings: Grou
         <Field
           label="Member role"
           id="memberRole"
-          hint="Someone with this role is a member the first time they sign in. After that, People and access decides, and the bot gives or takes the role to match. With none, anyone in the server signs in as a member."
+          hint="People with this role become members the first time they sign in. After that, People and access decides, and the bot adds or removes the role to match. With no role, anyone in the server signs in as a member."
         >
           <RolePicker id="memberRole" value={s.memberRole} roles={discord.roles} none="None: anyone in the server" />
         </Field>
         <Field
           label="Welcome channel"
           id="welcomeChannel"
-          hint="Where someone invited to the group's events gets a hello. Left empty, it's the announcements channel, then the events channel, then the plays channel."
+          hint="Where people invited to the group are welcomed. If empty, the announcements channel is used, then the events channel, then the plays channel."
         >
           <ChannelPicker id="welcomeChannel" value={s.welcomeChannel} channels={discord.channels} none="The usual place" />
         </Field>
@@ -396,7 +396,7 @@ function DiscordNight({ night, title, settings: s, discord }: { night: "core" | 
       : ({ plays: "casualChannel", events: "casualEventsChannel", announce: "casualAnnounceChannel", ping: "casualNightPing" } as const);
   return (
     <Group title={title}>
-      <Field label="Plays channel" id={keys.plays} hint="Plays logged on the site are posted here, and plays written here by hand are read in.">
+      <Field label="Plays channel" id={keys.plays} hint="Plays logged on the site are posted here, and plays people write here are imported.">
         <ChannelPicker id={keys.plays} value={s[keys.plays]} channels={discord.channels} none="None" />
       </Field>
       <Field
@@ -406,13 +406,13 @@ function DiscordNight({ night, title, settings: s, discord }: { night: "core" | 
       >
         <ChannelPicker id={keys.events} value={s[keys.events]} channels={discord.channels} none="None" />
       </Field>
-      <Field label="Announcements channel" id={keys.announce} hint="Optional, for an events channel people don't read as they chat, like a forum. Each event is announced here too, linking to its post.">
+      <Field label="Announcements channel" id={keys.announce} hint="Optional. Use it when the events channel isn't one people chat in, like a forum. Each event is also announced here, with a link to its post.">
         <ChannelPicker id={keys.announce} value={s[keys.announce]} channels={discord.channels} none="None" />
       </Field>
       <Field
         label="Ping when an event is posted"
         id={keys.ping}
-        hint="Edits never ping, and an event still picking its date pings when its date's set. @here, @everyone and roles that can't be mentioned need the bot to have Mention All Roles."
+        hint="Only the first post pings, not edits. An event still picking a date pings once the date is set. @here, @everyone and roles that can't normally be mentioned need the bot to have Mention All Roles."
       >
         <RolePicker id={keys.ping} value={s[keys.ping]} roles={discord.roles} none="Nobody" extra={[["here", "@here"], ["everyone", "@everyone"]]} />
       </Field>
@@ -496,7 +496,7 @@ export function AdminList({ members, meId, readOnly }: { members: { id: string; 
       {others.length > 0 && !readOnly && (
         <div className="flex flex-wrap gap-2">
           <select aria-label="Member to make an admin" value={pick} onChange={(e) => setPick(e.target.value)} className={clsx(input, "w-auto min-w-40 flex-1")}>
-            <option value="">{admins.length ? "Choose a member" : "Choose who's first"}</option>
+            <option value="">Choose a member</option>
             {others.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.id === meId ? `${m.name} (you)` : m.name}

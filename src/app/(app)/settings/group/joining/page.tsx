@@ -22,8 +22,7 @@ async function Joining() {
     <div className="space-y-8">
       <DemoReadOnly />
       <p className="text-sm text-slate">
-        How people get onto the site. To make an invite link, or to move someone up, down or off the site, go to{" "}
-        <TextLink href="/settings/access">People and access</TextLink>.
+        To make an invite link or change someone&apos;s access, go to <TextLink href="/settings/access">People and access</TextLink>.
       </p>
       <JoiningForm settings={SETTINGS} discordSignIn={DISCORD_SIGN_IN} readOnly={DEMO} />
     </div>

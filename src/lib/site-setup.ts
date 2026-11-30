@@ -59,11 +59,11 @@ export function ago(minutes: number) {
 }
 
 function tickStep(f: SiteFacts): Pick<SiteStep, "done" | "detail"> {
-  if (!f.cronSecret) return { done: false, detail: "CRON_SECRET isn't set, so the site turns away anything that calls it on a schedule. Add it to the site's environment variables." };
+  if (!f.cronSecret) return { done: false, detail: "CRON_SECRET isn't set, so the site refuses scheduled calls. Add it to the site's environment variables." };
   if (f.tickAge === null)
-    return { done: false, detail: "Reminders, the morning-after nudge and closing date polls run when something calls the site every few minutes. Nothing has yet." };
-  if (f.tickAge > TICK_FRESH_MINUTES) return { done: false, detail: `Last called ${ago(f.tickAge)}, so reminders may come late or not at all. Check the scheduler.` };
-  return { done: true, detail: `Called ${ago(f.tickAge)}.` };
+    return { done: false, detail: "Reminders and other timed messages go out when something calls the site every few minutes. Nothing has called it yet." };
+  if (f.tickAge > TICK_FRESH_MINUTES) return { done: false, detail: `Last called ${ago(f.tickAge)}, so reminders may be late or not go out. Check the scheduler.` };
+  return { done: true, detail: `Last called ${ago(f.tickAge)}.` };
 }
 
 /** The steps in order: the ones that count first, then the optional ones */
@@ -73,7 +73,7 @@ export function siteSteps(f: SiteFacts): SiteStep[] {
     {
       key: "basics",
       title: "Name the site and set its time zone",
-      detail: "It's still on UTC. Event times and play dates go by the time zone.",
+      detail: "It's still set to UTC. Event times and play dates use it.",
       done: f.basics,
       optional: false,
       href: "/settings/group",
@@ -98,10 +98,10 @@ export function siteSteps(f: SiteFacts): SiteStep[] {
           href: "/settings/access",
           external: false,
         },
-    { key: "tick", title: "Keep reminders on time", ...tick, optional: false, href: docs("reminders-and-the-morning-after"), external: true },
+    { key: "tick", title: "Set up reminders", ...tick, optional: false, href: docs("reminders-and-the-morning-after"), external: true },
     {
       key: "email",
-      title: "Send email",
+      title: "Set up email",
       detail: f.discord ? "For people Discord doesn't reach, and password resets." : "For news about events, reminders and password resets.",
       done: f.email,
       // Without Discord, email is how anyone hears about anything
@@ -112,7 +112,7 @@ export function siteSteps(f: SiteFacts): SiteStep[] {
     {
       key: "admin",
       title: "Make a second admin",
-      detail: f.members > 1 ? "So someone else can change settings and let people in." : "Once another member has joined, so it isn't all on you.",
+      detail: f.members > 1 ? "So someone else can change settings and let people in." : "Once another member joins, so it isn't all on you.",
       done: f.admins > 1,
       optional: true,
       href: "/settings/group#admins",
@@ -121,7 +121,7 @@ export function siteSteps(f: SiteFacts): SiteStep[] {
     {
       key: "bgg",
       title: "Get a BoardGameGeek API token",
-      detail: "Syncs everyone's collections every night. BGG takes a week or more to approve it; until then, collections can be uploaded.",
+      detail: "Lets the site sync everyone's BGG collection every night. Approval takes a week or more. Until then, people can upload a CSV.",
       done: f.bggToken,
       optional: true,
       href: docs("1-ask-boardgamegeek-for-an-api-token"),
