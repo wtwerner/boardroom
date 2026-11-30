@@ -8,7 +8,7 @@ import type { MeepleColor, Night } from "@/db/enums";
 import { type ActionResult, addGameToNight, askClaudeForNight, askToBring } from "@/app/actions";
 import type { NightPicks } from "@/lib/ai";
 import { type NightGame, type NightOpinion, scoreNight } from "@/lib/night";
-import { BggSearch } from "@/components/bgg-search";
+import { BggMatches } from "@/components/bgg-search";
 import { GameCover, Meeple, Panel, buttonClass, playerRange, playtime } from "@/components/ui";
 import { inSentence } from "@/lib/text";
 
@@ -373,6 +373,7 @@ export function GameSearch(props: {
       .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name))
       .slice(0, 8);
   }, [props.games, q]);
+  const shownAbove = useMemo(() => new Set(matches.map((g) => g.id)), [matches]);
 
   return (
     <div className="space-y-2">
@@ -414,7 +415,9 @@ export function GameSearch(props: {
         ) : (
           <p className="text-sm text-slate">Nothing on the shelf called that.</p>
         ))}
-      {props.canSearchBgg && !adding && <BggSearch query={query} onPick={(g) => addFromBgg(g.id)} />}
+      {props.canSearchBgg && !adding && (
+        <BggMatches query={query} shownAbove={shownAbove} onPick={(g) => addFromBgg(g.id)} pickLabel={props.night === "core" ? "Propose" : "I'll bring it"} />
+      )}
       {adding && <p className="text-sm text-slate">Adding it…</p>}
       {added && (
         <p role="status" className={added.ok ? "text-sm text-slate" : "text-sm text-meeple-red"}>
