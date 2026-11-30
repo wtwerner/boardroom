@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, like, lt, or } from "drizzle-orm";
 import { CASUAL_NIGHT, CASUAL_SIGN_IN, NIGHT_NAMES, SITE_NAME, SITE_URL, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
-import { type AllowedMentions, type MessageBody, addToThread, announceChannel, deleteMessage, deleteThread, nightPingSetting, editMessage, eventsChannel, fetchAppEmoji, isForumChannel, messageUrl, postMessage, postWithThread, postsNights, renameThread } from "./discord";
+import { type AllowedMentions, type MessageBody, addToThread, announceChannel, deleteMessage, deleteThread, nightPingSetting, editMessage, eventsChannel, fetchAppEmoji, isForumChannel, messageExists, messageUrl, postMessage, postWithThread, postsNights, renameThread } from "./discord";
 import { buildNightAnnouncement, buildPollAnnouncement } from "./announce-message";
 import { type Announcement, removeAnnouncement, syncAnnouncement } from "./announce-post";
 import { type Actor, emailNewNight, emailNightChanged, emailNightOff, emailSeated } from "./event-email";
@@ -12,6 +12,7 @@ import { type CardPerson, type NightCard, type NightPing, buildNightMessage, bui
 import { waitingFor } from "./night-store";
 import { type PollCard, buildPollMessage, buildPollThreadCopy, pollThreadName } from "./poll-message";
 import { type PollDetail, pollForNight } from "./poll-store";
+import type { Found, NightPostState } from "./refresh-plan";
 
 /**
  * Each night Boardroom runs has a post in its events channel and a thread for talking it over,
@@ -115,6 +116,30 @@ export async function syncNightPost(nightId: number, { quiet = false } = {}): Pr
     throw err;
   }
   return "posted";
+}
+
+/**
+ * Where a night's post, its thread's copy and its announcement stand in Discord, for
+ * `pnpm refresh:posts --dry-run` (refresh-plan.ts says what syncNightPost would do with it).
+ * Reads them the way syncNightPost does, and changes nothing. Null for a night it would skip.
+ */
+export async function nightPostState(nightId: number): Promise<NightPostState | null> {
+  const row = await db.query.gameNight.findFirst({ where: eq(schema.gameNight.id, nightId) });
+  if (!row?.channelId || !row.messageId || isClaim(row.messageId) || !postsNights(row.night)) return null;
+  const view = await postView(nightId);
+  if (!view) return null;
+  const found = async (channelId: string | null, messageId: string | null): Promise<Found> =>
+    !messageId || isClaim(messageId) ? "none" : channelId && (await messageExists(channelId, messageId)) ? "found" : "deleted";
+  const announceTo = announceChannel(row.night);
+  return {
+    movesKind: row.channelId !== eventsChannel(row.night) && row.channelId === eventsChannel(row.night === "core" ? "casual" : "core"),
+    postFound: await messageExists(await postChannel(row), row.messageId),
+    live: view.live,
+    threadCopy: !row.threadId ? "no thread" : (await isForumChannel(row.channelId)) ? "forum" : await found(row.threadId, row.threadCardId),
+    announcement: await found(row.announceChannelId, row.announceMessageId),
+    announceIn: !announceTo ? "nowhere" : announceTo === row.channelId ? "post's channel" : "elsewhere",
+    pings: !row.findingDate && nightPing(nightPingSetting(row.night)) !== null,
+  };
 }
 
 /** What a night's post, its thread's copy and its announcement show, and what its thread's called */
