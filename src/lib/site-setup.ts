@@ -20,10 +20,16 @@ export type SiteStep = {
 };
 
 export type SiteFacts = {
-  /** Group settings saved at least once, or the time zone set some other way */
+  /**
+   * The time zone is set to somewhere. A new site starts on UTC, and no group's right on it: even
+   * London needs Europe/London for summer time. (Whether settings were saved says nothing: setting
+   * up a site saves them all.)
+   */
   basics: boolean;
   /** People with accounts, members or not */
   people: number;
+  /** Of them, members: the ones who can be made admins */
+  members: number;
   admins: number;
   /** People join by invite link (otherwise they sign in with Discord) */
   invites: boolean;
@@ -33,7 +39,10 @@ export type SiteFacts = {
   /** Minutes since something last called the tick, or null if nothing ever has */
   tickAge: number | null;
   bggToken: boolean;
+  /** The bot's in the group's server */
   discord: boolean;
+  /** People sign in with Discord. Without that or the bot, the site never mentions Discord */
+  discordSignIn: boolean;
 };
 
 /** The repo's README, for steps done outside the site */
@@ -41,7 +50,7 @@ export const SETUP_DOCS = "https://github.com/wtwerner/boardroom#readme";
 const docs = (anchor: string) => SETUP_DOCS.replace("#readme", `#${anchor}`);
 
 /** A tick this recent counts as running: GitHub's schedule alone can leave hours between runs */
-export const TICK_FRESH_MINUTES = 6 * 60;
+export const TICK_FRESH_MINUTES = 24 * 60;
 
 /** "4 minutes ago", "3 hours ago", "2 days ago" */
 export function ago(minutes: number) {
@@ -64,7 +73,7 @@ export function siteSteps(f: SiteFacts): SiteStep[] {
     {
       key: "basics",
       title: "Name the site and set its time zone",
-      detail: "Event times and play dates go by the time zone.",
+      detail: "It's still on UTC. Event times and play dates go by the time zone.",
       done: f.basics,
       optional: false,
       href: "/settings/group",
@@ -103,7 +112,7 @@ export function siteSteps(f: SiteFacts): SiteStep[] {
     {
       key: "admin",
       title: "Make a second admin",
-      detail: f.people > 1 ? "So someone else can change settings and let people in." : "Once someone else has joined, so it isn't all on you.",
+      detail: f.members > 1 ? "So someone else can change settings and let people in." : "Once another member has joined, so it isn't all on you.",
       done: f.admins > 1,
       optional: true,
       href: "/settings/group#admins",
@@ -118,16 +127,18 @@ export function siteSteps(f: SiteFacts): SiteStep[] {
       href: docs("1-ask-boardgamegeek-for-an-api-token"),
       external: true,
     },
-    {
+  ];
+  // Only a site that has Discord mentions it: one people sign in with, still without the bot
+  if (f.discordSignIn || f.discord)
+    steps.push({
       key: "discord",
-      title: "Connect Discord",
-      detail: "If the group talks there: sign in with Discord, and events and plays posted to its channels.",
+      title: "Add the bot to the Discord server",
+      detail: "So events and plays are posted to the group's channels, and plays written there are read in.",
       done: f.discord,
       optional: true,
       href: docs("adding-discord"),
       external: true,
-    },
-  ];
+    });
   return steps;
 }
 

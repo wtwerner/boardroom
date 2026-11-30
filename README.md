@@ -100,7 +100,7 @@ The button copies this repo into your GitHub account and asks for the variables 
 
 Open the site. It asks for your name, email, a password and the setup code, and makes you the admin. (With Discord sign-in, sign in with Discord instead and make yourself an admin under **Admins** on Group settings: until someone is one, every member can change them.)
 
-You land on **Settings → Group settings**, which opens with a checklist of what's left to get the site running: its name and time zone, inviting the group, the scheduler that sends reminders (it shows when that last called the site), email, a second admin, a BGG token and Discord. Each step links to where it's done. The settings are in sections, each saved on its own:
+You land on **Settings → Group settings**, which opens with a checklist of what's left to get the site running: its time zone (a new site starts on UTC), inviting the group, the scheduler that sends reminders (it shows when that last called the site), email, a second admin, a BGG token, and with Discord sign-in, adding the bot. Each step links to where it's done. The settings are in sections, each saved on its own:
 
 | Section | Setting | Default | |
 | --- | --- | --- | --- |
@@ -129,7 +129,7 @@ The save bar shows once something in a section has changed, with a way to undo, 
 
 **Email** has its own section: the mail server's name, port, username and password, and who emails come from. Saving it signs in and sends you a test email first, and nothing's saved if that fails. The password is stored encrypted with `BETTER_AUTH_SECRET` and never shown again, so changing that secret means typing it in again. Resend's free plan suits a group with a domain of its own (`smtp.resend.com`, username `resend`, an API key as the password); without one, a Gmail address and an [app password](https://myaccount.google.com/apppasswords) work.
 
-The Discord section picks from the server's channels and roles once the bot is in the server; without Discord it says what connecting it adds. Admins can make other members admins on General. A change shows across the site straight away, with no redeploy.
+The Discord section shows on a site with Discord, and picks from the server's channels and roles once the bot is in the server. Admins can make other members admins on General. A change shows across the site straight away, with no redeploy.
 
 ### 5. Invite the group
 
@@ -163,7 +163,7 @@ gh secret set SITE_URL      # https://<your-domain>
 gh secret set CRON_SECRET   # the same value as in Vercel
 ```
 
-Group settings' checklist shows when something last called the tick, so you can tell it's working: it's done once a call has come in the last few hours.
+Group settings' checklist shows when something last called the tick, so you can tell it's working: it's done once a call has come in the last day.
 
 GitHub runs scheduled workflows when it has room, though, often hours apart, so on its own it can miss a night's reminder. Keep it as a backup: a night is only reminded once, however many schedulers call the tick. It's free for a public repo or fork. On a private repo each run counts against GitHub's free Actions minutes, so run it hourly there (change `"2-59/15 * * * *"` to `"7 * * * *"`). GitHub turns off scheduled workflows in a repo with no activity for 60 days, and in a new fork until you open its **Actions** tab.
 

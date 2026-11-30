@@ -289,8 +289,8 @@ function JoiningFields({ settings: s, discordSignIn }: { settings: GroupSettings
 // ---------------------------------------------------------------------------
 // Rankings
 
-/** A game the group has, and its BGG weight, to show where the line falls */
-export type Weighed = { name: string; weight: number };
+/** A game the group has, and its BGG weight (null until BGG has one), to show where the line falls */
+export type Weighed = { name: string; weight: number | null };
 
 /** What the two ranking lists are called (TIER_LABEL, which the client can't import) */
 type Lists = { heavy: string; light: string };
@@ -308,11 +308,14 @@ function RankingsFields({ settings: s, games, lists }: { settings: GroupSettings
   const [showBgg, setShowBgg] = useState(s.showBggRatings);
   const line = Number(weight);
   const valid = weight !== "" && Number.isFinite(line);
-  const heavy = valid ? games.filter((g) => g.weight >= line) : [];
-  const light = valid ? games.filter((g) => g.weight < line) : [];
+  // As gameTier has it: a game BGG hasn't weighed is ranked with the light ones
+  const weighed = games.filter((g): g is { name: string; weight: number } => g.weight !== null);
+  const heavy = valid ? weighed.filter((g) => g.weight >= line) : [];
+  const light = valid ? weighed.filter((g) => g.weight < line) : [];
+  const unweighed = games.length - weighed.length;
   // The games either side of the line: the lightest heavy one and the heaviest light one
-  const lightestHeavy = heavy.reduce<Weighed | null>((a, g) => (!a || g.weight < a.weight ? g : a), null);
-  const heaviestLight = light.reduce<Weighed | null>((a, g) => (!a || g.weight > a.weight ? g : a), null);
+  const lightestHeavy = heavy.reduce<Weighed | null>((a, g) => (!a || g.weight < a.weight! ? g : a), null);
+  const heaviestLight = light.reduce<Weighed | null>((a, g) => (!a || g.weight > a.weight! ? g : a), null);
   return (
     <>
       <Group title={`${lists.heavy} and ${inSentence(lists.light)}`} intro="Games are ranked in two lists, so a party game never has to beat a long strategy game.">
@@ -327,18 +330,19 @@ function RankingsFields({ settings: s, games, lists }: { settings: GroupSettings
           <div className="rounded-lg bg-table px-3 py-2.5 text-sm" aria-live="polite">
             <p>
               Of the group&apos;s games, <strong className="tabular font-semibold">{heavy.length}</strong> would be ranked with the {inSentence(lists.heavy)} and{" "}
-              <strong className="tabular font-semibold">{light.length}</strong> with the {inSentence(lists.light)}.
+              <strong className="tabular font-semibold">{light.length + unweighed}</strong> with the {inSentence(lists.light)}
+              {unweighed > 0 && <span className="text-slate"> ({unweighed} BGG hasn&apos;t weighed yet)</span>}.
             </p>
             {(lightestHeavy || heaviestLight) && (
               <ul className="mt-1.5 space-y-0.5 text-xs text-slate">
                 {lightestHeavy && (
                   <li>
-                    Lightest of the {inSentence(lists.heavy)}: <span className="text-ink">{lightestHeavy.name}</span> <span className="tabular">({lightestHeavy.weight.toFixed(2)})</span>
+                    Lightest of the {inSentence(lists.heavy)}: <span className="text-ink">{lightestHeavy.name}</span> <span className="tabular">({lightestHeavy.weight!.toFixed(2)})</span>
                   </li>
                 )}
                 {heaviestLight && (
                   <li>
-                    Heaviest of the {inSentence(lists.light)}: <span className="text-ink">{heaviestLight.name}</span> <span className="tabular">({heaviestLight.weight.toFixed(2)})</span>
+                    Heaviest of the {inSentence(lists.light)}: <span className="text-ink">{heaviestLight.name}</span> <span className="tabular">({heaviestLight.weight!.toFixed(2)})</span>
                   </li>
                 )}
               </ul>

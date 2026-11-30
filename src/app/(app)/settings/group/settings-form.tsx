@@ -75,7 +75,12 @@ export function SettingsForm({ saved, readOnly, children }: { saved: unknown; re
     start(async () => {
       const r = await saveGroupSettings(null, data);
       setResult(r);
-      if (r.ok) setDirty(false);
+      if (r.ok) {
+        // What's on the form now is what's saved. When a saved value changed, the fields start over
+        // from it and this is taken again; when the server kept what was there, this is it
+        if (form.current) initial.current = snapshot(form.current);
+        setDirty(false);
+      }
       else if ("fields" in r) {
         const first = Object.keys(r.fields)[0];
         if (first) requestAnimationFrame(() => document.getElementById(first)?.focus());
@@ -93,7 +98,8 @@ export function SettingsForm({ saved, readOnly, children }: { saved: unknown; re
   return (
     <form ref={form} onSubmit={submit} onInput={changed} onChange={changed} className="space-y-8">
       <FormContext value={{ errors, changed }}>
-        <fieldset key={version} disabled={readOnly} className="min-w-0 space-y-8">
+        {/* Locked while saving, so nothing typed meanwhile is lost when the fields start over */}
+        <fieldset key={version} disabled={readOnly || pending} className="min-w-0 space-y-8">
           {children}
         </fieldset>
       </FormContext>

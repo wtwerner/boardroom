@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ArrowUpRight } from "lucide-react";
+import { notFound } from "next/navigation";
 import { DEMO, DISCORD_BOT, DISCORD_SIGN_IN, SETTINGS } from "@/config";
 import { Panel, Skeleton } from "@/components/ui";
 import { hasInteractions, listGuildChannels, listGuildRoles } from "@/lib/discord";
@@ -21,7 +22,9 @@ export default function DiscordSettingsPage() {
 async function Discord() {
   const { canManage, admins } = await groupSettingsViewer();
   if (!canManage) return <AdminsOnly admins={admins} />;
-  if (!DISCORD_BOT) return <NotConnected signIn={DISCORD_SIGN_IN} />;
+  // Only a site with Discord mentions it
+  if (!DISCORD_BOT && !DISCORD_SIGN_IN) notFound();
+  if (!DISCORD_BOT) return <NotConnected />;
   const [channels, roles] = await Promise.all([listGuildChannels(), listGuildRoles()]);
 
   return (
@@ -38,32 +41,25 @@ async function Discord() {
   );
 }
 
-/** For a group without Discord: what connecting it would do, and where the steps are */
-function NotConnected({ signIn }: { signIn: boolean }) {
+/** For a group that signs in with Discord but has no bot in its server: what the bot would do, and where the steps are */
+function NotConnected() {
   return (
     <Panel className="space-y-3 p-4 text-sm">
-      <h2 className="font-wide text-lg">Discord isn&apos;t connected</h2>
-      <p className="text-slate">
-        {signIn
-          ? "People can sign in with Discord, but the site has no bot in the group's server yet, so nothing's posted there."
-          : "The site works without it. If the group talks on Discord, connecting it lets people sign in with Discord, and:"}
-      </p>
+      <h2 className="font-wide text-lg">The bot isn&apos;t in the server</h2>
+      <p className="text-slate">People sign in with Discord, but without the bot in the group&apos;s server nothing&apos;s posted there. With it, the site:</p>
       <ul className="list-disc space-y-1 pl-5 text-slate">
         <li>posts each event with buttons to answer, and pings people before it starts</li>
         <li>posts the night&apos;s plays, and reads plays people write there by hand</li>
         <li>keeps a member role in step with who&apos;s a member here</li>
       </ul>
-      <p className="text-slate">
-        You make a Discord application yourself, the server&apos;s owner adds its bot, and you add a few environment variables and redeploy. People who sign in with a
-        password now keep it.
-      </p>
+      <p className="text-slate">The server&apos;s owner adds the bot from the same Discord application, and you add its token and the server&apos;s id to the site&apos;s environment variables and redeploy.</p>
       <a
         href={SETUP_DOCS.replace("#readme", "#adding-discord")}
         target="_blank"
         rel="noreferrer"
         className="inline-flex items-center gap-0.5 font-medium text-accent underline-offset-4 hover:underline"
       >
-        How to connect it <ArrowUpRight className="size-3.5" aria-hidden />
+        How to add it <ArrowUpRight className="size-3.5" aria-hidden />
       </a>
     </Panel>
   );

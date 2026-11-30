@@ -1,9 +1,8 @@
 import "server-only";
 import { count, eq, ne, sql } from "drizzle-orm";
-import { DISCORD_BOT, EMAIL, PASSWORD_SIGN_IN, TIME_ZONE } from "@/config";
+import { DISCORD_BOT, DISCORD_SIGN_IN, EMAIL, PASSWORD_SIGN_IN, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import { hasBggToken } from "./bgg";
-import { MAIL_SERVER_KEY } from "./mail-server";
 import { type SiteFacts, siteProgress, siteSteps } from "./site-setup";
 
 /** sync_state's row for each cron, touched every time it runs, so Group settings can say whether it is */
@@ -31,17 +30,16 @@ export async function minutesSinceRun(cron: keyof typeof RAN_KEY, now = Date.now
 
 /** Everything the checklist goes by */
 export async function getSiteFacts(): Promise<SiteFacts> {
-  const [[saved], [people], [admins], tickAge] = await Promise.all([
-    // The mail server is saved on its own, so it doesn't count as the settings having been saved
-    db.select({ n: count() }).from(schema.setting).where(ne(schema.setting.key, MAIL_SERVER_KEY)),
+  const [[people], [members], [admins], tickAge] = await Promise.all([
     db.select({ n: count() }).from(schema.user).where(ne(schema.user.access, "removed")),
+    db.select({ n: count() }).from(schema.user).where(eq(schema.user.access, "member")),
     db.select({ n: count() }).from(schema.user).where(eq(schema.user.isAdmin, true)),
     minutesSinceRun("tick"),
   ]);
   return {
-    // A site set up before Group settings existed has its time zone in the environment
-    basics: saved.n > 0 || TIME_ZONE !== "UTC",
+    basics: TIME_ZONE !== "UTC",
     people: people.n,
+    members: members.n,
     admins: admins.n,
     invites: PASSWORD_SIGN_IN,
     email: Boolean(EMAIL),
@@ -49,6 +47,7 @@ export async function getSiteFacts(): Promise<SiteFacts> {
     tickAge,
     bggToken: hasBggToken(),
     discord: DISCORD_BOT,
+    discordSignIn: DISCORD_SIGN_IN,
   };
 }
 
