@@ -21,6 +21,10 @@ export type Mine = (typeof MINE)[number];
 export const SORTS = ["name", "loved", "plays", "stale", "recent", "rating", "weight", "light", "short", "bet"] as const;
 export type Sort = (typeof SORTS)[number];
 
+/** The most a link keeps: longer searches and more tags than this aren't offered */
+export const MAX_SEARCH = 100;
+export const MAX_TAGS = 10;
+
 /** BGG's weight scale */
 export const WEIGHT_RANGE = [1, 5] as const;
 
@@ -107,7 +111,7 @@ export function parseFilter(params: Params): ShelfFilter {
   if (weightMin !== null && weightMax !== null && weightMin > weightMax) [weightMin, weightMax] = [weightMax, weightMin];
   const shame = read(params, "shame") === "1";
   return {
-    q: (read(params, "q") ?? "").slice(0, 100),
+    q: (read(params, "q") ?? "").slice(0, MAX_SEARCH),
     players: num(read(params, "players"), 1, 20, true),
     fit: oneOf(FITS, read(params, "fit")) ?? "plays",
     weightMin,
@@ -117,7 +121,7 @@ export function parseFilter(params: Params): ShelfFilter {
     with: ids(read(params, "with")),
     played: oneOf(PLAYED, read(params, "played")),
     mine: oneOf(MINE, read(params, "mine")),
-    tags: [...new Set(readAll(params, "tag").map((t) => t.trim().slice(0, 100)).filter(Boolean))].slice(0, 10),
+    tags: [...new Set(readAll(params, "tag").map((t) => t.trim().slice(0, 100)).filter(Boolean))].slice(0, MAX_TAGS),
     rating: num(read(params, "rating"), 1, 10),
     wanted: read(params, "wanted") === "1",
     noNopes: read(params, "nonope") === "1",
@@ -207,14 +211,18 @@ export function suitsPlayers(g: Pick<FilterableGame, "minPlayers" | "maxPlayers"
 
 const SENTIMENT_SCORE: Record<Sentiment, number> = { love: 2, like: 1, meh: -1, nope: -2 };
 
-/** The shelf narrowed and sorted as the filter says */
-export function applyFilter<T extends FilterableGame>(games: T[], f: ShelfFilter, ctx: FilterContext): T[] {
+/** Whose say counts: the people playing, or everyone when nobody's picked (or the group picked has nobody in it) */
+function whoCounts(f: ShelfFilter, ctx: FilterContext) {
+  const playing = expandPeople(f.with, ctx.groups);
+  return (userId: string) => playing.size === 0 || playing.has(userId);
+}
+
+/** The games the filter keeps, in the order they came: for counting what a choice would leave without sorting */
+export function filterGames<T extends FilterableGame>(games: T[], f: ShelfFilter, ctx: FilterContext): T[] {
   const q = f.q.trim().toLowerCase();
   const owners = expandPeople(f.owners, ctx.groups);
-  const playing = expandPeople(f.with, ctx.groups);
-  // Without anyone picked, "someone" and "nobody" are everyone
-  const counts = (userId: string) => playing.size === 0 || playing.has(userId);
-  const out = games.filter((g) => {
+  const counts = whoCounts(f, ctx);
+  return games.filter((g) => {
     const length = gameLength(g);
     const mine = g.sentiments.find((s) => s.userId === ctx.myId)?.sentiment;
     return (
@@ -235,6 +243,12 @@ export function applyFilter<T extends FilterableGame>(games: T[], f: ShelfFilter
       (!f.shame || ctx.shameRank.has(g.id))
     );
   });
+}
+
+/** The shelf narrowed and sorted as the filter says */
+export function applyFilter<T extends FilterableGame>(games: T[], f: ShelfFilter, ctx: FilterContext): T[] {
+  const out = filterGames(games, f, ctx);
+  const counts = whoCounts(f, ctx);
   const loved = (g: T) => g.sentiments.reduce((n, s) => n + (counts(s.userId) ? SENTIMENT_SCORE[s.sentiment] : 0), 0);
   // Games missing the number sorted on go last, whichever way it sorts
   const by = (pick: (g: T) => number | null, dir: 1 | -1) => (a: T, b: T) => {
@@ -255,6 +269,37 @@ export function applyFilter<T extends FilterableGame>(games: T[], f: ShelfFilter
     bet: (a, b) => (ctx.shameRank.get(a.id) ?? Infinity) - (ctx.shameRank.get(b.id) ?? Infinity),
   };
   return out.sort((a, b) => cmp[f.sort](a, b) || a.name.localeCompare(b.name));
+}
+
+/** What this person can pick: the people and group tokens they see, where-played choices for the nights they see, and whether they have a shelf of shame */
+export type Allowed = { people: string[]; played: Played[]; shame: boolean };
+
+/**
+ * A filter from a link or a saved search, keeping only what this person can pick: someone who's
+ * left, the core group or its night for a casual account, and the shelf of shame without one drop out.
+ */
+export function allowedFilter(f: ShelfFilter, allowed: Allowed): ShelfFilter {
+  const people = new Set(allowed.people);
+  const shame = f.shame && allowed.shame;
+  return {
+    ...f,
+    owners: f.owners.filter((id) => people.has(id)),
+    with: f.with.filter((id) => people.has(id)),
+    played: f.played !== null && allowed.played.includes(f.played) ? f.played : null,
+    shame,
+    sort: f.sort === "bet" && !shame ? "name" : f.sort,
+  };
+}
+
+/** A name not already taken: "4 players", then "4 players (2)" */
+export function freeName(name: string, taken: string[], max = 40): string {
+  const used = new Set(taken);
+  if (!used.has(name)) return name;
+  for (let n = 2; ; n++) {
+    const suffix = ` (${n})`;
+    const candidate = `${name.slice(0, max - suffix.length).trimEnd()}${suffix}`;
+    if (!used.has(candidate)) return candidate;
+  }
 }
 
 function playedMatches(g: FilterableGame, played: Played) {

@@ -2,22 +2,21 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CASUAL_NIGHT, NIGHT_NAMES, SHOW_BGG_RATINGS } from "@/config";
 import { Empty, PageHeader, Skeleton, TextLink } from "@/components/ui";
-import { requireUser } from "@/lib/session";
+import { nightsFor, requireUser } from "@/lib/session";
 import { getBgaByBggId, getMembers, getSavedFilters, getShelf, getWholeShelf } from "@/lib/queries";
-import { type Played, type ShelfFilter, groupToken, parseFilter } from "@/lib/shelf-filter";
-import { NIGHTS } from "@/db/enums";
+import { type Played, groupToken } from "@/lib/shelf-filter";
 import { getShelfOfShame } from "@/lib/recommend";
 import { inSentence } from "@/lib/text";
 import { ShelfBrowser } from "./shelf-browser";
 
 export const metadata: Metadata = { title: "Shelf" };
 
-export default function ShelfPage(props: PageProps<"/shelf">) {
+export default function ShelfPage() {
   return (
     <>
       <PageHeader title="Shelf" />
       <Suspense fallback={<Skeleton className="h-96" />}>
-        <Shelf searchParams={props.searchParams} />
+        <Shelf />
       </Suspense>
     </>
   );
@@ -29,9 +28,8 @@ export default function ShelfPage(props: PageProps<"/shelf">) {
  * games and who's playing can be a group: the casual night's regulars or, for members, the core
  * group. A casual account never sees the core group named.
  */
-async function Shelf({ searchParams }: { searchParams: PageProps<"/shelf">["searchParams"] }) {
+async function Shelf() {
   const me = await requireUser();
-  const params = await searchParams;
   const member = me.access === "member";
   const [{ games, people, regulars }, bga, members, coreShelf, saved] = await Promise.all([
     getWholeShelf(),
@@ -54,7 +52,7 @@ async function Shelf({ searchParams }: { searchParams: PageProps<"/shelf">["sear
     ...(CASUAL_NIGHT ? [{ token: groupToken("casual"), label: `${NIGHT_NAMES.casual} regulars`, ownerIds: regulars }] : []),
   ];
   // The nights this person sees: a casual account never sees the core group's named
-  const nights = CASUAL_NIGHT ? NIGHTS.filter((n) => member || n === "casual") : [];
+  const nights = CASUAL_NIGHT ? nightsFor(me) : [];
   const playedOptions: { value: Played; label: string }[] = [
     { value: "yes", label: "Played together" },
     { value: "never", label: "Never played together" },
@@ -63,18 +61,6 @@ async function Shelf({ searchParams }: { searchParams: PageProps<"/shelf">["sear
       { value: `new-${n}` as const, label: `New to ${inSentence(NIGHT_NAMES[n])}` },
     ]),
   ];
-
-  // A link from someone else can name people or groups this person can't pick, or a night they can't see: those drop out
-  const known = new Set([...people.map((p) => p.id), ...groups.map((g) => g.token)]);
-  const asked = parseFilter(params);
-  const initial: ShelfFilter = {
-    ...asked,
-    owners: asked.owners.filter((id) => known.has(id)),
-    with: asked.with.filter((id) => known.has(id)),
-    played: playedOptions.some((o) => o.value === asked.played) ? asked.played : null,
-    shame: asked.shame && shame.length > 0,
-    sort: asked.sort === "bet" && !(asked.shame && shame.length > 0) ? "name" : asked.sort,
-  };
 
   return (
     <div className="space-y-4">
@@ -90,7 +76,8 @@ async function Shelf({ searchParams }: { searchParams: PageProps<"/shelf">["sear
         playedOptions={playedOptions}
         nightNames={{ core: member ? inSentence(NIGHT_NAMES.core) : "", casual: inSentence(NIGHT_NAMES.casual) }}
         myId={me.id}
-        initial={initial}
+        // A link from someone else, or a search saved before, can name what this person can't pick: that drops out
+        allowed={{ people: [...people.map((p) => p.id), ...groups.map((g) => g.token)], played: playedOptions.map((o) => o.value), shame: shame.length > 0 }}
         saved={saved}
         // Best bets first; the chance is null when nobody has enough ratings for a guess
         shame={shame.map((g) => ({ id: g.id, chance: g.group.of ? g.group.chance : null }))}

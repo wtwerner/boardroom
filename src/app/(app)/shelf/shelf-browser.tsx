@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
+import { type ReactNode, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Bookmark, Check, ChevronDown, LayoutGrid, List, Search, Share2, SlidersHorizontal, X } from "lucide-react";
 import clsx from "clsx";
 import type { MeepleColor, Night, Sentiment } from "@/db/enums";
@@ -11,7 +12,10 @@ import { formatBggRating } from "@/lib/bgg-ratings";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
 import { deleteShelfFilter, saveShelfFilter } from "@/app/actions";
 import {
+  type Allowed,
   EMPTY_FILTER,
+  MAX_SEARCH,
+  MAX_TAGS,
   type Fit,
   MINE,
   MINE_LABEL,
@@ -21,11 +25,14 @@ import {
   type Sort,
   WEIGHT_RANGE,
   activeCount,
+  allowedFilter,
   applyFilter,
   describeFilter,
   expandPeople,
   filterChips,
+  filterGames,
   filterQuery,
+  freeName,
   formatWeight,
   parseFilter,
   shelfTags,
@@ -83,7 +90,7 @@ export function ShelfBrowser({
   onBga: onBgaIds,
   members,
   myId,
-  initial,
+  allowed,
   saved,
   shame,
   groups,
@@ -97,8 +104,8 @@ export function ShelfBrowser({
   onBga: number[];
   members: Member[];
   myId: string;
-  /** The filter the address opened with */
-  initial: ShelfFilter;
+  /** What this person can pick, so a link or a saved search naming anything else drops it */
+  allowed: Allowed;
   /** This person's saved searches */
   saved: Saved[];
   /** The shelf of shame, best bets first, with the group's chance of liking each */
@@ -114,13 +121,37 @@ export function ShelfBrowser({
   /** The group shows people's own BGG ratings beside their faces (SHOW_BGG_RATINGS) */
   showBgg: boolean;
 }) {
-  const [f, setF] = useState<ShelfFilter>(initial);
+  const fromQuery = (q: string) => allowedFilter(parseFilter(new URLSearchParams(q)), allowed);
+  const params = useSearchParams().toString();
+  // The address as it is: coming back to the page can bring back an older render than the address
+  const [f, setF] = useState<ShelfFilter>(() => fromQuery(typeof window === "undefined" ? params : window.location.search));
+  // Navigating here again (Shelf in the menu, a link) is a new search. The router also passes on
+  // the addresses this page writes itself, in order and possibly a step behind someone typing:
+  // those aren't news, and each one that comes back clears it and the ones before it.
+  const [written, setWritten] = useState<string[]>([]);
+  const [seenParams, setSeenParams] = useState(params);
+  if (params !== seenParams) {
+    setSeenParams(params);
+    const echo = written.indexOf(params);
+    if (echo >= 0) setWritten(written.slice(echo + 1));
+    else {
+      setWritten([]);
+      const next = fromQuery(params);
+      if (filterQuery(next) !== filterQuery(f)) setF(next);
+    }
+  }
   // The address is the search, so it can be shared as it stands; replacing it adds no history to go back through
   const show = (next: ShelfFilter) => {
+    const q = filterQuery(next);
     setF(next);
-    const query = filterQuery(next);
-    window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
+    setWritten((w) => [...w, new URLSearchParams(q).toString()]);
+    window.history.replaceState(null, "", q ? `?${q}` : window.location.pathname);
   };
+  // An address from a link or a navigation, written the way this page writes it, without what this person can't pick
+  useEffect(() => {
+    const q = filterQuery(f);
+    if (window.location.search.replace(/^\?/, "") !== q) window.history.replaceState(null, "", q ? `?${q}` : window.location.pathname);
+  }, [f]);
   const update = (patch: Partial<ShelfFilter>) => {
     const next = { ...f, ...patch };
     // Best bets only means something on the shelf of shame
@@ -151,14 +182,22 @@ export function ShelfBrowser({
     [members, groups, myId],
   );
 
-  const query = useDeferredValue(f.q);
-  const filter = useMemo(() => ({ ...f, q: query }), [f, query]);
+  const typed = useDeferredValue(f.q);
+  const filter = useMemo(() => ({ ...f, q: typed }), [f, typed]);
   const ctx = useMemo(() => ({ myId, groups: groupIds, onBga, shameRank }), [myId, groupIds, onBga, shameRank]);
   const shown = useMemo(() => applyFilter(games, filter, ctx), [games, filter, ctx]);
-  /** How many games a change would leave, to show beside a choice before it's made */
-  const countWith = (patch: Partial<ShelfFilter>) => applyFilter(games, { ...filter, ...patch }, ctx).length;
-  // Who's playing, for whose faces to show; nobody picked shows everyone's
-  const playing = useMemo(() => (f.with.length ? expandPeople(f.with, groupIds) : null), [f.with, groupIds]);
+  // How many games each choice would leave, worked out once per search (and after typing pauses), to dim the ones that leave none
+  const counts = useMemo(() => {
+    const left = (patch: Partial<ShelfFilter>) => filterGames(games, { ...filter, ...patch }, ctx).length;
+    const each = (list: number[], key: "players" | "time" | "rating") => new Map(list.map((v) => [v, left({ [key]: v })]));
+    return { players: each(withValue(PLAYER_COUNTS, filter.players), "players"), time: each(withValue(LENGTHS, filter.time), "time"), rating: each(withValue(RATINGS, filter.rating), "rating") };
+  }, [games, filter, ctx]);
+  // Who's playing, for whose faces to show; nobody picked (or a group with nobody in it) shows everyone's
+  const playing = useMemo(() => {
+    const ids = expandPeople(f.with, groupIds);
+    return ids.size ? ids : null;
+  }, [f.with, groupIds]);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const chips = filterChips(f, names, nightNames);
   const count = activeCount(f);
 
@@ -180,7 +219,7 @@ export function ShelfBrowser({
     <FilterPanel
       f={f}
       update={update}
-      countWith={countWith}
+      counts={counts}
       games={games}
       members={members}
       groups={groups}
@@ -209,6 +248,7 @@ export function ShelfBrowser({
       <dialog
         ref={sheet}
         aria-labelledby="shelf-filters-title"
+        onClose={() => setSheetOpen(false)}
         onClick={(e) => e.target === e.currentTarget && sheet.current?.close()}
         className="mx-0 mt-auto mb-0 flex max-h-[88dvh] w-full max-w-none flex-col rounded-t-2xl border-t border-ink/70 bg-table p-0 text-ink shadow-token transition-transform duration-200 backdrop:bg-ink/40 not-open:hidden starting:open:translate-y-full lg:hidden"
       >
@@ -218,7 +258,7 @@ export function ShelfBrowser({
             <X className="size-5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">{panel}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">{sheetOpen && panel}</div>
         <div className="flex items-center gap-3 border-t border-line px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button type="button" disabled={count === 0} onClick={() => show({ ...EMPTY_FILTER, q: f.q, sort: f.sort === "bet" ? "name" : f.sort })} className={buttonClass("ghost")}>
             Clear all
@@ -238,6 +278,7 @@ export function ShelfBrowser({
               type="search"
               value={f.q}
               onChange={(e) => update({ q: e.target.value })}
+              maxLength={MAX_SEARCH}
               placeholder={`Search ${games.length} games`}
               aria-label="Search games"
               aria-keyshortcuts="/"
@@ -246,7 +287,10 @@ export function ShelfBrowser({
           </label>
           <button
             type="button"
-            onClick={() => sheet.current?.showModal()}
+            onClick={() => {
+              setSheetOpen(true);
+              sheet.current?.showModal();
+            }}
             className={clsx("flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm lg:hidden", count ? "border-felt bg-felt-soft font-semibold" : "border-line bg-card")}
           >
             <SlidersHorizontal className="size-4" />
@@ -287,7 +331,7 @@ export function ShelfBrowser({
           saved={saved}
           current={filterQuery(f)}
           description={describeFilter(f, names, nightNames)}
-          onApply={(q) => show(parseFilter(new URLSearchParams(q)))}
+          onApply={(q) => show(fromQuery(q))}
         />
 
         <div className="mt-3 mb-4 flex flex-wrap items-center gap-1.5" role="status">
@@ -376,7 +420,7 @@ export function ShelfBrowser({
 function FilterPanel({
   f,
   update,
-  countWith,
+  counts,
   games,
   members,
   groups,
@@ -387,7 +431,8 @@ function FilterPanel({
 }: {
   f: ShelfFilter;
   update: (patch: Partial<ShelfFilter>) => void;
-  countWith: (patch: Partial<ShelfFilter>) => number;
+  /** How many games each player count, time and rating would leave */
+  counts: Record<"players" | "time" | "rating", Map<number, number>>;
   games: ShelfGame[];
   members: Member[];
   groups: Group[];
@@ -402,7 +447,7 @@ function FilterPanel({
       <Facet title="Players" on={f.players !== null} open>
         <div className="grid grid-cols-5 gap-1.5">
           {withValue(PLAYER_COUNTS, f.players).map((n) => {
-            const left = countWith({ players: n });
+            const left = counts.players.get(n) ?? 0;
             return (
               <button
                 key={n}
@@ -438,7 +483,7 @@ function FilterPanel({
       <Facet title="Time" on={f.time !== null} open>
         <div className="grid grid-cols-3 gap-1.5">
           {withValue(LENGTHS, f.time).map((m) => (
-            <button key={m} type="button" aria-pressed={f.time === m} onClick={() => update({ time: f.time === m ? null : m })} className={chipClass(f.time === m, countWith({ time: m }) === 0)}>
+            <button key={m} type="button" aria-pressed={f.time === m} onClick={() => update({ time: f.time === m ? null : m })} className={chipClass(f.time === m, counts.time.get(m) === 0)}>
               {shortMinutes(m)}
             </button>
           ))}
@@ -491,7 +536,7 @@ function FilterPanel({
       <Facet title="BGG rating" on={f.rating !== null}>
         <div className="flex flex-wrap gap-1.5">
           {withValue(RATINGS, f.rating).map((r) => (
-            <button key={r} type="button" aria-pressed={f.rating === r} onClick={() => update({ rating: f.rating === r ? null : r })} className={chipClass(f.rating === r, countWith({ rating: r }) === 0)}>
+            <button key={r} type="button" aria-pressed={f.rating === r} onClick={() => update({ rating: f.rating === r ? null : r })} className={chipClass(f.rating === r, counts.rating.get(r) === 0)}>
               {r}+
             </button>
           ))}
@@ -536,11 +581,13 @@ function Toggle({ checked, onChange, hint, children }: { checked: boolean; onCha
 }
 
 function Radios<T extends string>({ name, options, value, onChange }: { name: string; options: { value: T | null; label: string }[]; value: T | null; onChange: (v: T | null) => void }) {
+  // The sidebar and the phone's sheet can both be on the page: each needs a group of its own
+  const group = `${name}-${useId()}`;
   return (
     <div className="space-y-1.5 text-sm">
       {options.map((o) => (
         <label key={o.value ?? ""} className="flex cursor-pointer items-center gap-2">
-          <input type="radio" className="accent-felt" name={name} checked={value === o.value} onChange={() => onChange(o.value)} />
+          <input type="radio" className="accent-felt" name={group} checked={value === o.value} onChange={() => onChange(o.value)} />
           {o.label}
         </label>
       ))}
@@ -641,7 +688,14 @@ function TagList({ tags, value, onChange }: { tags: ReturnType<typeof shelfTags>
         <legend className="text-xs font-medium text-slate">{label}</legend>
         {listed.map((t) => (
           <label key={t.name} className="flex cursor-pointer items-center gap-2 py-0.5 text-sm">
-            <input type="checkbox" className="accent-felt" checked={value.includes(t.name)} onChange={(e) => toggle(t.name, e.target.checked)} />
+            <input
+              type="checkbox"
+              className="accent-felt"
+              checked={value.includes(t.name)}
+              // As many as a link keeps
+              disabled={!value.includes(t.name) && value.length >= MAX_TAGS}
+              onChange={(e) => toggle(t.name, e.target.checked)}
+            />
             <span className="flex-1 truncate" title={t.name}>{t.name}</span>
             <span className="tabular text-xs text-slate">{t.count}</span>
           </label>
@@ -722,7 +776,16 @@ function SavedSearches({ saved, current, description, onApply }: { saved: Saved[
   const matching = shown.find((s) => s.query === current);
   const save = () =>
     start(async () => {
-      const res = await saveShelfFilter(name.trim() || description.slice(0, 40), current);
+      // A name typed replaces the search saved under it; one made up from the filters never does
+      const typed = name.trim().replace(/\s+/g, " ");
+      const res = await saveShelfFilter(
+        typed ||
+          freeName(
+            description.slice(0, 40).trim() || "My search",
+            shown.map((s) => s.name),
+          ),
+        current,
+      );
       if (res.ok) {
         setNaming(false);
         setName("");

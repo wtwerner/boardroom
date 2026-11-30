@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_FILTER, type FilterableGame, activeCount, applyFilter, describeFilter, filterChips, filterQuery, normalizeQuery, parseFilter, shelfTags, suitsPlayers } from "./shelf-filter";
+import { EMPTY_FILTER, type FilterableGame, activeCount, allowedFilter, applyFilter, describeFilter, filterChips, filterGames, filterQuery, freeName, normalizeQuery, parseFilter, shelfTags, suitsPlayers } from "./shelf-filter";
 
 const game = (id: number, name: string, extra: Partial<FilterableGame> = {}): FilterableGame => ({
   id,
@@ -188,5 +188,40 @@ describe("describeFilter", () => {
     );
     expect(describeFilter(parse("played=new-casual"), people, { core: "game night", casual: "open night" })).toBe("New to open night");
     expect(describeFilter(parse("q=root&weight=3-"), people, { core: "game night", casual: "open night" })).toBe("“root” · Weight 3.0+");
+  });
+});
+
+describe("allowedFilter", () => {
+  const member = { people: ["u-sam", "u-alex", "@core", "@casual"], played: ["yes", "never", "core", "casual", "new-core", "new-casual"] as const, shame: true };
+  const casual = { people: ["u-sam", "u-alex", "@casual"], played: ["yes", "never", "casual", "new-casual"] as const, shame: false };
+  const link = parse("owners=@core,u-alex,u-gone&with=@casual,@core&played=new-core&shame=1");
+
+  it("keeps everything a member can pick", () => {
+    expect(allowedFilter(link, { ...member, played: [...member.played] })).toMatchObject({ owners: ["@core", "u-alex"], with: ["@casual", "@core"], played: "new-core", shame: true, sort: "bet" });
+  });
+
+  it("drops the core group, its night and the shelf of shame for a casual account", () => {
+    expect(allowedFilter(link, { ...casual, played: [...casual.played] })).toMatchObject({ owners: ["u-alex"], with: ["@casual"], played: null, shame: false, sort: "name" });
+  });
+});
+
+describe("freeName", () => {
+  it("adds a number when the name's taken, within the length", () => {
+    expect(freeName("4 players", [])).toBe("4 players");
+    expect(freeName("4 players", ["4 players", "4 players (2)"])).toBe("4 players (3)");
+    expect(freeName("x".repeat(40), ["x".repeat(40)])).toBe(`${"x".repeat(36)} (2)`);
+  });
+});
+
+describe("filterGames", () => {
+  it("keeps the same games as applyFilter, unsorted", () => {
+    const shelf = [game(2, "Brass", { weight: 3.9 }), game(1, "Azul", { weight: 1.8 })];
+    expect(names(filterGames(shelf, parse("weight=-2&sort=weight"), ctx))).toEqual(["Azul"]);
+    expect(names(filterGames(shelf, EMPTY_FILTER, ctx))).toEqual(["Brass", "Azul"]);
+  });
+
+  it("counts everyone's say when the group picked has nobody in it", () => {
+    const shelf = [game(1, "Azul", { sentiments: [{ userId: "u-jordan", sentiment: "nope" }] })];
+    expect(filterGames(shelf, parse("with=@empty&nonope=1"), { ...ctx, groups: { ...ctx.groups, "@empty": [] } })).toEqual([]);
   });
 });
