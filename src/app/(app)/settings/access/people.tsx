@@ -173,7 +173,7 @@ export async function PeopleAndAccess() {
             {PASSWORD_SIGN_IN
               ? "Invite one above, choosing their name in past plays, and those plays are theirs."
               : CASUAL_SIGN_IN
-                ? "Once they're in the Discord server, they can sign in."
+                ? "Anyone here who's in the Discord server can sign in with Discord now, and their plays come with them. The rest need an invite to the server first."
                 : `They could sign in once "${casualName} players can sign in" is on and they're in the Discord server.`}
           </p>
           <Panel className="divide-y divide-line">
