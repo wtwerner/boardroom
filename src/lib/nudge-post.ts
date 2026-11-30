@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, gt, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
-import { CASUAL_NIGHT, REMINDER_HOURS, SITE_NAME, SITE_URL, TIME_ZONE } from "@/config";
+import { CASUAL_NIGHT, DISCORD_BOT, REMINDER_HOURS, SITE_NAME, SITE_URL, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import { emailReady } from "./email";
 import { emailLogNudge, emailRateNudge, emailReminder } from "./event-email";
@@ -74,7 +74,8 @@ export async function sendReminders(now = new Date()) {
  * the nights they were asked about.
  */
 export async function sendLogNudges(now = new Date()) {
-  const bot = Boolean(process.env.DISCORD_BOT_TOKEN);
+  // The same test emailOne uses (event-email.ts), so a DM and its email never both go
+  const bot = DISCORD_BOT;
   if (!bot && !emailReady()) return [];
   const rows = await db
     .select()
@@ -104,7 +105,7 @@ export async function sendLogNudges(now = new Date()) {
     } catch (err) {
       // Asked once: someone who doesn't take DMs (50007) won't start to by the next tick, so they're emailed instead
       if (discordCode(err) !== 50007) console.error(`Couldn't ask about logging night ${row.id}`, err);
-      if (await emailLogNudge(row.createdBy!, row, { dmFailed: true })) nudged.push(row.id);
+      if (await emailLogNudge(row.createdBy!, row, { noDm: true })) nudged.push(row.id);
     }
   }
   return nudged;
@@ -117,7 +118,8 @@ export async function sendLogNudges(now = new Date()) {
  * Returns the people asked.
  */
 export async function sendRateNudges(now = new Date()) {
-  const bot = Boolean(process.env.DISCORD_BOT_TOKEN);
+  // The same test emailOne uses (event-email.ts), so a DM and its email never both go
+  const bot = DISCORD_BOT;
   if ((!bot && !emailReady()) || !CASUAL_NIGHT) return [];
   const rows = await db
     .select()
@@ -171,7 +173,7 @@ export async function sendRateNudges(now = new Date()) {
         await emailRateNudge(ask.userId, row, ask.games);
       } catch (err) {
         if (discordCode(err) !== 50007) console.error(`Couldn't ask ${ask.userId} to rate night ${row.id}'s games`, err);
-        if (await emailRateNudge(ask.userId, row, ask.games, { dmFailed: true })) asked.push(ask.userId);
+        if (await emailRateNudge(ask.userId, row, ask.games, { noDm: true })) asked.push(ask.userId);
       }
     }
   }

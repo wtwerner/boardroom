@@ -609,7 +609,15 @@ export async function saveEmail(_prev: ActionResult | null, form: FormData): Pro
 export async function sendConfirmation(): Promise<ActionResult> {
   const me = await requireUser();
   const sent = await emailConfirmation(me.id);
-  return sent ? { ok: true, message: "Sent. Check your inbox, including spam." } : { ok: false, error: "A confirmation email was sent a few minutes ago. Check your inbox, including spam." };
+  if (sent === "confirmed") refresh();
+  return {
+    sent: { ok: true, message: "Sent. Check your inbox, including spam." },
+    recently: { ok: false, error: "A confirmation email was sent a few minutes ago. Check your inbox, including spam." },
+    confirmed: { ok: true, message: "Your email is already confirmed." },
+    "no email": { ok: false, error: "This site isn't sending email right now." },
+    "no address": { ok: false, error: "Add an email address first." },
+    failed: { ok: false, error: "The email didn't send. Try again in a few minutes." },
+  }[sent] as ActionResult;
 }
 
 export type EmailChoice = "discord" | "both" | "off";
@@ -1442,8 +1450,9 @@ export async function askToBring(nightId: number, gameId: number, ownerId: strin
   refresh();
 
   // Without the bot (or their Discord account), they get an email, or see it on the event's page
-  if (!owner.discordId || !process.env.DISCORD_BOT_TOKEN || !hasInteractions()) {
-    const emailed = await emailBringAsk(owner.id, n, g.name, me.name);
+  if (!owner.discordId || !DISCORD_BOT || !hasInteractions()) {
+    // No DM goes out, so Discord hasn't told them: they're emailed whatever they chose
+    const emailed = await emailBringAsk(owner.id, n, g.name, me.name, { noDm: true });
     return { ok: true, message: emailed ? `Asked ${owner.name} by email.` : `Asked ${owner.name}. They'll see it on the event's page.` };
   }
   try {
@@ -1456,7 +1465,7 @@ export async function askToBring(nightId: number, gameId: number, ownerId: strin
     return { ok: true, message: `Asked ${owner.name}. They've got a DM to answer.` };
   } catch (err) {
     if (discordCode(err) !== 50007) console.error(`Couldn't DM ${owner.id} about bringing ${gameId}`, err);
-    if (await emailBringAsk(owner.id, n, g.name, me.name, { dmFailed: true })) return { ok: true, message: `Asked ${owner.name} by email, since Discord couldn't deliver the DM.` };
+    if (await emailBringAsk(owner.id, n, g.name, me.name, { noDm: true })) return { ok: true, message: `Asked ${owner.name} by email, since Discord couldn't deliver the DM.` };
     const why = discordCode(err) === 50007 ? "they don't take DMs" : "the DM didn't go through";
     return { ok: true, message: `Asked ${owner.name}, but ${why}. It's on the event's page, but you might want to nudge them.` };
   }

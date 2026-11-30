@@ -244,31 +244,31 @@ export const emailReminder = (nightId: number, inDiscord: boolean) =>
 
 /**
  * A message for one person that Discord would send as a DM. Emailed when the bot isn't there,
- * they haven't linked Discord, they asked for email too, or (`dmFailed`) the DM didn't go
- * through. Returns whether it went.
+ * they haven't linked Discord, they asked for email too, or (`noDm`) no DM went out: it didn't
+ * go through, or there was no way to send one. Returns whether it went.
  */
-async function emailOne(userId: string, night: Night, build: () => Promise<Draft>, dmFailed: boolean) {
+async function emailOne(userId: string, night: Night, build: () => Promise<Draft>, noDm: boolean) {
   if (!emailReady()) return false;
   try {
     const draft = await build();
-    return (await emailAbout(night, DISCORD_BOT && !dmFailed, (a) => a.userId === userId, () => draft)) > 0;
+    return (await emailAbout(night, DISCORD_BOT && !noDm, (a) => a.userId === userId, () => draft)) > 0;
   } catch (err) {
     console.error(`Couldn't email ${userId}`, err);
     return false;
   }
 }
 
-/** `dmFailed`: Discord wouldn't take the DM, so email is the only way to reach them */
-type Sent = { dmFailed?: boolean };
+/** `noDm`: no DM went out (Discord wouldn't take it, or it couldn't be sent), so email is the only way to reach them */
+type Sent = { noDm?: boolean };
 
-export const emailLogNudge = (userId: string, n: { id: number; night: Night; title: string }, { dmFailed = false }: Sent = {}) =>
-  emailOne(userId, n.night, async () => say.logNudge(n, await frame(n.id, "#log")), dmFailed);
+export const emailLogNudge = (userId: string, n: { id: number; night: Night; title: string }, { noDm = false }: Sent = {}) =>
+  emailOne(userId, n.night, async () => say.logNudge(n, await frame(n.id, "#log")), noDm);
 
-export const emailRateNudge = (userId: string, n: { id: number; night: Night; title: string }, games: string[], { dmFailed = false }: Sent = {}) =>
-  emailOne(userId, n.night, async () => say.rateNudge({ title: n.title, games }, { timeZone: TIME_ZONE, url: `${SITE_URL}/rankings/rate` }), dmFailed);
+export const emailRateNudge = (userId: string, n: { id: number; night: Night; title: string }, games: string[], { noDm = false }: Sent = {}) =>
+  emailOne(userId, n.night, async () => say.rateNudge({ title: n.title, games }, { timeZone: TIME_ZONE, url: `${SITE_URL}/rankings/rate` }), noDm);
 
-export const emailBringAsk = (userId: string, n: { id: number; night: Night; title: string; startsAt: Date; location: string | null }, game: string, by: string, { dmFailed = false }: Sent = {}) =>
-  emailOne(userId, n.night, async () => say.bringAsk({ ...n, by, game }, await frame(n.id)), dmFailed);
+export const emailBringAsk = (userId: string, n: { id: number; night: Night; title: string; startsAt: Date; location: string | null }, game: string, by: string, { noDm = false }: Sent = {}) =>
+  emailOne(userId, n.night, async () => say.bringAsk({ ...n, by, game }, await frame(n.id)), noDm);
 
 /** Someone an admin made a member who wasn't welcomed in Discord. Nothing about it is said there, so it's emailed whatever reaches them */
 export const emailMadeMember = (userId: string, by: string) =>

@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, count, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
-import { CASUAL_NIGHT, DEMO, DISCORD_SIGN_IN, GROUP_INVITE, PASSWORD_SIGN_IN, SETUP_CODE, SITE_NAME, SITE_URL } from "@/config";
+import { CASUAL_NIGHT, DEMO, DISCORD_SIGN_IN, GROUP_INVITE, PASSWORD_SIGN_IN, SETTINGS, SETUP_CODE, SITE_NAME, SITE_URL } from "@/config";
 import { db, schema } from "@/db";
 import type { LinkKind } from "@/db/enums";
 import { LINK_HOURS, expiryFor, hashToken, linkPath, linkProblem, newToken } from "./access-links";
@@ -11,7 +11,8 @@ import { emailReady, sendEmail } from "./email";
 import { buildEmail, confirmEmail as confirmMessage, passwordReset } from "./email-message";
 import { type JoinFields, isPlaceholderEmail } from "./join";
 import { linkPlayer } from "./player-link";
-import { setupProblem } from "./setup-code";
+import { setupProblem, setupTry } from "./setup-code";
+import { saveSettings } from "./settings-store";
 
 /**
  * Accounts that don't come from Discord: a new site's first one, the ones people make from an
@@ -37,14 +38,15 @@ async function hashPassword(password: string) {
 }
 
 /** One account, with its password and its player. The caller has decided it can be made */
-async function createAccount(tx: Tx, f: { name: string; email: string; hash: string; access: "member" | "casual"; isAdmin?: boolean; playerId?: number | null }) {
+/** `byName`: take over the one unclaimed player with their name, which a link anyone in the chat can use mustn't */
+async function createAccount(tx: Tx, f: { name: string; email: string; hash: string; access: "member" | "casual"; isAdmin?: boolean; playerId?: number | null; byName?: boolean }) {
   const taken = await tx.query.user.findFirst({ where: eq(schema.user.email, f.email), columns: { id: true } });
   if (taken) throw new Error(EMAIL_TAKEN);
   const id = randomBytes(16).toString("hex");
   // They just typed their name, so the first step of getting set up is done
   await tx.insert(schema.user).values({ id, name: f.name, email: f.email, access: f.access, isAdmin: f.isAdmin ?? false, nameChosenAt: new Date() });
   await tx.insert(schema.account).values({ id: randomBytes(16).toString("hex"), accountId: id, providerId: "credential", userId: id, password: f.hash });
-  await linkPlayer(id, f.name, null, { playerId: f.playerId, tx });
+  await linkPlayer(id, f.name, null, { playerId: f.playerId, byName: f.byName ?? true, tx });
   return id;
 }
 
@@ -66,9 +68,23 @@ export async function needsSetup() {
 export const asksForCode = () => !isDevLoginEnabled();
 
 /** A new site's first account, which is its admin */
-export async function setupSite(f: JoinFields, code: string) {
+/** Count a try at the setup code from this address, refusing once it's had its share for now */
+async function countSetupTry(ip: string) {
+  const key = `setup:${ip}`;
+  const row = await db.query.rateLimit.findFirst({ where: eq(schema.rateLimit.key, key) });
+  const next = setupTry(row ? { count: row.count, start: row.lastRequest } : null, Date.now());
+  await db
+    .insert(schema.rateLimit)
+    .values({ id: randomBytes(16).toString("hex"), key, count: next.count, lastRequest: next.start })
+    .onConflictDoUpdate({ target: schema.rateLimit.key, set: { count: next.count, lastRequest: next.start } });
+  if (!next.allowed) throw new Error("Too many tries. Wait 15 minutes and try again.");
+}
+
+/** `ip`: where the try came from, so guesses at the code are limited */
+export async function setupSite(f: JoinFields, code: string, ip: string) {
   const facts = { discordSignIn: DISCORD_SIGN_IN, demo: DEMO, dev: isDevLoginEnabled(), code: SETUP_CODE, given: code };
   // Checked before the work of hashing, and again once nobody else can be making one
+  if (!facts.dev) await countSetupTry(ip);
   const problem = setupProblem({ ...facts, accounts: await accountCount() });
   if (problem) throw new Error(problem);
   const hash = await hashPassword(f.password);
@@ -77,6 +93,9 @@ export async function setupSite(f: JoinFields, code: string) {
     if (late) throw new Error(late);
     await createAccount(tx, { name: f.name, email: f.email, hash, access: "member", isAdmin: true });
   });
+  // Saved, so passwords stay on if the group adds Discord later; worked out from the environment,
+  // adding Discord would turn them off and lock out everyone, this admin too
+  await saveSettings({ ...SETTINGS, passwordSignIn: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -115,7 +134,7 @@ async function claimLink(tx: Tx, id: number) {
 /** An invite: for one person (perhaps one in past plays), or for everyone in a chat */
 export async function makeInvite(f: { access: "member" | "casual"; group: boolean; label: string | null; playerId: number | null }, createdBy: string) {
   if (!PASSWORD_SIGN_IN) throw new Error('Turn on "People can join without Discord" on Group settings first.');
-  if (f.access === "casual" && !CASUAL_NIGHT) throw new Error("There's no casual night for them to see.");
+  if (f.access === "casual" && !CASUAL_NIGHT) throw new Error('Turn on "A casual night too" on Group settings first: without it, there\'s nothing for them to see.');
   if (f.playerId) {
     if (f.group) throw new Error("An invite for someone in past plays is for one person.");
     const player = await db.query.player.findFirst({ where: eq(schema.player.id, f.playerId), columns: { userId: true } });
@@ -152,7 +171,8 @@ export async function acceptInvite(token: string, f: JoinFields) {
   const hash = await hashPassword(f.password);
   const userId = await db.transaction(async (tx) => {
     if (!(await claimLink(tx, link.id))) throw new Error(PROBLEM.used);
-    return createAccount(tx, { name: f.name, email: f.email, hash, access: link.access === "casual" ? "casual" : "member", playerId: link.playerId });
+    // A one-person invite is for whoever it was sent to; a link for the chat is for anyone in it, who could type anyone's name
+    return createAccount(tx, { name: f.name, email: f.email, hash, access: link.access === "casual" ? "casual" : "member", playerId: link.playerId, byName: link.once });
   });
   await sendConfirmation(userId);
 }
@@ -210,9 +230,10 @@ export async function choosePassword(token: string, password: string, newEmail: 
 /** How long before another email of the same kind goes to someone */
 const EMAIL_EVERY_MS = 5 * 60_000;
 
-async function sentLately(kind: LinkKind, userId: string) {
+/** `email`: only links to that address count, so fixing a mistyped one sends straight away */
+async function sentLately(kind: LinkKind, userId: string, email?: string) {
   const recent = await db.query.accessLink.findFirst({
-    where: and(eq(l.kind, kind), eq(l.userId, userId), gt(l.createdAt, new Date(Date.now() - EMAIL_EVERY_MS))),
+    where: and(eq(l.kind, kind), eq(l.userId, userId), gt(l.createdAt, new Date(Date.now() - EMAIL_EVERY_MS)), email ? eq(l.email, email) : undefined),
     columns: { id: true },
   });
   return Boolean(recent);
@@ -233,14 +254,19 @@ export async function sendPasswordReset(email: string) {
   await sendEmail(u.email, buildEmail(passwordReset({ name: u.name, siteName: SITE_NAME }, { url: `${SITE_URL}${path}` }), { siteName: SITE_NAME }));
 }
 
-/** Email someone a link to confirm their address. False when the site can't, or just did */
-export async function sendConfirmation(userId: string) {
-  if (!emailReady()) return false;
+/** What came of asking for a confirmation email, for whoever asked to be told why one didn't go */
+export type ConfirmationSent = "sent" | "no email" | "confirmed" | "no address" | "recently" | "failed";
+
+/** Email someone a link to confirm their address */
+export async function sendConfirmation(userId: string): Promise<ConfirmationSent> {
+  if (!emailReady()) return "no email";
   const u = await db.query.user.findFirst({ where: eq(schema.user.id, userId) });
-  if (!u || u.emailVerified || isPlaceholderEmail(u.email) || (await sentLately("email", userId))) return false;
+  if (!u || isPlaceholderEmail(u.email)) return "no address";
+  if (u.emailVerified) return "confirmed";
+  if (await sentLately("email", userId, u.email)) return "recently";
   const password = await db.query.account.findFirst({ where: and(eq(schema.account.userId, userId), eq(schema.account.providerId, "credential")), columns: { id: true } });
   const path = await makeLink({ kind: "email", userId, email: u.email }, LINK_HOURS.email);
-  return sendEmail(u.email, buildEmail(confirmMessage({ name: u.name, siteName: SITE_NAME, password: Boolean(password) }, { url: `${SITE_URL}${path}` }), { siteName: SITE_NAME }));
+  return (await sendEmail(u.email, buildEmail(confirmMessage({ name: u.name, siteName: SITE_NAME, password: Boolean(password) }, { url: `${SITE_URL}${path}` }), { siteName: SITE_NAME }))) ? "sent" : "failed";
 }
 
 /** Their address is theirs. One they've changed since doesn't count */

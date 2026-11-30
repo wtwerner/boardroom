@@ -27,3 +27,17 @@ function same(a: string, b: string) {
   const hash = (s: string) => createHash("sha256").update(s).digest();
   return timingSafeEqual(hash(a.trim()), hash(b));
 }
+
+/** Tries at the setup code from one address, per window: plenty for whoever owns the site, too few to guess it */
+export const SETUP_TRIES = 10;
+export const SETUP_WINDOW_MS = 15 * 60_000;
+
+/**
+ * Whether another try at the setup code may go ahead, from what was counted so far for that
+ * address (`start` is when its window began), and what to count now
+ */
+export function setupTry(prev: { count: number; start: number } | null, now: number) {
+  const fresh = !prev || now - prev.start >= SETUP_WINDOW_MS;
+  const count = fresh ? 1 : prev.count + 1;
+  return { allowed: count <= SETUP_TRIES, count, start: fresh ? now : prev.start };
+}

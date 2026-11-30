@@ -44,7 +44,9 @@ export async function setUpSite(_prev: SignInResult | null, form: FormData): Pro
     await ready();
     const parsed = fields(form);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
-    await setupSite(parsed.data, String(form.get("code") ?? ""));
+    // Where it came from, so guesses at the setup code are limited (on Vercel, the first address is the visitor's)
+    const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    await setupSite(parsed.data, String(form.get("code") ?? ""), ip);
     await signIn(parsed.data.email, parsed.data.password);
   } catch (err) {
     return failed(err);

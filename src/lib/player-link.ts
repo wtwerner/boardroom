@@ -11,17 +11,20 @@ type Db = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
  * play logs that was @-mentioned with their Discord account (or, failing those, the only
  * one with their name), or start a fresh one. Two players with their name could
  * be either, so they start fresh and merge their history in. Either way they get
- * a meeple color if they don't have one (pickColor).
+ * a meeple color if they don't have one (pickColor). `byName` false skips the name: for a name
+ * anyone could have typed, rather than one that came from Discord or an admin's invite.
  */
-export async function linkPlayer(userId: string, name: string, discordId: string | null, opts: { playerId?: number | null; tx?: Db } = {}) {
+export async function linkPlayer(userId: string, name: string, discordId: string | null, opts: { playerId?: number | null; byName?: boolean; tx?: Db } = {}) {
   const tx = opts.tx ?? db;
   const players = await tx.select().from(schema.player);
   if (players.some((p) => p.userId === userId)) return;
   const color = pickColor(players.map((p) => p.color));
-  const byName = matchByName(
-    players.filter((p) => !p.userId && !p.discordId),
-    name,
-  );
+  const byName =
+    opts.byName !== false &&
+    matchByName(
+      players.filter((p) => !p.userId && !p.discordId),
+      name,
+    );
   const match =
     (opts.playerId && players.find((p) => !p.userId && p.id === opts.playerId)) ||
     (discordId && players.find((p) => !p.userId && p.discordId === discordId)) ||

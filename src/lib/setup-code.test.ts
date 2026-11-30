@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { setupProblem } from "./setup-code";
+import { setupProblem, SETUP_TRIES, SETUP_WINDOW_MS, setupTry } from "./setup-code";
 
 describe("setupProblem", () => {
   const fresh = { accounts: 0, discordSignIn: false, demo: false, dev: false, code: "a long setup code", given: "a long setup code" };
@@ -22,5 +22,20 @@ describe("setupProblem", () => {
   it("needs no code in local development", () => {
     expect(setupProblem({ ...fresh, dev: true, code: undefined, given: "" })).toBeNull();
     expect(setupProblem({ ...fresh, dev: true, accounts: 4 })).toMatch(/already set up/);
+  });
+});
+
+describe("setupTry", () => {
+  it("allows a few tries from an address, then waits out the window", () => {
+    let seen: { count: number; start: number } | null = null;
+    for (let i = 1; i <= SETUP_TRIES; i++) {
+      const t = setupTry(seen, 1000 + i);
+      expect(t.allowed).toBe(true);
+      seen = t;
+    }
+    expect(setupTry(seen, 2000).allowed).toBe(false);
+    // The window started with the first try, at 1001
+    expect(setupTry(seen, 1000 + SETUP_WINDOW_MS).allowed).toBe(false);
+    expect(setupTry(seen, 1001 + SETUP_WINDOW_MS)).toEqual({ allowed: true, count: 1, start: 1001 + SETUP_WINDOW_MS });
   });
 });
