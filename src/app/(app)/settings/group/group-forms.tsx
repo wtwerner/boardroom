@@ -21,7 +21,7 @@ const short = "max-w-28";
 export function GeneralForm({ settings: s, timeZones, discord, readOnly }: { settings: GroupSettings; timeZones: string[]; discord: boolean; readOnly: boolean }) {
   return (
     <SettingsForm saved={[s.siteName, s.timeZone]} readOnly={readOnly}>
-      <Group title="Name and time zone">
+      <Group>
         <Field label="Site name" id="siteName" hint={`Shown in the header, page titles and emails${discord ? ", and on the button under plays posted to Discord" : ""}.`}>
           <Input id="siteName" defaultValue={s.siteName} maxLength={40} autoComplete="off" />
         </Field>

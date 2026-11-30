@@ -100,7 +100,7 @@ The button copies this repo into your GitHub account and asks for the variables 
 
 Open the site. It asks for your name, email, a password and the setup code, and makes you the admin. (With Discord sign-in, sign in with Discord instead and make yourself an admin under **Admins** on Group settings: until someone is one, every member can change them.)
 
-You land on **Settings → Group settings**, which opens with a checklist of what's left to get the site running: its time zone (a new site starts on UTC), inviting the group, the scheduler that sends reminders (it shows when that last called the site), email, a second admin, a BGG token, and with Discord sign-in, adding the bot. Each step links to where it's done. The settings are in sections, each saved on its own:
+You land on **Settings**. It's one page: your own settings, then **Group settings** for the whole group, with a list of every section down the side (a menu on phones). Group settings opens with a checklist of what's left to get the site running: its time zone (a new site starts on UTC), inviting the group, the scheduler that sends reminders (it shows when that last called the site), email, a second admin, a BGG token, and with Discord sign-in, adding the bot. Each step links to where it's done. The settings are in sections, each saved on its own:
 
 | Section | Setting | Default | |
 | --- | --- | --- | --- |
@@ -129,7 +129,7 @@ The save bar shows once something in a section has changed, with a way to undo, 
 
 **Email** has its own section: the mail server's name, port, username and password, and who emails come from. Saving it signs in and sends you a test email first, and nothing's saved if that fails. The password is stored encrypted with `BETTER_AUTH_SECRET` and never shown again, so changing that secret means typing it in again. Resend's free plan suits a group with a domain of its own (`smtp.resend.com`, username `resend`, an API key as the password); without one, a Gmail address and an [app password](https://myaccount.google.com/apppasswords) work.
 
-The Discord section shows on a site with Discord, and picks from the server's channels and roles once the bot is in the server. Admins can make other members admins on General. A change shows across the site straight away, with no redeploy.
+The Discord section shows on a site with Discord, and picks from the server's channels and roles once the bot is in the server. Admins can make other members admins under **Admins**. A change shows across the site straight away, with no redeploy.
 
 ### 5. Invite the group
 

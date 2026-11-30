@@ -83,7 +83,7 @@ async function People() {
                     ? "Anyone given the group’s role in Discord can sign in"
                     : "Anyone in the Discord server can sign in"}
                 {DISCORD_SIGN_IN ? " and " : ", "}their history comes with them; if it doesn&apos;t, merge the names in{" "}
-                <Link href="/settings/players" className="text-accent underline-offset-4 hover:underline">Players</Link>, under Settings.
+                <Link href="/settings#players" className="text-accent underline-offset-4 hover:underline">Players</Link>, in Settings.
               </p>
             ) : (
               <p className="mb-3 text-sm text-slate">Regulars from past {inSentence(NIGHT_NAMES.casual)}s. Once they sign in, their history comes with them.</p>
@@ -108,7 +108,7 @@ async function People() {
 
       {admin && PASSWORD_SIGN_IN && !candidates && (
         <p className="text-sm text-slate">
-          Someone missing? <TextLink href="/settings/access#invite">Invite them</TextLink> on People and access.
+          Someone missing? <TextLink href="/settings#invite">Invite them</TextLink> from Settings.
         </p>
       )}
 
@@ -118,7 +118,7 @@ async function People() {
             {coreNightName() ? `For a ${inSentence(NIGHT_NAMES.casual)} regular who wants in on the heavier games. ` : ""}The bot
             {hasMemberRole() ? " gives them the role in Discord," : ""} says hi and DMs them a link to get set up here. You can also right-click them
             in Discord and pick <strong className="font-semibold">Apps → {welcomeName()}</strong>. Someone already signed in is moved up on{" "}
-            <TextLink href="/settings/access">People and access</TextLink>.
+            <TextLink href="/settings#people">People and access</TextLink>.
           </p>
           {candidates.length ? (
             <WelcomeForm candidates={candidates} hasRole={hasMemberRole()} invitedTo={invitedTo} />

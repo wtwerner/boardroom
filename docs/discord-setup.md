@@ -50,7 +50,7 @@ The bot can't do anything beyond those permissions. It only acts in the channels
    DISCORD_GUILD_ID=
    ```
 
-3. Restart `pnpm dev`, choose **Sign in with Discord**, and open **Settings → Group settings**. Make yourself an admin under **Admins** on General, then pick the channels and role from the server's in the **Discord** section:
+3. Restart `pnpm dev`, choose **Sign in with Discord**, and open **Settings → Group settings**. Make yourself an admin under **Admins**, then pick the channels and role from the server's in the **Discord** section:
    - **Plays channel**: the **core group's**. To log the casual night too, turn on **A casual night too** and pick its channel as well.
    - **Member role**: the role from Part 2, step 5, if you made one. Without it, anyone in the server can sign in, and Settings says so.
 4. Open **Plays → Sync from Discord**.

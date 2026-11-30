@@ -236,17 +236,21 @@ export function Section({
   children,
   className,
   id,
+  level = 2,
 }: {
   title: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
   id?: string;
+  /** Its heading's level, for a section inside another (Settings: the page, its parts, their sections) */
+  level?: 2 | 3 | 4;
 }) {
+  const Heading = `h${level}` as const;
   return (
     <section id={id} className={clsx("min-w-0", className)}>
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="font-wide text-lg">{title}</h2>
+        <Heading className={level === 4 ? "text-base font-semibold" : "font-wide text-lg"}>{title}</Heading>
         {action}
       </div>
       {children}

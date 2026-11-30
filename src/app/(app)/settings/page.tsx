@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { count, eq } from "drizzle-orm";
 import { CASUAL_NIGHT, DEMO, DISCORD_BOT, DISCORD_SIGN_IN, NIGHT_NAMES, PASSWORD_SIGN_IN } from "@/config";
 import { db, schema } from "@/db";
-import { PageHeader, Panel, Section, Skeleton, buttonClass } from "@/components/ui";
+import { DemoNote, PageHeader, Panel, Section, Skeleton, buttonClass } from "@/components/ui";
 import { previewCasual } from "@/app/actions";
 import { inSentence } from "@/lib/text";
 import { canManageGroup, requireUser } from "@/lib/session";
@@ -16,6 +16,9 @@ import { AddPassword, ConnectDiscord, ConnectError, ConfirmEmail, EmailForm, Ema
 import { anyServerMemberCanSignIn, postsNights } from "@/lib/discord";
 import { BgaForm, BggForm, CalendarSync, ColorPicker, CsvForm, RenamePlayerForm, SignOutButton } from "./settings-forms";
 import { type NavGroup, SettingsNav } from "./settings-nav";
+import { PeopleAndAccess } from "./access/people";
+import { GroupSettings, Loading, SetupChecklist, groupSections } from "./group/sections";
+import { Players } from "./players/section";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -59,67 +62,76 @@ async function Settings() {
 
   const nav: NavGroup[] = [
     {
-      title: "You",
+      title: "Your settings",
       items: [
-        { href: "#you", label: me.playerId ? "Name and color" : "Color" },
-        ...(showAccount ? [{ href: "#email", label: "Sign-in and email" }] : []),
-        ...(me.playerId ? [{ href: "#calendar", label: "Calendar" }] : []),
-        { href: "#bgg", label: "BoardGameGeek" },
-        { href: "#bga", label: "Board Game Arena" },
+        { id: "you", label: me.playerId ? "Name and color" : "Color" },
+        ...(showAccount ? [{ id: "email", label: "Sign-in and email" }] : []),
+        ...(me.playerId ? [{ id: "calendar", label: "Calendar" }] : []),
+        { id: "bgg", label: "BoardGameGeek" },
+        { id: "bga", label: "Board Game Arena" },
       ],
     },
     ...(member
       ? [
           {
-            title: "The group",
+            title: "Group settings",
             items: [
-              { href: "/settings/players", label: "Players" },
-              ...(canManage ? [{ href: "/settings/group", label: "Group settings" }, { href: "/settings/access", label: "People and access" }] : []),
+              ...(setup && !setup.ready ? [{ id: "setup", label: "Get the site ready" }] : []),
+              ...(canManage ? groupSections() : []),
+              { id: "players", label: "Players" },
+              ...(canManage ? [{ id: "people", label: "People and access" }] : []),
+              ...(CASUAL_NIGHT ? [{ id: "preview", label: `${NIGHT_NAMES.casual} preview` }] : []),
             ],
           },
         ]
       : []),
   ];
 
-
-  const card = "flex items-center justify-between gap-3 px-4 py-3 hover:bg-felt-soft";
   return (
-    <div className="lg:grid lg:grid-cols-[10rem_minmax(0,42rem)] lg:gap-10">
-      <SettingsNav groups={nav} also={member ? ["group"] : []} />
-      <div className="min-w-0 space-y-10">
+    <div className="lg:grid lg:grid-cols-[11rem_minmax(0,42rem)] lg:gap-12">
+      <SettingsNav groups={nav} />
+      <div className="min-w-0 space-y-12">
         {member && anyServerMemberCanSignIn() && (
           <p role="note" className="rounded-xl border border-meeple-yellow/60 bg-meeple-yellow/10 px-4 py-3 text-sm">
             <strong>Anyone in the Discord server can sign in here</strong>, and everyone who signs in can edit and delete plays. That&apos;s fine if the server is
-            just your group. If it isn&apos;t, give the group a role and {canManage ? "choose it" : "ask an admin to choose it"} as the member role on{" "}
-            <Link href="/settings/group/discord" className="text-accent underline-offset-4 hover:underline">
-              Group settings
-            </Link>
-            .
+            just your group. If it isn&apos;t, give the group a role and{" "}
+            {canManage ? (
+              <>
+                choose it as the{" "}
+                <a href="#discord" className="text-accent underline-offset-4 hover:underline">
+                  member role
+                </a>
+                .
+              </>
+            ) : (
+              "ask an admin to choose it as the member role."
+            )}
           </p>
         )}
         {setup && !setup.ready && (
-          <Link
-            href="/settings/group"
+          <a
+            href="#setup"
             className="flex items-center justify-between gap-3 rounded-xl border border-meeple-yellow/60 bg-meeple-yellow/10 px-4 py-3 text-sm hover:border-meeple-yellow"
           >
             <span>
               <strong>Finish setting up the site.</strong> {setup.done} of {setup.total} steps done.
             </span>
             <span aria-hidden className="text-slate">
-              →
+              ↓
             </span>
-          </Link>
+          </a>
         )}
 
-        <p className="text-sm text-slate">
-          New here? The{" "}
-          <Link href="/welcome" className="text-accent underline-offset-4 hover:underline">
-            setup guide
-          </Link>{" "}
-          walks you through rating and ranking games, and adding your BGG collection and Board Game Arena name.
-        </p>
+        <section aria-labelledby="your-settings" className="space-y-10">
+          <PartHeading id="your-settings" title="Your settings">
+            New here? The{" "}
+            <Link href="/welcome" className="text-accent underline-offset-4 hover:underline">
+              setup guide
+            </Link>{" "}
+            walks you through rating and ranking games, and adding your BGG collection and Board Game Arena name.
+          </PartHeading>
 
-        <Section id="you" title={me.playerId ? "Name and color" : "Color"} className="scroll-mt-6">
+        <Section id="you" title={me.playerId ? "Name and color" : "Color"} level={3} className="scroll-mt-20 lg:scroll-mt-6">
           <Panel className="space-y-4 p-4">
             {me.playerId && (
               <div>
@@ -137,7 +149,7 @@ async function Settings() {
         </Section>
 
         {showAccount && account && (
-          <Section id="email" title="Sign-in and email" className="scroll-mt-6">
+          <Section id="email" title="Sign-in and email" level={3} className="scroll-mt-20 lg:scroll-mt-6">
             <Panel className="space-y-5 p-4">
               {hasPassword && PASSWORD_SIGN_IN && (
                 <>
@@ -177,7 +189,7 @@ async function Settings() {
         )}
 
         {me.playerId && (
-          <Section id="calendar" title="Calendar" className="scroll-mt-6">
+          <Section id="calendar" title="Calendar" level={3} className="scroll-mt-20 lg:scroll-mt-6">
             <Panel className="space-y-3 p-4">
               <p className="text-sm text-slate">Get every event you say Going or Maybe to in your phone&apos;s calendar. It updates when an event moves or is called off.</p>
               <CalendarSync hasLink={Boolean(myCalendar?.calendarToken)} />
@@ -185,7 +197,7 @@ async function Settings() {
           </Section>
         )}
 
-        <Section id="bgg" title="BoardGameGeek collection" className="scroll-mt-6">
+        <Section id="bgg" title="BoardGameGeek collection" level={3} className="scroll-mt-20 lg:scroll-mt-6">
           <Panel className="space-y-5 p-4">
             <p className="text-sm text-slate">The games you own, from your collection on boardgamegeek.com.</p>
             <div>
@@ -209,7 +221,7 @@ async function Settings() {
           </Panel>
         </Section>
 
-        <Section id="bga" title="Board Game Arena" className="scroll-mt-6">
+        <Section id="bga" title="Board Game Arena" level={3} className="scroll-mt-20 lg:scroll-mt-6">
           <Panel className="p-4">
             <p className="mb-3 text-sm text-slate">Your name on boardgamearena.com, for playing online. It&apos;s a different site from BoardGameGeek.</p>
             <BgaForm username={bga?.username ?? null} premium={bga?.premium ?? false} />
@@ -223,71 +235,86 @@ async function Settings() {
           </Panel>
         </Section>
 
+        </section>
+
         {member && (
-          <Section id="group" title="The group" className="scroll-mt-6">
-            <Panel className="divide-y divide-line overflow-hidden">
-              <Link href="/settings/players" className={card}>
-                <span>
-                  <span className="block font-medium">Players</span>
-                  <span className="block text-sm text-slate">
-                    Everyone in the play log. Merge two names for one person, split one name between two people, or fix a guest&apos;s name{DISCORD_BOT && ". Link people to Discord"}.
-                  </span>
-                </span>
-                <span aria-hidden className="text-slate">
-                  →
-                </span>
-              </Link>
-              {canManage && (
+          <section aria-labelledby="group-settings" className="space-y-10 border-t border-line pt-10">
+            <PartHeading id="group-settings" title="Group settings">
+              {canManage ? (
+                "These are for everyone in the group. Each part saves on its own."
+              ) : (
                 <>
-                  <Link href="/settings/group" className={card}>
-                    <span>
-                      <span className="block font-medium">Group settings</span>
-                      <span className="block text-sm text-slate">
-                        Site name, time zone, events, invites, rankings, email{DISCORD_BOT && ", Discord channels"} and admins.
-                      </span>
-                    </span>
-                    <span aria-hidden className="text-slate">
-                      →
-                    </span>
-                  </Link>
-                  <Link href="/settings/access" className={card}>
-                    <span>
-                      <span className="block font-medium">People and access</span>
-                      <span className="block text-sm text-slate">
-                        {PASSWORD_SIGN_IN ? "Invite people and choose" : "Choose"} who&apos;s a member{CASUAL_NIGHT && `, who has a ${inSentence(NIGHT_NAMES.casual)} account`}{" "}
-                        and who&apos;s an admin.
-                      </span>
-                    </span>
-                    <span aria-hidden className="text-slate">
-                      →
-                    </span>
-                  </Link>
+                  Only admins can change most of these. {admins.length === 1 ? "Admin" : "Admins"}: {admins.map((a) => a.name).join(", ")}.
                 </>
               )}
-            </Panel>
-            {!canManage && (
-              <p className="mt-3 text-sm text-slate">
-                Only admins can change Group settings. {admins.length === 1 ? "Admin" : "Admins"}: {admins.map((a) => a.name).join(", ")}.
+            </PartHeading>
+            {canManage && DEMO && (
+              <DemoNote>You can&apos;t change these on the demo, since everyone trying it shares one group. On your own group&apos;s site, admins can.</DemoNote>
+            )}
+            {canManage && !admins.length && (
+              <p role="note" className="rounded-xl border border-meeple-yellow/60 bg-meeple-yellow/10 px-4 py-3 text-sm">
+                <strong>No one is an admin yet</strong>, so any member can change these settings. Make yourself an admin under{" "}
+                <a href="#admins" className="text-accent underline-offset-4 hover:underline">
+                  Admins
+                </a>{" "}
+                so only admins can.
               </p>
             )}
+            {canManage && (
+              <Suspense fallback={<Loading className="h-64" />}>
+                <SetupChecklist />
+              </Suspense>
+            )}
+            {canManage && <GroupSettings meId={me.id} />}
+
+            <Section id="players" title="Players" level={3} className="scroll-mt-20 lg:scroll-mt-6">
+              <p className="-mt-1 mb-4 text-sm text-slate">
+                Everyone in the play log. Any member can merge two names for one person, split one name between two people, or fix a guest&apos;s name.
+              </p>
+              <Suspense fallback={<Loading className="h-64" />}>
+                <Players myPlayerId={me.playerId} />
+              </Suspense>
+            </Section>
+
+            {canManage && (
+              <Section id="people" title="People and access" level={3} className="scroll-mt-20 lg:scroll-mt-6">
+                <Suspense fallback={<Loading className="h-64" />}>
+                  <PeopleAndAccess />
+                </Suspense>
+              </Section>
+            )}
+
             {CASUAL_NIGHT && (
-              <Panel id="preview" className="mt-4 scroll-mt-6 space-y-3 p-4">
-                <h3 className="text-sm font-semibold">See it as a {inSentence(NIGHT_NAMES.casual)} player</h3>
+              <Section id="preview" title={`See it as a ${inSentence(NIGHT_NAMES.casual)} player`} level={3} className="scroll-mt-20 lg:scroll-mt-6">
+                <Panel className="space-y-3 p-4">
                 <p className="text-sm text-slate">
                   What someone with a {inSentence(NIGHT_NAMES.casual)} account sees: everything except the {inSentence(NIGHT_NAMES.core)}&apos;s events, plays and group
                   list, with their own ratings and collection.
                   While you look, you can only do what they can. Only you see this, and a bar at the top takes you back.
                 </p>
-                <form action={previewCasual.bind(null, true)}>
+                <form action={previewCasual.bind(null, true)} data-leaves>
                   <button className={buttonClass("secondary")}>Start preview</button>
                 </form>
-              </Panel>
+                </Panel>
+              </Section>
             )}
-          </Section>
+          </section>
         )}
 
         <SignOutButton />
       </div>
+    </div>
+  );
+}
+
+/** "Your settings" and "Group settings": the page's two parts, and what each is for */
+function PartHeading({ id, title, children }: { id: string; title: string; children?: ReactNode }) {
+  return (
+    <div>
+      <h2 id={id} className="font-display text-2xl sm:text-3xl">
+        {title}
+      </h2>
+      {children && <p className="mt-2 text-sm text-slate">{children}</p>}
     </div>
   );
 }

@@ -680,7 +680,7 @@ function FirstRun({ name, canInvite, site, prompt }: { name: string; canInvite: 
       <p className="mt-3 text-slate">Nothing&apos;s been logged yet. {canInvite || site?.ready === false ? "A few" : "Two"} things get the table set:</p>
       <Panel className="mt-6 divide-y divide-line">
         {site && !site.ready && (
-          <Link href="/settings/group" className="block p-4 hover:bg-felt-soft">
+          <Link href="/settings#setup" className="block p-4 hover:bg-felt-soft">
             <span className="flex items-baseline justify-between gap-3">
               <span className="font-semibold">Get the site ready</span>
               <span className="tabular text-sm text-slate">
@@ -691,7 +691,7 @@ function FirstRun({ name, canInvite, site, prompt }: { name: string; canInvite: 
           </Link>
         )}
         {canInvite && (
-          <Link href="/settings/access#invite" className="block p-4 hover:bg-felt-soft">
+          <Link href="/settings#invite" className="block p-4 hover:bg-felt-soft">
             <span className="font-semibold">Invite the group</span>
             <span className="block text-sm text-slate">Make a link and send it however you talk.</span>
           </Link>

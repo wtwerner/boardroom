@@ -1,30 +1,6 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { DEMO, DISCORD_SIGN_IN, SETTINGS } from "@/config";
-import { Skeleton, TextLink } from "@/components/ui";
-import { JoiningForm } from "../group-forms";
-import { AdminsOnly, DemoReadOnly, groupSettingsViewer } from "../shared";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Joining · Group settings" };
-
-export default function JoiningSettingsPage() {
-  return (
-    <Suspense fallback={<Skeleton className="h-64" />}>
-      <Joining />
-    </Suspense>
-  );
-}
-
-async function Joining() {
-  const { canManage, admins } = await groupSettingsViewer();
-  if (!canManage) return <AdminsOnly admins={admins} />;
-  return (
-    <div className="space-y-8">
-      <DemoReadOnly />
-      <p className="text-sm text-slate">
-        To make an invite link or change someone&apos;s access, go to <TextLink href="/settings/access">People and access</TextLink>.
-      </p>
-      <JoiningForm settings={SETTINGS} discordSignIn={DISCORD_SIGN_IN} readOnly={DEMO} />
-    </div>
-  );
+/** Joining is a section of Settings now: links to the page it had go there */
+export default function Moved() {
+  redirect("/settings#joining");
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { CASUAL_NIGHT, CASUAL_SIGN_IN, SETTINGS } from "@/config";
 import type { Night } from "@/db/enums";
 import { botCommands } from "./discord-commands";
@@ -213,7 +214,7 @@ export const canListServer = () => Boolean(process.env.DISCORD_GUILD_ID && proce
  * Server members, for linking players to Discord accounts. Needs the bot's
  * "Server Members Intent"; returns [] (and the UI falls back) without it.
  */
-export async function listGuildMembers(): Promise<{ id: string; name: string; username: string; hasRole: boolean | null }[]> {
+async function fetchGuildMembers(): Promise<{ id: string; name: string; username: string; hasRole: boolean | null }[]> {
   const guildId = process.env.DISCORD_GUILD_ID;
   if (!guildId || !process.env.DISCORD_BOT_TOKEN) return [];
   const roleId = memberRole();
@@ -228,6 +229,8 @@ export async function listGuildMembers(): Promise<{ id: string; name: string; us
     return [];
   }
 }
+/** Asked once per request however many parts of a page want it (Settings has several) */
+export const listGuildMembers = cache(fetchGuildMembers);
 
 export type MessageBody = { content: string; components?: unknown[] } | { flags: number; components: unknown[] };
 
@@ -367,7 +370,7 @@ export async function registerCommands(welcome: string) {
 const POSTABLE_CHANNELS = new Set([0, 5, 15]);
 
 /** The server's channels Boardroom can use, in the order Discord lists them, for the pickers on Group settings. [] without the bot. */
-export async function listGuildChannels(): Promise<{ id: string; name: string; forum: boolean }[]> {
+async function fetchGuildChannels(): Promise<{ id: string; name: string; forum: boolean }[]> {
   const guildId = process.env.DISCORD_GUILD_ID;
   if (!guildId || !process.env.DISCORD_BOT_TOKEN) return [];
   try {
@@ -381,9 +384,11 @@ export async function listGuildChannels(): Promise<{ id: string; name: string; f
     return [];
   }
 }
+/** Asked once per request however many parts of a page want it (Settings has several) */
+export const listGuildChannels = cache(fetchGuildChannels);
 
 /** The server's roles people can be given (not @everyone, not a bot's own), highest first. [] without the bot. */
-export async function listGuildRoles(): Promise<{ id: string; name: string }[]> {
+async function fetchGuildRoles(): Promise<{ id: string; name: string }[]> {
   const guildId = process.env.DISCORD_GUILD_ID;
   if (!guildId || !process.env.DISCORD_BOT_TOKEN) return [];
   try {
@@ -397,6 +402,8 @@ export async function listGuildRoles(): Promise<{ id: string; name: string }[]> 
     return [];
   }
 }
+/** Asked once per request however many parts of a page want it (Settings has several) */
+export const listGuildRoles = cache(fetchGuildRoles);
 
 /** Each channel's type, once per server instance: it can't change, and it's asked on every edit */
 const channelTypes = new Map<string, number>();

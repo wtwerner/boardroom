@@ -3,7 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import clsx from "clsx";
 import { type ActionResult, type MailServerResult, removeMailServer, saveMailServerSettings } from "@/app/actions";
-import { Panel, Section, buttonClass } from "@/components/ui";
+import { Panel, buttonClass } from "@/components/ui";
 import type { MailServerForm } from "@/lib/mail-server";
 import { Field } from "./settings-form";
 
@@ -58,7 +58,7 @@ export function MailServerSettings({
       : "Email is off. Add a mail server so the site can send reminders, event updates and password resets.";
 
   return (
-    <Section id="email" title="Email" className="scroll-mt-6">
+    <div>
       <p className="mb-3 text-sm text-slate">
         {status}
         {discord && " Emails go to people Discord doesn't reach, and to anyone who asks for them on Settings."}
@@ -138,6 +138,6 @@ export function MailServerSettings({
           )}
         </form>
       </Panel>
-    </Section>
+    </div>
   );
 }

@@ -21,7 +21,7 @@ describe("siteSteps", () => {
   });
 
   it("sends a Discord-only group to share the site instead of making a link", () => {
-    expect(step({ ...fresh, invites: false }, "invite")).toMatchObject({ title: "Get the group signed in", href: "/settings/access", action: "Open People and access" });
+    expect(step({ ...fresh, invites: false }, "invite")).toMatchObject({ title: "Get the group signed in", href: "/settings#people", action: "Open People and access" });
   });
 
   it("says why the tick isn't running", () => {

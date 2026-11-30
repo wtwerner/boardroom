@@ -41,9 +41,9 @@ export function SiteChecklist({ steps, progress }: { steps: SiteStep[]; progress
     <Panel role="region" aria-labelledby="site-checklist" className="overflow-hidden">
       <div className="space-y-2 px-4 pt-4 pb-3">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id="site-checklist" className="font-wide text-lg">
+          <h3 id="site-checklist" className="font-wide text-lg">
             Get the site ready
-          </h2>
+          </h3>
           <span className="tabular text-sm text-slate">
             {progress.done} of {progress.total}
           </span>
