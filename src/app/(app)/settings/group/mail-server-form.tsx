@@ -49,13 +49,13 @@ export function MailServerSettings({
 
   const status = saved
     ? saved.broken
-      ? "Off. The saved password can't be read anymore, since the site's secret changed. Type it again below to turn email back on."
+      ? "Email is off. The saved password can't be read since the site's secret changed. Enter it again below to turn email back on."
       : sending === "site"
-        ? `On. Emails come from ${saved.fromName ?? siteName} <${saved.fromAddress}>, through ${saved.host}.`
-        : "Off. The site needs its address (BETTER_AUTH_URL) to send email, for the links in them."
+        ? `Email is on. It's sent from ${saved.fromName ?? siteName} <${saved.fromAddress}> through ${saved.host}.`
+        : "Email is off. The site needs its address (BETTER_AUTH_URL) to put links in emails."
     : sending === "env"
-      ? "On, through SMTP_URL in the site's environment. Save a server here and the site uses that instead."
-      : "Off. Add a mail server and the site can send reminders, news about events and password resets.";
+      ? "Email is on, through SMTP_URL in the site's environment. A server saved here replaces it."
+      : "Email is off. Add a mail server so the site can send reminders, event updates and password resets.";
 
   return (
     <Section id="email" title="Email" className="scroll-mt-6">
@@ -67,7 +67,7 @@ export function MailServerSettings({
         <form action={action} onSubmit={() => setRemoved(null)} className="space-y-4">
           <fieldset disabled={readOnly || pending} className="space-y-4">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate">
-              <span>Fill in for</span>
+              <span>Fill in settings for</span>
               {PRESETS.map((p) => (
                 <button key={p.name} type="button" onClick={() => setServer({ ...server, host: p.host, port: String(p.port), user: p.user || server.user })} className={buttonClass("ghost", "text-xs")}>
                   {p.name}
@@ -91,25 +91,25 @@ export function MailServerSettings({
               </Field>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="From address" id="fromAddress" hint="One your mail service lets you send from." error={errors.fromAddress}>
+              <Field label="From address" id="fromAddress" hint="An address your mail service lets you send from." error={errors.fromAddress}>
                 <input id="fromAddress" name="fromAddress" type="email" value={server.fromAddress} onChange={(e) => setServer({ ...server, fromAddress: e.target.value })} placeholder="games@example.com" className={input} />
               </Field>
-              <Field label="From name" id="fromName" hint="Blank uses the site's name." error={errors.fromName}>
+              <Field label="From name" id="fromName" hint="Leave blank to use the site name." error={errors.fromName}>
                 <input id="fromName" name="fromName" value={server.fromName} onChange={(e) => setServer({ ...server, fromName: e.target.value })} placeholder={siteName} maxLength={60} className={input} />
               </Field>
             </div>
           </fieldset>
 
-          <details className="text-xs text-slate">
+          <details className="text-sm text-slate">
             <summary className="cursor-pointer">Which mail service?</summary>
             <div className="mt-2 space-y-2">
               <p>
-                Any with SMTP works. Resend&apos;s free plan is plenty for a group: verify a domain you own with them, make an API key, and use it as the
-                password. The From address goes on that domain.
+                Any service with SMTP works. Resend&apos;s free plan is enough for a group: verify a domain you own, create an API key, and use it as the
+                password. The From address must be on that domain.
               </p>
               <p>
-                No domain? Gmail works too: your address as the username and From address, and an app password (Google account → Security → App
-                passwords), not your usual one.
+                No domain? Use Gmail: your address as the username and From address, and an app password (Google account → Security → App passwords), not
+                your normal password.
               </p>
             </div>
           </details>
@@ -132,7 +132,7 @@ export function MailServerSettings({
                   {result.ok ? result.message : result.error}
                 </p>
               ) : (
-                <p className="text-xs text-slate">Saving signs in to the server and emails you a test first. If that fails, nothing&apos;s saved.</p>
+                <p className="text-sm text-slate">Saving connects to the server and sends you a test email first. If that fails, nothing is saved.</p>
               )}
             </div>
           )}

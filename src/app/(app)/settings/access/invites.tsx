@@ -111,7 +111,7 @@ export function InviteForm({ players, casual, limit }: { players: Player[]; /** 
           </label>
         )}
         <label className="min-w-40 flex-1 space-y-1">
-          <span className="block text-xs text-slate">A note for you (optional)</span>
+          <span className="block text-xs text-slate">Note for yourself (optional)</span>
           <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} placeholder={group ? "WhatsApp group" : "Riley"} className={clsx(input, "w-full")} />
         </label>
         <button disabled={pending} className={buttonClass("primary")}>

@@ -29,12 +29,12 @@ export function EmailForm({ email }: { email: string }) {
       <label className="block space-y-1.5">
         <span className="block text-sm font-medium">Email</span>
         <input name="email" type="email" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="username" required maxLength={200} className={input} />
-        <span className="block text-xs text-slate">What you sign in with. The group doesn&apos;t see it.</span>
+        <span className="block text-sm text-slate">What you sign in with. The group doesn&apos;t see it.</span>
       </label>
       {changed && (
         <>
           <label className="block space-y-1.5">
-            <span className="block text-sm font-medium">Your password</span>
+            <span className="block text-sm font-medium">Current password</span>
             <input name="password" type="password" autoComplete="current-password" required maxLength={PASSWORD_MAX} className={input} />
           </label>
           <button disabled={pending} className={buttonClass("secondary")}>
@@ -76,12 +76,12 @@ export function PasswordForm() {
           setState({ ok: false, error: error.status === 429 ? "Too many tries. Wait a few seconds and try again." : error.code === "INVALID_PASSWORD" ? "That isn't your password." : "That didn't work. Try again in a minute." });
           return;
         }
-        setState({ ok: true, message: "Changed. Anywhere else you were signed in is signed out." });
+        setState({ ok: true, message: "Password changed. You've been signed out everywhere else." });
         setOpen(false);
       }}
     >
       <label className="block space-y-1.5">
-        <span className="block text-sm font-medium">Your password now</span>
+        <span className="block text-sm font-medium">Current password</span>
         <input name="current" type="password" autoComplete="current-password" required maxLength={PASSWORD_MAX} className={input} />
       </label>
       <label className="block space-y-1.5">
@@ -108,7 +108,7 @@ export function ConnectDiscord() {
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="space-y-2">
-      <p className="text-sm text-slate">In the group&apos;s Discord server? Connect it to be tagged on posts, use their buttons and sign in with it.</p>
+      <p className="text-sm text-slate">In the group&apos;s Discord server? Connect your account to get tagged in posts, use their buttons, and sign in with Discord.</p>
       <button
         type="button"
         disabled={pending}
@@ -147,13 +147,13 @@ export function EmailUpdates({ on, too, discord, email }: { on: boolean; too: bo
         <input type="checkbox" checked={choice !== "off"} disabled={pending} onChange={(e) => choose(e.target.checked ? "discord" : "off")} className="mt-0.5 size-4 accent-[var(--felt)]" />
         <span>
           <span className="block text-sm font-medium">Email me about events</span>
-          <span className="block text-xs text-slate">New events, date polls, changes and reminders, sent to {email}.</span>
+          <span className="block text-sm text-slate">New events, date polls, changes and reminders, sent to {email}.</span>
         </span>
       </label>
     );
   }
   const options: { value: EmailChoice; label: string; hint: string }[] = [
-    { value: "discord", label: "Discord", hint: "Email only when Discord can't reach you, for example if your DMs are off." },
+    { value: "discord", label: "Discord first", hint: "Email only when Discord can't reach you, like when your DMs are off." },
     { value: "both", label: "Discord and email", hint: `Also send everything to ${email}.` },
     { value: "off", label: "Discord only", hint: "Never email me." },
   ];
@@ -165,7 +165,7 @@ export function EmailUpdates({ on, too, discord, email }: { on: boolean; too: bo
           <input type="radio" name="email-choice" checked={choice === o.value} onChange={() => choose(o.value)} className="mt-0.5 size-4 accent-[var(--felt)]" />
           <span>
             <span className="block text-sm">{o.label}</span>
-            <span className="block text-xs text-slate">{o.hint}</span>
+            <span className="block text-sm text-slate">{o.hint}</span>
           </span>
         </label>
       ))}

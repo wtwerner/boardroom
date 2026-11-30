@@ -21,16 +21,16 @@ describe("siteSteps", () => {
   });
 
   it("sends a Discord-only group to share the site instead of making a link", () => {
-    expect(step({ ...fresh, invites: false }, "invite")).toMatchObject({ title: "Get the group signed in", href: "/settings/access" });
+    expect(step({ ...fresh, invites: false }, "invite")).toMatchObject({ title: "Get the group signed in", href: "/settings/access", action: "Open People and access" });
   });
 
   it("says why the tick isn't running", () => {
     expect(step({ ...fresh, cronSecret: false }, "tick").detail).toMatch(/CRON_SECRET/);
-    expect(step(fresh, "tick").detail).toMatch(/Nothing has yet/);
+    expect(step(fresh, "tick").detail).toMatch(/Nothing has called it yet/);
     expect(step({ ...fresh, tickAge: 60 * 30 }, "tick")).toMatchObject({ done: false, detail: expect.stringMatching(/30 hours ago/) });
     // GitHub's schedule alone can leave hours between runs; that still counts
     expect(step({ ...fresh, tickAge: 60 * 7 }, "tick").done).toBe(true);
-    expect(step({ ...fresh, tickAge: 4 }, "tick")).toMatchObject({ done: true, detail: "Called 4 minutes ago." });
+    expect(step({ ...fresh, tickAge: 4 }, "tick")).toMatchObject({ done: true, detail: "Last called 4 minutes ago." });
   });
 
   it("doesn't count a second admin before another member has joined", () => {

@@ -8,6 +8,7 @@ import type { SiteStep, siteProgress } from "@/lib/site-setup";
 
 type Progress = ReturnType<typeof siteProgress>;
 
+
 /**
  * Group settings' checklist for getting a new site running. Open while a step that counts is
  * left; folded away once only optional ones are; gone once everything's done.
@@ -79,8 +80,8 @@ function StepRow({ step: s }: { step: SiteStep }) {
             {s.key === "tick" && SITE_URL && process.env.CRON_SECRET?.trim() && (
               <div className="mt-2 space-y-1">
                 <p className="text-xs text-slate">
-                  Have a free scheduler (cron-job.org, say) send a GET here every 5 minutes, with the header{" "}
-                  <code className="whitespace-nowrap">Authorization: Bearer</code> and the site&apos;s <code>CRON_SECRET</code>:
+                  Use a free scheduler like cron-job.org to send a GET request to this address every 5 minutes, with the header{" "}
+                  <code className="whitespace-nowrap">Authorization: Bearer &lt;CRON_SECRET&gt;</code>:
                 </p>
                 <CopyLink url={`${SITE_URL}/api/cron/tick`} label="The address to call" />
               </div>
@@ -88,12 +89,12 @@ function StepRow({ step: s }: { step: SiteStep }) {
             <p className="mt-1.5">
               {s.external ? (
                 <a href={s.href} target="_blank" rel="noreferrer" className={link}>
-                  How to do it <ArrowUpRight className="size-3.5" aria-hidden />
+                  {s.action} <ArrowUpRight className="size-3.5" aria-hidden />
                   <span className="sr-only"> (opens the setup guide)</span>
                 </a>
               ) : (
                 <Link href={s.href} className={link}>
-                  {s.key === "basics" ? "Set them below" : "Do it now"}
+                  {s.action}
                 </Link>
               )}
             </p>

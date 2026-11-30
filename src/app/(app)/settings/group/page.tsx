@@ -28,7 +28,7 @@ async function General() {
       {setup && <SiteChecklist steps={setup.steps} progress={setup.progress} />}
       {!admins.length && (
         <p role="note" className="rounded-xl border border-meeple-yellow/60 bg-meeple-yellow/10 px-4 py-3 text-sm">
-          <strong>Nobody&apos;s an admin yet</strong>, so every member can change these. Make yourself an admin below and only admins can.
+          <strong>No one is an admin yet</strong>, so any member can change these settings. Make yourself an admin below so only admins can.
         </p>
       )}
 

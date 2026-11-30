@@ -78,8 +78,8 @@ async function PeopleAndAccess() {
           <ArrowLeft className="size-3.5" /> Settings
         </TextLink>
         <p className="max-w-2xl text-sm text-slate">
-          Who&apos;s a member{showCasual && `, who has a ${names.casual} account`}, and who&apos;s off the site.
-          It&apos;s decided here, and only admins see this page.{hasMemberRole() && " Discord's member role follows what you choose."}
+          Choose who&apos;s a member{showCasual && `, who has a ${names.casual} account`} and who&apos;s off the site. Only admins see this page.
+          {hasMemberRole() && " Discord's member role follows what you choose here."}
         </p>
         {readOnly && <DemoNote className="rounded-lg px-3 py-2">On the demo you can look, but changes are off.</DemoNote>}
       </div>
@@ -94,7 +94,7 @@ async function PeopleAndAccess() {
         <Section id="invite" title="Invite people" className="scroll-mt-6">
           <p className="mb-3 max-w-2xl text-sm text-slate">
             {DISCORD_SIGN_IN ? "For people who aren't in Discord: " : ""}
-            {DISCORD_SIGN_IN ? "make" : "Make"} a link and send it however the group talks. Whoever opens it makes an account with an email and password.
+            {DISCORD_SIGN_IN ? "make" : "Make"} a link and share it wherever the group talks. Whoever opens it creates an account with email and a password.
           </p>
           <Panel>
             <InviteForm players={players.filter((p) => !p.userId).map((p) => ({ id: p.id, name: p.label }))} casual={CASUAL_NIGHT ? casualName : null} limit={GROUP_INVITE} />
@@ -170,10 +170,10 @@ async function PeopleAndAccess() {
           ) : (
             <Empty>
               {CASUAL_SIGN_IN && DISCORD_SIGN_IN
-                ? "Nobody yet. Anyone in the Discord server without the member role gets one when they sign in."
+                ? "None yet. Anyone in the Discord server without the member role gets one when they sign in."
                 : PASSWORD_SIGN_IN
-                  ? `Nobody yet. Invite someone to the ${names.casual} only and they get one.`
-                  : `Nobody yet. Turn on "${NIGHT_NAMES.casual} players can sign in" on Group settings → Joining to let them.`}
+                  ? `None yet. Invite someone to the ${names.casual} only to make one.`
+                  : `None yet. Turn on "${NIGHT_NAMES.casual} players can sign in" on Group settings → Joining to allow them.`}
             </Empty>
           )}
         </Section>
@@ -218,8 +218,8 @@ async function PeopleAndAccess() {
       <Section title="What each can do">
         <p className="mb-3 max-w-2xl text-sm text-slate">
           {showCasual
-            ? `${casualName} accounts see everything but the ${names.core}'s events, plays and group list, which aren't there for them rather than shown as locked. Running events and the group's housekeeping are the members'.`
-            : "Members can do everything with the group's things; admins also look after the group."}
+            ? `${casualName} accounts see everything except the ${names.core}'s events, plays and group list, which are hidden from them rather than shown as locked. Only members run events and look after the group's records.`
+            : "Members can do everything with the group's plays, events and games. Admins can also change Group settings and who's on the site."}
         </p>
         <Panel className="overflow-x-auto">
           <table className="w-full text-sm">

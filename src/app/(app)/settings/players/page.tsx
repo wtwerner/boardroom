@@ -38,12 +38,13 @@ async function Players() {
 
   return (
     <div className="max-w-2xl space-y-10">
-      <Section id="everyone" title="Everyone in the play log" className="scroll-mt-6">
-        <p className="mb-3 text-sm text-slate">
-          {players.length} {players.length === 1 ? "person" : "people"} in the play log.
-          {DISCORD_BOT &&
-            " Link each person to their Discord account so plays posted from here tag them. Anyone @-mentioned in an imported message is linked already, and members are linked when they sign in."}
-        </p>
+      <Section id="everyone" title={`People in the play log (${players.length})`} className="scroll-mt-6">
+        {DISCORD_BOT && (
+          <p className="mb-3 text-sm text-slate">
+            Link each person to their Discord account so plays posted from here tag them. People @-mentioned in imported posts are linked already, and members are
+            linked when they sign in.
+          </p>
+        )}
         <Panel className="divide-y divide-line">
           {players.map((p) => (
             <div key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
@@ -60,25 +61,25 @@ async function Players() {
         </Panel>
       </Section>
 
-      <Section id="merge" title="Same person, two names?" className="scroll-mt-6">
+      <Section id="merge" title="Merge two names" className="scroll-mt-6">
         <p className="mb-2 text-sm text-slate">
-          Old posts might list you as &ldquo;Alex&rdquo; while you signed in as &ldquo;alexb&rdquo;. Merge the old name into you and its plays become yours.
+          Use this when one person is in the log under two names, like &ldquo;Alex&rdquo; in old posts and &ldquo;alexb&rdquo; after signing in. Their plays move to the
+          second name.
         </p>
         <MergePlayersForm players={players.map((p) => ({ id: p.id, name: p.label, isMember: Boolean(p.userId) }))} myPlayerId={me.playerId} />
       </Section>
 
-      <Section id="split" title="Two people, one name?" className="scroll-mt-6">
+      <Section id="split" title="Split a name" className="scroll-mt-6">
         <p className="mb-2 text-sm text-slate">
-          A post that just says &ldquo;Casey&rdquo; goes to the Casey who&apos;s played before, even when it was someone new. Tick the nights that were someone
-          else and they get their own name and history.
+          A play that just says &ldquo;Casey&rdquo; goes to the Casey who&apos;s played before, even if it was someone new. Pick the name, tick the nights that were
+          someone else, and give them their own name.
         </p>
         <SplitPlayerForm players={players.filter((p) => (plays.get(p.id) ?? 0) > 1).map((p) => ({ id: p.id, name: p.name, label: p.label }))} />
       </Section>
 
       <Section id="rename" title="Fix a name" className="scroll-mt-6">
         <p className="mb-2 text-sm text-slate">
-          For guests and people who haven&apos;t signed in. Old posts that use the previous name still match. Two people with the same name? A last initial tells
-          them apart.
+          For guests and anyone who hasn&apos;t signed in. Old posts with the old name still match. If two people share a name, add a last initial.
         </p>
         <RenamePlayerForm players={players.filter((p) => !p.userId).map((p) => ({ id: p.id, name: p.name, label: p.label }))} myPlayerId={me.playerId} />
       </Section>
