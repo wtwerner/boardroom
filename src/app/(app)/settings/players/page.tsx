@@ -40,7 +40,7 @@ async function Players() {
     <div className="max-w-2xl space-y-10">
       <Section id="everyone" title="Everyone in the play log" className="scroll-mt-6">
         <p className="mb-3 text-sm text-slate">
-          {players.length} {players.length === 1 ? "person has" : "people have"} played.
+          {players.length} {players.length === 1 ? "person" : "people"} in the play log.
           {DISCORD_BOT &&
             " Link each person to their Discord account so plays posted from here tag them. Anyone @-mentioned in an imported message is linked already, and members are linked when they sign in."}
         </p>

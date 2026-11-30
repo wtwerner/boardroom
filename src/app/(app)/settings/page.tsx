@@ -85,7 +85,7 @@ async function Settings() {
   const card = "flex items-center justify-between gap-3 px-4 py-3 hover:bg-felt-soft";
   return (
     <div className="lg:grid lg:grid-cols-[10rem_minmax(0,42rem)] lg:gap-10">
-      <SettingsNav groups={nav} />
+      <SettingsNav groups={nav} also={member ? ["group"] : []} />
       <div className="min-w-0 space-y-10">
         {member && anyServerMemberCanSignIn() && (
           <p role="note" className="rounded-xl border border-meeple-yellow/60 bg-meeple-yellow/10 px-4 py-3 text-sm">
@@ -275,7 +275,7 @@ async function Settings() {
               <Panel id="preview" className="mt-4 scroll-mt-6 space-y-3 p-4">
                 <h3 className="text-sm font-semibold">See it as a {inSentence(NIGHT_NAMES.casual)} player</h3>
                 <p className="text-sm text-slate">
-                  The site as someone with a casual account would see it: their own night, their ratings and collection, and nothing of the{" "}
+                  The site as someone with a {inSentence(NIGHT_NAMES.casual)} account would see it: their own night, their ratings and collection, and nothing of the{" "}
                   {inSentence(NIGHT_NAMES.core)}&apos;s. Everything you do while you look is limited the same way. Only you see it, and a bar at the top brings you back.
                 </p>
                 <form action={previewCasual.bind(null, true)}>
