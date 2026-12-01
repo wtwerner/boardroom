@@ -8,8 +8,9 @@ import { NightTag } from "@/components/night-row";
 import { PrepLinks } from "@/components/prep-links";
 import { Empty, Face, GameCover, Panel, PlayerChip, Section, Skeleton, formatDate, PLAY_DATE, playerRange, playtime } from "@/components/ui";
 import { TasteStrip, percent } from "@/components/taste-strip";
+import { ReasonText } from "@/components/reason-text";
 import { getGameTaste } from "@/lib/recommend";
-import { describeTaste, sureness } from "@/lib/taste-words";
+import { sureness } from "@/lib/taste-words";
 import { requireUser } from "@/lib/session";
 import { getBgaGame, getGame, getGamePlaces, getMembers, getMustPlayLeft, getMyBggRatings } from "@/lib/queries";
 import { formatBggRating, suggestSentiments } from "@/lib/bgg-ratings";
@@ -169,7 +170,7 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
                   <div className="min-w-0 flex-1">
                     <span className="font-medium">{m.name}</span>
                     {tags.length > 0 && <span className="block text-xs text-slate">{tags.join(" · ")}</span>}
-                    {why && <span className="block text-xs text-slate">{describeTaste(why, m.id === me.id ? null : m.name, nameOf)}</span>}
+                    {why && <span className="block text-xs text-slate"><ReasonText reason={why} who={m.id === me.id ? null : m.name} nameOf={nameOf} /></span>}
                   </div>
                   <span className="shrink-0 text-right text-slate">
                     {o?.sentiment ? (

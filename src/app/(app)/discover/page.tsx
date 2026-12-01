@@ -17,6 +17,7 @@ import { getBgaByBggId } from "@/lib/queries";
 import { type Candidate, MIN_EVIDENCE, getRecommendations } from "@/lib/recommend";
 import { describeTaste, saidVerb, sureness } from "@/lib/taste-words";
 import { TasteStrip, WhyPopover, percent } from "@/components/taste-strip";
+import { ReasonText } from "@/components/reason-text";
 import { inSentence } from "@/lib/text";
 import { PRELAUNCH_LIST_URL, UPCOMING_GROUPS } from "@/lib/upcoming";
 import { HEAVY_WEIGHT, TIER_LABEL } from "@/lib/tier";
@@ -192,15 +193,15 @@ function PickCard({ c, members, meId, scoredIds, mode, buyList, bga, limited, sl
           // The side the guess comes down on first: a 23% leads with why not
           .sort((a, b) => Number(b.tone === lean) - Number(a.tone === lean))
           .slice(0, 2)
-          .map((r) => ({ tone: r.tone, text: describeTaste(r, null, nameOf) }))
+          .map((r) => ({ tone: r.tone, reason: r, who: null as string | null }))
       : (() => {
           const ranked = scoredIds.map((id) => ({ id, fit: c.fits[id] })).sort((a, b) => b.fit.chance - a.fit.chance);
           const who = (id: string) => (id === meId ? null : nameOf(id));
           const top = ranked[0];
           const low = ranked[ranked.length - 1];
           return [
-            ...(top?.fit.reasons.filter((r) => r.tone === "good").slice(0, 1).map((r) => ({ tone: r.tone, text: describeTaste(r, who(top.id), nameOf) })) ?? []),
-            ...(low && low !== top ? low.fit.reasons.filter((r) => r.tone === "bad").slice(0, 1).map((r) => ({ tone: r.tone, text: describeTaste(r, who(low.id), nameOf) })) : []),
+            ...(top?.fit.reasons.filter((r) => r.tone === "good").slice(0, 1).map((r) => ({ tone: r.tone, reason: r, who: who(top.id) })) ?? []),
+            ...(low && low !== top ? low.fit.reasons.filter((r) => r.tone === "bad").slice(0, 1).map((r) => ({ tone: r.tone, reason: r, who: who(low.id) })) : []),
           ];
         })();
   const sources = c.sources.map((s) => {
@@ -279,8 +280,8 @@ function PickCard({ c, members, meId, scoredIds, mode, buyList, bga, limited, sl
         {(reasons.length > 0 || unlikely.length > 0) && (
           <ul className="mt-2 flex flex-wrap gap-1">
             {reasons.map((r) => (
-              <li key={r.text} className={clsx("rounded-full px-2 py-0.5 text-xs text-ink", r.tone === "good" ? "bg-meeple-green/15" : "bg-meeple-red/12")}>
-                {r.text}
+              <li key={describeTaste(r.reason, r.who, nameOf)} className={clsx("rounded-full px-2 py-0.5 text-xs text-ink", r.tone === "good" ? "bg-meeple-green/15" : "bg-meeple-red/12")}>
+                <ReasonText reason={r.reason} who={r.who} nameOf={nameOf} />
               </li>
             ))}
             {unlikely.length > 0 && (

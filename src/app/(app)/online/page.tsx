@@ -8,7 +8,7 @@ import { type BgaListing, type OnlineGame, getBgaByBggId, getBgaCasualPlayers, g
 import { type Candidate, MIN_EVIDENCE, getRecommendations } from "@/lib/recommend";
 import { requireUser } from "@/lib/session";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
-import { describeTaste } from "@/lib/taste-words";
+import { ReasonText } from "@/components/reason-text";
 import { TasteStrip, percent } from "@/components/taste-strip";
 import { BGA_SYNC_KEY, lastSyncedAt } from "@/lib/sync";
 import type { Night, Sentiment } from "@/db/enums";
@@ -178,22 +178,36 @@ function PickRow({ c, bga, members, meId, scoredIds }: { c: Candidate; bga: BgaL
   const reasons = keenest.fit.reasons
     .filter((r) => r.tone === "good")
     .slice(0, 2)
-    .map((r) => describeTaste(r, keenest.id === meId ? null : name(keenest.id), name));
+    .map((r) => ({ reason: r, who: keenest.id === meId ? null : name(keenest.id) }));
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
-      <Link href={`/games/${g.id}`} className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
-        <GameCover src={g.thumbnail} name={g.name} size="md" />
+      {/* The cover and name link to the game; its reasons link to the games they name, so the row itself isn't one link */}
+      <div className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
+        <Link href={`/games/${g.id}`} tabIndex={-1} aria-hidden className="shrink-0">
+          <GameCover src={g.thumbnail} name={g.name} size="md" />
+        </Link>
         <span className="min-w-0 text-sm">
-          <span className="block font-semibold hover:underline">{g.name}</span>
+          <Link href={`/games/${g.id}`} className="block font-semibold hover:underline">
+            {g.name}
+          </Link>
           <span className="block text-xs text-slate">
             {[...bgaFacts(bga), g.weight ? `weight ${g.weight.toFixed(1)}` : null, bga.premium && `Premium (${hosts.length ? `${hosts.map((h) => name(h.id)).join(", ")} can host` : "needs a Premium host"})`]
               .filter(Boolean)
               .join(", ")}
           </span>
-          {reasons.length > 0 && <span className="block text-xs text-accent">{reasons.join(", ")}</span>}
+          {reasons.length > 0 && (
+            <span className="block text-xs text-accent">
+              {reasons.map((r, i) => (
+                <span key={i}>
+                  {i > 0 && ", "}
+                  <ReasonText reason={r.reason} who={r.who} nameOf={name} />
+                </span>
+              ))}
+            </span>
+          )}
         </span>
-      </Link>
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-right" title="The average of everyone's chances of enjoying it more than their usual game">
           <span className="font-display tabular block text-xl leading-none">{percent(c.group.chance)}</span>

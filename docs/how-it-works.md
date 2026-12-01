@@ -230,6 +230,7 @@ A name with only one player is still matched to them, though, so a new Lee in a 
 - `src/lib/taste-words.ts`: what people said and the model's reasons in words (pure, tested)
 - `src/lib/crowd.ts` / `crowd-store.ts`: BGG's crowd: the factorization and nearest games (pure, tested), and sampling raters, fetching their ratings and refitting
 - `src/lib/quick-rate.ts`: which games Quick rate asks about first (pure, tested)
+- `src/components/reason-text.tsx`: a taste reason in words with the game it names linked ("Like [Brass], which you love"), from `tasteParts` in `src/lib/taste-words.ts`; on Discover, Online, a game's page and the *Why?* popover
 - `src/components/taste-strip.tsx`: the line of faces from unlikely to likely, and the *Why?* popover with each person's take
 - `src/lib/bgg-ratings.ts`: someone's own BGG ratings read as suggested faces, against their own average (pure, tested)
 - `src/lib/upcoming.ts`: New and upcoming: reading the geeklist's entries, what's still ahead, and which group a game goes in (pure, tested); `refreshUpcoming` in `catalog.ts` does the fetching

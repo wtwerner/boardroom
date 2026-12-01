@@ -52,8 +52,10 @@ export const saysHow = (s: SaidWords) => Boolean(s.sentiment || s.rank || s.bgg 
 export function describeTaste(r: TasteReason, who: string | null, nameOf: (userId: string) => string): string {
   const you = who === null;
   switch (r.kind) {
-    case "similar":
-      return `Like ${r.name}, which ${you ? "you" : who} ${saidVerb(r.said, you)}`;
+    case "similar": {
+      const [before, game, after] = tasteParts(r, who, nameOf);
+      return `${before}${game?.name ?? ""}${after}`;
+    }
     case "theirs":
       return `${nameOf(r.userId)} ${saidVerb(r.said, false, true)}`;
     case "designer":
@@ -65,3 +67,13 @@ export function describeTaste(r: TasteReason, who: string | null, nameOf: (userI
 
 /** How sure a guess is, in words, from taste-model's `known` (0 = nothing to go on, 1 = certain) */
 export const sureness = (known: number) => (known >= 0.35 ? "good guess" : known >= 0.15 ? "fair guess" : "rough guess");
+
+/**
+ * describeTaste around the game it names, so a page can link it: ["Like ", Brass, ", which you
+ * love"]. A reason that names no game is all in the first part.
+ */
+export function tasteParts(r: TasteReason, who: string | null, nameOf: (userId: string) => string): [before: string, game: { id: number; name: string } | null, after: string] {
+  if (r.kind !== "similar") return [describeTaste(r, who, nameOf), null, ""];
+  const you = who === null;
+  return ["Like ", { id: r.gameId, name: r.name }, `, which ${you ? "you" : who} ${saidVerb(r.said, you)}`];
+}
