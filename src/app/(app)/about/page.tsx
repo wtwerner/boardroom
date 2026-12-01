@@ -73,17 +73,17 @@ async function About() {
                 [
                   "Rating",
                   <>
-                    How much you like it: {SENTIMENTS.map((s) => `${SENTIMENT_LABEL[s].emoji} ${SENTIMENT_LABEL[s].label}`).join(", ")}. Ratings
-                    and rankings are what your taste is worked out from.
+                    Do you like it? {SENTIMENTS.map((s) => `${SENTIMENT_LABEL[s].emoji} ${SENTIMENT_LABEL[s].label}`).join(", ")}. A ranking
+                    answers a different question, which you like more; your taste is worked out from both.
                   </>,
                 ],
                 ["Your BGG ratings", <BggRatings key="bgg" />],
                 [
                   "Want to play",
                   <>
-                    You&apos;d like it on the table soon, whether you&apos;ve played it or not. It&apos;s the &ldquo;N want to play&rdquo; on the
-                    dashboard and shelf, and it clears once you play the game, so the counts are about what people want next. Tick it again if you
-                    still want to.
+                    You&apos;d like it on the table soon, whether you&apos;ve played it or not. It&apos;s the &ldquo;N want to play&rdquo; on Home
+                    and the Shelf, and it clears once you play the game, so the counts are about what people want next. Tap it again if you still
+                    want to.
                   </>,
                 ],
                 [
@@ -356,7 +356,7 @@ function CasualAbout({ casual }: { casual: string }) {
           <p>Each game has three things you can set, from its page or from Rankings → Rate games.</p>
           <Facts
             rows={[
-              ["Rating", <>How much you like it: {SENTIMENTS.map((s) => `${SENTIMENT_LABEL[s].emoji} ${SENTIMENT_LABEL[s].label}`).join(", ")}.</>],
+              ["Rating", <>Do you like it? {SENTIMENTS.map((s) => `${SENTIMENT_LABEL[s].emoji} ${SENTIMENT_LABEL[s].label}`).join(", ")}.</>],
               ["Your BGG ratings", <BggRatings key="bgg" />],
               ["Want to play", "You'd like it on the table soon, whether you've played it or not. It clears once you play the game."],
               ["🔥 Must play", `The few games you really want next. You hold ${MUST_PLAY_LIMIT} at a time, and a vote comes back once you play its game.`],
@@ -463,7 +463,7 @@ function BggRatings() {
       {points(at("meh"))} below, and {SENTIMENT_LABEL.nope.emoji} under that. With an average of {TYPICAL_AVERAGE}:{" "}
       {SENTIMENT_LABEL.love.emoji} from {example("love")}, {SENTIMENT_LABEL.like.emoji} from {example("like")}, {SENTIMENT_LABEL.meh.emoji} from{" "}
       {example("meh")}, {SENTIMENT_LABEL.nope.emoji} below {example("meh")}. Nothing counts as a rating until you tap it, or
-      review them all in one list (<em>Review them</em> on Rate games), where you can change or skip any before rating them together. Until then a BGG rating still counts toward your taste and stands in for a rating in the planner.
+      review them all in one list (<em>Your BGG ratings suggest…</em> on Rate games), where you can change or skip any before rating them together. Until then a BGG rating still counts toward your taste and stands in for a rating in the planner.
     </>
   );
 }

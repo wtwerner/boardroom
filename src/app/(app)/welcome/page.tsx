@@ -67,7 +67,7 @@ async function Welcome() {
     rate: (
       <>
         <p>
-          One tap per game, from {SENTIMENT_LABEL.love.emoji} to {SENTIMENT_LABEL.nope.emoji}, plus <em>Want to play</em> and 🔥{" "}
+          Do you like it? One tap per game, from {SENTIMENT_LABEL.love.emoji} to {SENTIMENT_LABEL.nope.emoji}, plus <em>Want to play</em> and 🔥{" "}
           <em>Must play</em> for the ones you want on the table next.
           {status.played > 0 ? ` ${status.played - status.unratedPlayed} of ${status.played} rated.` : " Nothing's logged with you in it yet, so this fills in after your first game."}
         </p>
@@ -95,8 +95,8 @@ async function Welcome() {
     rank: (
       <>
         <p>
-          Put the games you&apos;ve played in order, best first. Each one takes a few quick &ldquo;this or that?&rdquo; questions; drag to adjust.{" "}
-          {TIER_LABEL.heavy} and {inSentence(TIER_LABEL.light)} are ranked separately, so there&apos;s a list for each.
+          Which do you like more? A few quick &ldquo;this or that?&rdquo; questions place each game you&apos;ve played; drag to adjust.{" "}
+          {TIER_LABEL.heavy} and {inSentence(TIER_LABEL.light)} each have a list.
         </p>
         {status.lists.length > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -135,7 +135,7 @@ async function Welcome() {
           <a href="https://boardgamearena.com" target="_blank" rel="noreferrer" className="text-accent underline-offset-4 hover:underline">
             Board Game Arena
           </a>{" "}
-          (BGA) is a different site, for playing online between game nights. If you play there, add the name you play under so the others can find
+          (BGA) is a different site, for playing online between events. If you play there, add the name you play under so the others can find
           you on the <TextLink href="/online">Online</TextLink> page.
         </p>
         <BgaForm username={profile?.bga ?? null} premium={profile?.premium ?? false} />
