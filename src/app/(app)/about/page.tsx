@@ -183,7 +183,7 @@ async function About() {
               ]}
             />
             <p>
-              <strong>Coming up</strong>, Discover&apos;s third tab, is games nobody owns, in three groups: campaigns yet to open, from a list BGG members keep; recent games from BGG&apos;s Kickstarter and Gamefound families, dated this
+              <strong>New and upcoming</strong>, under each kind of event&apos;s best bets on Discover, is games nobody owns, in three groups: campaigns yet to open, from a list BGG members keep; recent games from BGG&apos;s Kickstarter and Gamefound families, dated this
               year or later; and new games trending on BGG or on someone&apos;s wishlist. Their percentages work the same way but leave out BGG&apos;s rating, which comes mostly from fans this early, and up to{" "}
               {UPCOMING_PER_GROUP} at 50% or better show in each group for each kind of event. BGG doesn&apos;t say whether a campaign is funding now or a game is already out, so check its page.
             </p>
@@ -300,7 +300,7 @@ async function About() {
                   ["Home", `Its year so far counts both kinds, split by color: green for ${core}, gold for ${casual}. Last time is the latest of either kind.`],
                   [
                     "Switches between them",
-                    `Past events and Discover's group picks. Each Discover tab shows the games for its kind of event, at its usual table size: ${heavy} (weight ${HEAVY_WEIGHT} and up) for ${core}, ${light} for ${casual}, no heavier than 4 in 5 of the games it has played.`,
+                    `Past events and Discover's group picks. Discover's best bets for each kind of event show its kind of game, at its usual table size: ${heavy} (weight ${HEAVY_WEIGHT} and up) for ${core}, ${light} for ${casual}, no heavier than 4 in 5 of the games it has played.`,
                   ],
                 ]}
               />

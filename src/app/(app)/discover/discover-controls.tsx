@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useActionState, useOptimistic, useRef, useState, useTransition } from "react";
 import { Check, Plus, X } from "lucide-react";
 import clsx from "clsx";
@@ -8,115 +8,88 @@ import { type ActionResult, addSuggestion, loadCatalog, setOpinion, takeOffBuyLi
 import { buttonClass } from "@/components/ui";
 import type { Night } from "@/db/enums";
 
-type View = "group" | "you" | "wanted" | "upcoming";
-const discoverHref = (view: View, twoPlayer: boolean, night: Night) => {
-  const q = new URLSearchParams({ ...(view !== "group" && { view }), ...(twoPlayer && { two: "1" }), ...(night === "casual" && { night }) }).toString();
-  return q ? `/discover?${q}` : "/discover";
-};
-
 /**
- * Discover's views, and the group view and Coming up for each night. All are rendered up front
- * from the same recommendations, so switching is instant; the URL follows along so a reload or a
- * shared link opens the same tab. The 2-player switch changes the data, so it's a real navigation.
+ * The group's picks for each kind of event, behind a switch that says whose table each is ("Game
+ * night, 4 players, heavy games"). Both are rendered up front, so switching is instant; the URL
+ * follows along so a reload or a shared link opens the same one.
  */
-export function DiscoverTabs({
-  initial,
-  initialNight,
-  twoPlayer,
-  group,
-  nightNames,
-  you,
-  wanted,
-  upcoming,
-}: {
-  initial: View;
-  initialNight: Night;
-  twoPlayer: boolean;
-  /** The group view for each of the group's nights: its table and its kind of game */
-  group: Partial<Record<Night, ReactNode>>;
-  /** What each night is called, from the server's config */
-  nightNames: Record<Night, string>;
-  you: ReactNode;
-  /** Games people want that nobody owns, for every night at once; null leaves the tab out */
-  wanted: ReactNode | null;
-  /** Coming up for each night, or null to leave the tab out when there's nothing on it for any night */
-  upcoming: Partial<Record<Night, ReactNode>> | null;
-}) {
-  const [view, setView] = useState<View>(initial);
-  const [night, setNight] = useState<Night>(initialNight);
-  const nights = Object.keys(group) as Night[];
-  const choose = (v: View, n: Night = night) => {
-    setView(v);
+export function NightPanels({ initial, options, panels }: { initial: Night; options: { night: Night; name: string; detail: string }[]; panels: Partial<Record<Night, ReactNode>> }) {
+  const [night, setNight] = useState<Night>(initial);
+  const choose = (n: Night) => {
     setNight(n);
-    window.history.replaceState(null, "", discoverHref(v, twoPlayer, n));
+    const url = new URL(window.location.href);
+    if (n === "casual") url.searchParams.set("night", n);
+    else url.searchParams.delete("night");
+    window.history.replaceState(null, "", url);
   };
-  const tabs: [View, string][] = [
-    ["group", "For the group"],
-    ["you", "For you"],
-    ...(wanted ? ([["wanted", "Wanted"]] as [View, string][]) : []),
-    ...(upcoming ? ([["upcoming", "Coming up"]] as [View, string][]) : []),
-  ];
-  const byNight = view === "upcoming" ? upcoming : view === "group" ? group : null;
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Discover views" className="flex w-fit gap-1 rounded-lg border border-line bg-table p-1">
-          {tabs.map(([v, label]) => (
+    <div className="space-y-5">
+      {options.length > 1 && (
+        <div role="tablist" aria-label="Which kind of event" className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-table p-1 sm:w-fit">
+          {options.map((o) => (
             <button
-              key={v}
+              key={o.night}
               type="button"
               role="tab"
-              id={`discover-tab-${v}`}
-              aria-selected={view === v}
-              aria-controls={`discover-${v}`}
-              onClick={() => choose(v)}
-              className={clsx("rounded-md px-3 py-1.5 text-sm font-medium", view === v ? "bg-card text-ink shadow-token" : "text-slate hover:text-ink")}
+              id={`night-tab-${o.night}`}
+              aria-selected={night === o.night}
+              aria-controls={`night-${o.night}`}
+              onClick={() => choose(o.night)}
+              className={clsx("rounded-md px-3 py-1.5 text-left sm:min-w-40", night === o.night ? "bg-card text-ink shadow-token" : "text-slate hover:text-ink")}
             >
-              {label}
+              <span className="block text-sm font-medium">{o.name}</span>
+              <span className="block text-xs text-slate">{o.detail}</span>
             </button>
           ))}
         </div>
-        {byNight && view !== "you" && nights.length > 1 && (
-          <div role="group" aria-label="Which kind of event" className="flex w-fit gap-1 rounded-lg border border-line bg-table p-1">
-            {nights.map((n) => (
-              <button
-                key={n}
-                type="button"
-                aria-pressed={night === n}
-                onClick={() => choose(view, n)}
-                className={clsx("rounded-md px-3 py-1.5 text-sm font-medium", night === n ? "bg-card text-ink shadow-token" : "text-slate hover:text-ink")}
-              >
-                {nightNames[n]}
-              </button>
-            ))}
-          </div>
-        )}
-        <Link
-          href={discoverHref(view, !twoPlayer, night)}
-          role="switch"
-          aria-checked={twoPlayer}
-          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card py-1.5 pr-3 pl-2 text-sm hover:border-ink/40"
-        >
-          <span className={clsx("grid size-4 place-items-center rounded border", twoPlayer ? "border-felt bg-felt text-felt-ink" : "border-line")}>
-            {twoPlayer && <Check className="size-3" strokeWidth={3} />}
-          </span>
-          Include 2-player games
-        </Link>
-      </div>
-      {tabs.map(([v]) => (
-        <div key={v} role="tabpanel" id={`discover-${v}`} aria-labelledby={`discover-tab-${v}`} hidden={view !== v} className="space-y-8">
-          {v === "you"
-            ? you
-            : v === "wanted"
-              ? wanted
-              : nights.map((n) => (
-                <div key={n} hidden={night !== n} className="space-y-8">
-                  {v === "group" ? group[n] : upcoming?.[n]}
-                </div>
-              ))}
+      )}
+      {options.map((o) => (
+        <div key={o.night} role={options.length > 1 ? "tabpanel" : undefined} id={`night-${o.night}`} aria-labelledby={options.length > 1 ? `night-tab-${o.night}` : undefined} hidden={night !== o.night}>
+          {panels[o.night]}
         </div>
       ))}
     </div>
+  );
+}
+
+/** A grid of cards, the first few shown and the rest a tap away */
+export function ShowMore({ children, first = 4, className }: { children: ReactNode[]; first?: number; className?: string }) {
+  const [all, setAll] = useState(false);
+  const hidden = children.length - first;
+  return (
+    <div className={className}>
+      <ul className="grid gap-3 xl:grid-cols-2">{all || hidden <= 1 ? children : children.slice(0, first)}</ul>
+      {!all && hidden > 1 && (
+        <button type="button" onClick={() => setAll(true)} className={buttonClass("secondary", "mt-3 w-full py-1.5 sm:w-auto")}>
+          Show {hidden} more
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Games for 2 at most are left out unless this is on; it changes what's scored, so it reloads */
+export function TwoPlayerToggle() {
+  const router = useRouter();
+  const on = useSearchParams().get("two") === "1";
+  const [pending, start] = useTransition();
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      disabled={pending}
+      onClick={() => {
+        const url = new URL(window.location.href);
+        if (on) url.searchParams.delete("two");
+        else url.searchParams.set("two", "1");
+        start(() => router.push(url.pathname + url.search + url.hash, { scroll: false }));
+      }}
+      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card py-1.5 pr-3 pl-2 text-sm hover:border-ink/40 disabled:opacity-60"
+    >
+      <span className={clsx("grid size-4 place-items-center rounded border", on ? "border-felt bg-felt text-felt-ink" : "border-line")}>{on && <Check className="size-3" strokeWidth={3} />}</span>
+      Include 2-player games
+    </button>
   );
 }
 
@@ -128,11 +101,23 @@ export function AddSuggestionForm() {
     return res;
   }, null);
   return (
-    <form ref={ref} action={action} className="flex flex-col gap-2 sm:flex-row">
-      <input name="name" required placeholder="Game name" aria-label="Game name" className="flex-1 rounded-lg border border-line bg-card px-3 py-2 text-sm" />
-      <input name="reason" placeholder="Why? (optional)" aria-label="Why" className="flex-1 rounded-lg border border-line bg-card px-3 py-2 text-sm" />
-      <button className={buttonClass("primary")} disabled={pending}>{pending ? "Adding…" : "Add"}</button>
-      {state && !state.ok && <p className="text-sm text-meeple-red sm:hidden">{state.error}</p>}
+    <form ref={ref} action={action} className="flex flex-col gap-3">
+      <label className="block text-sm font-medium">
+        Game
+        <input name="name" required placeholder="Its name on BGG" className="mt-1 w-full rounded-lg border border-line bg-card px-3 py-2 text-sm font-normal" />
+      </label>
+      <label className="block text-sm font-medium">
+        Why? <span className="font-normal text-slate">(optional)</span>
+        <input name="reason" placeholder="Like Brass, but shorter" className="mt-1 w-full rounded-lg border border-line bg-card px-3 py-2 text-sm font-normal" />
+      </label>
+      <button className={buttonClass("primary", "self-start")} disabled={pending}>
+        {pending ? "Adding…" : "Add to the buy list"}
+      </button>
+      {state && (
+        <p role="status" className={clsx("text-sm", state.ok ? "text-slate" : "text-meeple-red")}>
+          {state.ok ? `${state.message ?? "Added."} It has your vote.` : state.error}
+        </p>
+      )}
     </form>
   );
 }
