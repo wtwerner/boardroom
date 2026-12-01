@@ -13,7 +13,7 @@ Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) �
 
 ## What it does
 
-- **Getting set up.** Your first sign-in lands on one page with every step on it: check the name the group sees, find yourself in past plays, rate and rank the games you've played, and add your BGG collection and Board Game Arena name. Until you're set up, Home shows how far along you are.
+- **Getting set up.** Your first sign-in lands on one page with every step on it: check the name the group sees, find yourself in past plays, rate and rank the games you've played, and add your BGG collection and Board Game Arena name. Until you're set up, Home shows how far along you are and your next step.
 - **Invites.** Make a link and send it however the group talks: one for the whole chat, or one for someone in past plays, who gets their history with it. No outside service needed.
 - **Play log.** Tap each game on the event's page as it's played, so everyone at the table sees the night's log fill in, or log it on Events. The morning after, whoever made the event is asked to log it if nobody has. With Discord, the night's games go up as one post in the group's channel, linked to the event's thread, with a copy in the thread, and plays people write there by hand are imported too, back to the channel's first message.
 - **Ratings and rankings.** Rate games with a tap, and rank the ones you've played with quick "this or that?" questions. Heavy and light games are ranked separately, so a party game never has to beat a long strategy game. The group's favorites come from everyone's lists.
