@@ -34,6 +34,7 @@ export function LogPlayForm({
   editing,
   onDone,
   canSearchBgg = false,
+  gameId,
 }: {
   games: { id: number; name: string; year: number | null }[];
   players: PlayerOption[];
@@ -45,13 +46,17 @@ export function LogPlayForm({
   onDone?: () => void;
   /** BGG can be searched by name (there's an API token). A pasted BGG link works either way. */
   canSearchBgg?: boolean;
+  /** A new play's game, picked already (from the game's page) */
+  gameId?: number;
 }) {
   const [seated, setSeated] = useState<Set<number>>(() => new Set(editing?.playerIds));
   const [guests, setGuests] = useState<Guest[]>([]);
   const [draft, setDraft] = useState(() =>
     editing
       ? { ...emptyDraft(), games: [{ gameId: editing.gameId ? String(editing.gameId) : "" }], playedOn: editing.playedOn, location: editing.location ?? "", notes: editing.notes ?? "" }
-      : emptyDraft(),
+      : gameId
+        ? { ...emptyDraft(), games: [{ gameId: String(gameId) }] }
+        : emptyDraft(),
   );
   const setGame = (i: number, patch: Partial<GameRow>) =>
     setDraft((d) => ({ ...d, games: d.games.map((g, j) => (j === i ? { ...g, ...patch } : g)) }));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeTaste, saidVerb, sureness } from "./taste-words";
+import { describeTaste, saidVerb, sureness, tasteParts } from "./taste-words";
 
 const said = (over: Partial<Parameters<typeof saidVerb>[0]>) => ({ sentiment: null, bgg: null, rank: null, ...over });
 const names = (id: string) => ({ b: "Alex" })[id] ?? "Someone";
@@ -28,5 +28,14 @@ describe("describeTaste", () => {
 
   it("says how sure a guess is", () => {
     expect([0, 0.2, 0.5].map(sureness)).toEqual(["rough guess", "fair guess", "good guess"]);
+  });
+});
+
+describe("tasteParts", () => {
+  it("splits out the game a reason names, so it can be linked", () => {
+    expect(tasteParts({ kind: "similar", gameId: 7, name: "Brass", said: said({ sentiment: "love" }), tone: "good" }, "Sam", names)).toEqual(["Like ", { id: 7, name: "Brass" }, ", which Sam loves"]);
+  });
+  it("leaves a reason without a game whole", () => {
+    expect(tasteParts({ kind: "theirs", userId: "b", said: said({ sentiment: "love" }), tone: "good" }, null, names)).toEqual(["Alex loves it", null, ""]);
   });
 });

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { CalendarSync, Plus } from "lucide-react";
+import { CalendarSync } from "lucide-react";
 import { openCalendarSync } from "@/app/actions";
 import { CASUAL_NIGHT, GROUP_NIGHTS, NIGHT_NAMES, NIGHT_TITLES, TIME_ZONE } from "@/config";
 import type { Night } from "@/db/enums";
@@ -9,9 +9,8 @@ import { Empty, PageHeader, Panel, Section, Skeleton, buttonClass, formatDate, P
 import { NightRow, PastRow, isOn } from "@/components/night-row";
 import { NightSwitch, nightParam } from "@/components/night-switch";
 import { LiveRefresh } from "@/components/live-refresh";
-import { SheetButton } from "@/components/sheet";
 import { nightsFor, requireUser, seesNight } from "@/lib/session";
-import { getAllGamesForPicker, getMembers, getPlayers, getReviewQueue, getWhichQueue } from "@/lib/queries";
+import { getAllGamesForPicker, getMembers, getReviewQueue, getWhichQueue } from "@/lib/queries";
 import { canPostToDiscord, commandName, postsNights } from "@/lib/discord";
 import { type NightDetail, getPastNights, getUpcomingNights, loadNight } from "@/lib/events";
 import { hasBggToken } from "@/lib/bgg";
@@ -21,7 +20,7 @@ import { NightForm } from "./night-form";
 import { findingPolls } from "@/lib/poll-store";
 import { CalledOffPoll, PollCard, PollForm } from "./polls";
 import { calendarSetup, pollView, usualTimes } from "./poll-view";
-import { LogPlayForm } from "./log-play-form";
+import { LogPlay } from "./log-play";
 import { ReviewRow } from "./review-row";
 import { WhichRow } from "./which-row";
 import { SyncDiscordButton } from "./sync-button";
@@ -65,29 +64,6 @@ export default function EventsPage(props: PageProps<"/events">) {
 }
 
 /** Logging what was played, for a night without its page open (or one long gone) */
-async function LogPlay() {
-  const me = await requireUser();
-  const member = me.access === "member";
-  const [games, players] = await Promise.all([getAllGamesForPicker(), getPlayers()]);
-  const canPost = Object.fromEntries(nightsFor(me).map((n) => [n, canPostToDiscord(n)]));
-  // What's sent to the browser is readable there: a casual account's page doesn't carry the core group's night's name
-  const nightNames = member ? NIGHT_NAMES : { core: "", casual: NIGHT_NAMES.casual };
-  return (
-    <SheetButton
-      title="Log a play"
-      wide
-      className={buttonClass("primary")}
-      label={
-        <>
-          <Plus className="size-4" /> Log a play
-        </>
-      }
-    >
-      <LogPlayForm games={games} players={players} canPost={canPost} nightNames={nightNames} canSearchBgg={hasBggToken()} />
-    </SheetButton>
-  );
-}
-
 /** Members' fixes for plays synced from Discord: a game name to match, a name that's two people */
 async function Housekeeping() {
   const me = await requireUser();

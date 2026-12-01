@@ -1,8 +1,9 @@
 import clsx from "clsx";
 import type { MeepleColor } from "@/db/enums";
 import { Face } from "@/components/ui";
+import { ReasonText } from "@/components/reason-text";
 import type { MemberFit } from "@/lib/recommend";
-import { describeTaste, saidVerb, sureness } from "@/lib/taste-words";
+import { saidVerb, sureness } from "@/lib/taste-words";
 
 type Person = { id: string; name: string; image: string | null; color: MeepleColor | null };
 
@@ -160,7 +161,7 @@ export function WhyPopover({
                   {!f.said && (
                     <p className="text-xs text-slate">
                       {sureness(f.known)}
-                      {why && <>: {describeTaste(why, you ? null : p.name, nameOf)}</>}
+                      {why && <>: <ReasonText reason={why} who={you ? null : p.name} nameOf={nameOf} /></>}
                     </p>
                   )}
                 </div>
