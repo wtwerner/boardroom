@@ -232,7 +232,7 @@ export function ShelfBrowser({
 
   return (
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-      <aside aria-label="Filters" className="hidden lg:sticky lg:top-6 lg:block lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-2">
+      <aside aria-label="Filters" className="hidden lg:block">
         <div className="flex items-baseline justify-between pb-1">
           <h2 className="font-wide text-base">Filters</h2>
           {count > 0 && (
