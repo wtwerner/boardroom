@@ -21,6 +21,9 @@ const XML = `<?xml version="1.0" encoding="utf-8"?>
     <playingtime value="120" /><minplaytime value="60" /><maxplaytime value="120" />
     <link type="boardgamecategory" id="1021" value="Economic" />
     <link type="boardgamemechanic" id="2040" value="Hand Management" />
+    <link type="boardgamefamily" id="10000005" value="Theme: Industry / Manufacturing" />
+    <link type="boardgamedesigner" id="10000006" value="Gavan Brown" />
+    <link type="boardgamedesigner" id="3" value="(Uncredited)" />
     <link type="boardgameimplementation" id="28720" value="Brass: Lancashire" inbound="true"/>
     <link type="boardgameimplementation" id="10000002" value="Brass: Somewhere Else" />
     <link type="boardgamecompilation" id="10000003" value="Brass: Birmingham Deluxe Edition" />
@@ -28,6 +31,7 @@ const XML = `<?xml version="1.0" encoding="utf-8"?>
     <statistics page="1"><ratings>
       <usersrated value="54321" />
       <average value="8.56" />
+      <bayesaverage value="8.40" />
       <ranks>
         <rank type="subtype" id="1" name="boardgame" friendlyname="Board Game Rank" value="1" bayesaverage="8.4" />
         <rank type="family" id="5497" name="strategygames" friendlyname="Strategy Game Rank" value="1" bayesaverage="8.4" />
@@ -55,6 +59,9 @@ describe("parseThings", () => {
       mechanics: ["Hand Management"],
       implementations: [28720, 10000002],
       containedIn: [10000003],
+      designers: ["Gavan Brown"],
+      families: ["Theme: Industry / Manufacturing"],
+      bggBayes: 8.4,
       expansion: false,
     });
     expect(exp).toMatchObject({ expansion: true, bggRank: null, usersRated: null });
@@ -135,14 +142,14 @@ describe("parseGeeklist", () => {
 describe("mergeCollectionEntries", () => {
   it("keeps one entry per game, with every status and the higher rating", async () => {
     const { mergeCollectionEntries } = await import("./bgg");
-    const base = { name: "Potion Explosion", year: 2015, thumbnail: null, image: null, wishlist: false, wantToPlay: false, prevOwned: false, plays: null };
+    const base = { name: "Potion Explosion", year: 2015, thumbnail: null, image: null, wishlist: false, wantToPlay: false, prevOwned: false, plays: null, wishlistPriority: null };
     const merged = mergeCollectionEntries([
       { ...base, id: 180974, own: true, userRating: null },
-      { ...base, id: 180974, own: false, wishlist: true, userRating: 7 },
+      { ...base, id: 180974, own: false, wishlist: true, userRating: 7, wishlistPriority: 2 },
       { ...base, id: 1, name: "Other", own: true, userRating: 6 },
     ]);
     expect(merged).toHaveLength(2);
-    expect(merged[0]).toMatchObject({ id: 180974, own: true, wishlist: true, userRating: 7 });
+    expect(merged[0]).toMatchObject({ id: 180974, own: true, wishlist: true, userRating: 7, wishlistPriority: 2 });
   });
 });
 

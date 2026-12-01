@@ -157,6 +157,12 @@ export const game = sqliteTable("game", {
    */
   containedIn: text("contained_in", { mode: "json" }).$type<number[]>(),
   description: text("description"),
+  /** Who designed it, from BGG. Null until its details are next fetched */
+  designers: text("designers", { mode: "json" }).$type<string[]>(),
+  /** BGG's families: themes, series and the like ("Theme: Trains", "Game: Catan"). Null until its details are next fetched */
+  families: text("families", { mode: "json" }).$type<string[]>(),
+  /** BGG's Bayesian average: its rating pulled toward 5.5 when few have rated it, so a new game's fans don't oversell it */
+  bggBayes: real("bgg_bayes"),
   /** Set by hand to rank it with the other tier's games; null means its BGG weight decides (see tier.ts) */
   tier: text("tier", { enum: TIERS }),
   /** Rules, teach videos, player aids the group added for learning it, kept for every night it's played */
@@ -183,6 +189,8 @@ export const collectionItem = sqliteTable(
     bggUserRating: real("bgg_user_rating"),
     /** Plays they've logged on BGG, with the group or anywhere else */
     bggPlays: integer("bgg_plays"),
+    /** How much they want a game on their BGG wishlist: 1 must have, 2 love to have, 3 like to have, 4 thinking about it, 5 don't buy */
+    wishlistPriority: integer("wishlist_priority"),
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.userId, t.gameId] })],
