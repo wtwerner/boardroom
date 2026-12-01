@@ -6,9 +6,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
-import { AUTH_SECRET, CASUAL_NIGHT, DEMO, DISCORD_BOT, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TABLES, TIME_ZONE } from "@/config";
+import { AUTH_SECRET, CASUAL_NIGHT, DEMO, DISCORD_BOT, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TABLES, TIME_ZONE, TRACK_WINS } from "@/config";
 import { db, schema } from "@/db";
-import { ACCESS, type Access, DATE_ANSWERS, MEEPLE_COLORS, MUST_PLAY_LIMIT, NIGHTS, type Night, POLL_MAX_DATES, RSVP_STATUSES, type RsvpStatus, SENTIMENTS, TIERS, type Tier } from "@/db/enums";
+import { ACCESS, type Access, DATE_ANSWERS, MEEPLE_COLORS, MUST_PLAY_LIMIT, NIGHTS, type Night, OUTCOMES, type Outcome, POLL_MAX_DATES, RSVP_STATUSES, type RsvpStatus, SENTIMENTS, TIERS, type Tier } from "@/db/enums";
 import { fetchGameDetails, hasBggToken, searchGames } from "@/lib/bgg";
 import { canPostToDiscord, discordCode, getServerMember, giveMemberRole, hasInteractions, hasMemberRole, listGuildMembers, registerCommands, sendDirectMessage, takeMemberRole } from "@/lib/discord";
 import type { ParsedPlayer } from "@/lib/play-parser";
@@ -48,6 +48,7 @@ import {
   importCollectionCsv,
   rememberDeletedDiscordPlays,
   replacePlay,
+  setResult,
   savePlay,
   syncBgaGames,
   syncDiscordPlays,
@@ -215,7 +216,25 @@ function readPlayForm(form: FormData) {
     newGuests,
     location: String(form.get("location") ?? "").trim() || undefined,
     notes: String(form.get("notes") ?? "").trim() || undefined,
+    ...readResult(form, gameIds.length),
   };
+}
+
+/**
+ * Who won, from the form: `outcome` (won, lost, none, or unknown to clear it) and a `winner` for
+ * each, "p:<player id>" or "g:<name>" for someone typed in. Only for one game, and only while the
+ * group tracks it; otherwise it isn't said, and an edited play keeps the result it had.
+ */
+function readResult(form: FormData, games: number): { outcome?: Outcome | null; winners: Set<string> } {
+  const raw = form.get("outcome");
+  if (!TRACK_WINS || games !== 1 || typeof raw !== "string") return { winners: new Set() };
+  const outcome = (OUTCOMES as readonly string[]).includes(raw) ? (raw as Outcome) : null;
+  // A typed-in name is cut down as the guests' names are, so it still finds them
+  const key = (w: FormDataEntryValue) => {
+    const k = String(w).toLowerCase();
+    return k.startsWith("g:") ? `g:${k.slice(2).trim().replace(/\s+/g, " ").slice(0, 40)}` : k;
+  };
+  return { outcome, winners: new Set(outcome === "won" ? form.getAll("winner").map(key) : []) };
 }
 
 const MISSING_PLAY_FIELDS = "Pick a game (or find it on BGG), a date, and who played.";
@@ -233,18 +252,19 @@ async function nightFromForm(f: NonNullable<ReturnType<typeof readPlayForm>>) {
       name: p.name,
       discordId: p.discordId ?? undefined,
       playerId: p.id,
+      won: f.winners.has(`p:${p.id}`),
     })),
-    ...f.guests.map((name) => ({ name })),
+    ...f.guests.map((name) => ({ name, won: f.winners.has(`g:${name.toLowerCase()}`) })),
   ];
-  const shared = { playedOn: f.playedOn, location: f.location, notes: f.notes, players };
+  const shared = { playedOn: f.playedOn, location: f.location, notes: f.notes, players, ...(f.outcome !== undefined ? { outcome: f.outcome } : {}) };
   return { games, shared };
 }
 
 /** The night with its new guests made players, once for all its games. Only when it's being saved. */
-async function withNewGuests<T extends { players: ParsedPlayer[] }>(shared: T, newGuests: string[]): Promise<T> {
+async function withNewGuests<T extends { players: ParsedPlayer[] }>(shared: T, newGuests: string[], winners = new Set<string>()): Promise<T> {
   if (newGuests.length === 0) return shared;
   const made = await db.insert(schema.player).values(newGuests.map((name) => ({ name }))).returning({ id: schema.player.id, name: schema.player.name });
-  return { ...shared, players: [...shared.players, ...made.map((p) => ({ name: p.name, playerId: p.id }))] };
+  return { ...shared, players: [...shared.players, ...made.map((p) => ({ name: p.name, playerId: p.id, won: winners.has(`g:${p.name.toLowerCase()}`) }))] };
 }
 
 /** "A", "A and B", "A, B and C" */
@@ -286,7 +306,7 @@ export async function logPlay(_prev: ActionResult | null, form: FormData): Promi
       }
     }
 
-    const seated = await withNewGuests(shared, f.newGuests);
+    const seated = await withNewGuests(shared, f.newGuests, f.winners);
     const playIds: number[] = [];
     for (const g of games) {
       const { playId } = await savePlay(
@@ -342,7 +362,7 @@ export async function updatePlay(playId: number, form: FormData): Promise<Action
     const { games: [game], shared } = await nightFromForm(f);
     // A play posted in Discord belongs to the night of the channel it's in
     const night = existing.sourceRef ? existing.night : f.night;
-    await replacePlay(playId, { ...(await withNewGuests(shared, f.newGuests)), gameName: game.gameName, bggId: game.gameId }, game.gameId, night);
+    await replacePlay(playId, { ...(await withNewGuests(shared, f.newGuests, f.winners)), gameName: game.gameName, bggId: game.gameId }, game.gameId, night);
 
     let discord = "";
     if (existing.source === "manual" && existing.sourceRef && canPostToDiscord(night)) {
@@ -374,6 +394,29 @@ export async function deletePlay(id: number) {
     await refreshLogPost(deleted.sourceRef.split(":")[0], deleted.night, deleted.playedOn).catch((err) => console.error("Updating Discord post failed", err));
   }
   refresh();
+}
+
+/**
+ * Say who won a play (`winners`, player ids, for "won"), that everyone lost, that nobody won, or
+ * null to clear it. Its log post in Discord says so too. Anyone logging the night can, like its order.
+ */
+export async function setPlayResult(id: number, outcome: Outcome | null, winners: number[]): Promise<ActionResult> {
+  const me = await requireUser();
+  if (!TRACK_WINS) return { ok: false, error: "This group doesn't track who won." };
+  const p = await db.query.play.findFirst({ where: eq(schema.play.id, id) });
+  if (!p || !casualMayChange(me, p, { own: false })) return { ok: false, error: "That play is gone." };
+  const parsed = z.object({ outcome: z.enum(OUTCOMES).nullable(), winners: z.array(z.number().int()).max(100) }).safeParse({ outcome, winners });
+  if (!parsed.success) return { ok: false, error: "That doesn't look right." };
+  try {
+    const changed = await setResult(id, parsed.data.outcome, parsed.data.winners);
+    if (changed && p.source === "manual" && p.sourceRef && canPostToDiscord(p.night)) {
+      await refreshLogPost(p.sourceRef.split(":")[0], p.night).catch((err) => console.error("Updating Discord post failed", err));
+    }
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true };
 }
 
 /** Move a play up or down its night's order, and its log post in Discord with it */
@@ -860,7 +903,12 @@ export async function settleWhich(night: Night, playedOn: string, name: string, 
       const where = and(eq(schema.playPlayer.playId, seat.playId), eq(schema.playPlayer.playerId, seat.playerId));
       // Already at that play under their own name: one seat is enough
       const there = seat.playerId !== to.id && (await tx.query.playPlayer.findFirst({ where: and(eq(schema.playPlayer.playId, seat.playId), eq(schema.playPlayer.playerId, to.id)) }));
-      if (there) await tx.delete(schema.playPlayer).where(where);
+      if (there) {
+        // Their win goes with them to the seat they keep
+        const won = await tx.query.playPlayer.findFirst({ where, columns: { won: true } });
+        if (won?.won) await tx.update(schema.playPlayer).set({ won: true }).where(and(eq(schema.playPlayer.playId, seat.playId), eq(schema.playPlayer.playerId, to.id)));
+        await tx.delete(schema.playPlayer).where(where);
+      }
       else await tx.update(schema.playPlayer).set({ playerId: to.id, ambiguousName: null }).where(where);
     }
   });
@@ -879,7 +927,10 @@ export async function mergePlayers(fromId: number, intoId: number): Promise<Acti
   if (from.userId && into.userId) return { ok: false, error: "Both players are signed-in members; they can't be merged." };
 
   await db.transaction(async (tx) => {
-    // Seats where both appear in the same play would collide on the primary key
+    // Seats where both appear in the same play would collide on the primary key. A win either had is kept.
+    await tx.run(sql`
+      update play_player set won = 1 where player_id = ${intoId}
+      and play_id in (select play_id from play_player where player_id = ${fromId} and won = 1)`);
     await tx.run(sql`
       delete from play_player where player_id = ${fromId}
       and play_id in (select play_id from play_player where player_id = ${intoId})`);

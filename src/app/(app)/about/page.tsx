@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
-import { CASUAL_NIGHT, DISCORD_BOT, MIN_PEOPLE, NIGHT_NAMES, TABLES } from "@/config";
+import { CASUAL_NIGHT, DISCORD_BOT, MIN_PEOPLE, NIGHT_NAMES, TABLES, TRACK_WINS } from "@/config";
 import { emailReady } from "@/lib/email";
 import { MUST_PLAY_LIMIT, SENTIMENTS } from "@/db/enums";
 import { PageHeader, Panel, Skeleton, TextLink } from "@/components/ui";
@@ -14,6 +14,7 @@ import { inSentence } from "@/lib/text";
 import { requireUser } from "@/lib/session";
 import { HEAVY_WEIGHT, TIER_LABEL } from "@/lib/tier";
 import { UPCOMING_PER_GROUP } from "@/lib/upcoming";
+import { BEST_GAME_MIN, MIN_CONTESTS } from "@/lib/wins";
 
 export const metadata: Metadata = { title: "How it works" };
 
@@ -27,6 +28,7 @@ const SECTIONS = [
   ["replay", "Replay this or that"],
   ["discover", "Discover's percentages"],
   ["taste", "Group taste"],
+  ["wins", "Who wins"],
   ["plan", "The planner"],
   ["dates", "Picking a date"],
   ["online", "Playing online"],
@@ -55,7 +57,7 @@ async function About() {
       <div className="grid max-w-5xl gap-10 lg:grid-cols-[12rem_minmax(0,1fr)]">
         <nav aria-label="On this page" className="lg:sticky lg:top-10 lg:self-start">
           <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm lg:flex-col">
-            {SECTIONS.map(([id, title]) => (
+            {SECTIONS.filter(([id]) => id !== "wins" || TRACK_WINS).map(([id, title]) => (
               <li key={id}>
                 <a href={`#${id}`} className="text-accent underline-offset-4 hover:underline">
                   {title}
@@ -205,6 +207,8 @@ async function About() {
               ]}
             />
           </Part>
+
+          {TRACK_WINS && <WinsPart />}
 
           <Part id="plan" title="The planner">
             <p>
@@ -444,8 +448,30 @@ function CasualAbout({ casual }: { casual: string }) {
             After the event, log what was played on its page. {(DISCORD_BOT || emailReady()) && `The morning after, you get ${DISCORD_BOT ? "a message from the bot in Discord" : "an email"} with any games you played and haven't rated yet.`}
           </p>
         </Part>
+        {TRACK_WINS && <WinsPart />}
       </div>
     </>
+  );
+}
+
+/** Who won and the win records, for a group that tracks them (wins.ts) */
+function WinsPart() {
+  return (
+    <Part id="wins" title="Who wins">
+      <p>
+        Each game on an event&apos;s page has <strong>Who won?</strong> under it, and so does Log a play when it&apos;s one game. Tap each winner, more than one for a tie or a
+        team; tap everyone for a co-op game you won together, or pick <em>Everyone lost</em> or <em>No winner</em>.{DISCORD_BOT && " Its post in Discord says who won too."}
+      </p>
+      <Facts
+        rows={[
+          ["Counts", "A game someone won and someone else didn't. Co-op games count for the table instead, and a game with no winner (a teach game, one you didn't finish) or nothing said counts for nothing."],
+          ["Fair share", "What someone would win if everyone at the table had the same chance: a quarter of a win at a table of four, half each for two winners of four. Stats shows wins next to it, so winning 3 of 10 games of four is more than a fair share (2.5)."],
+          ["Who wins", `On Stats, for anyone with ${MIN_CONTESTS} or more games with a winner: their wins, a fair share, and the game they win most beyond it (${BEST_GAME_MIN} games or more, won twice or more).`],
+          ["Most wins in a row", "Games with a winner that someone played, in a row, all won by them."],
+          ["A game's page", "Each player's plays and wins, who won each play, and how often you've won it together if it's a co-op game."],
+        ]}
+      />
+    </Part>
   );
 }
 

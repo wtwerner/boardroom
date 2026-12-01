@@ -8,6 +8,8 @@ const p = (date: string, game: string, players: number[], night: StatPlay["night
   weight,
   heavy: weight !== null && weight >= 2.75,
   players,
+  outcome: null,
+  winners: [],
 });
 
 describe("eventsOf", () => {

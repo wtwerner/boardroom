@@ -8,7 +8,7 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/sqlite-core";
-import { ACCESS, DATE_ANSWERS, LINK_KINDS, type MeepleColor, NIGHTS, RSVP_STATUSES, SENTIMENTS, TIERS } from "./enums";
+import { ACCESS, DATE_ANSWERS, LINK_KINDS, type MeepleColor, NIGHTS, OUTCOMES, RSVP_STATUSES, SENTIMENTS, TIERS } from "./enums";
 
 const timestamps = {
   createdAt: integer("created_at", { mode: "timestamp_ms" })
@@ -250,6 +250,8 @@ export const play = sqliteTable(
      * else their id, so it's one of the night's play ids and a new play goes last.
      */
     position: integer("position"),
+    /** How it ended, when the group tracks who won; null until someone says */
+    outcome: text("outcome", { enum: OUTCOMES }),
     /**
      * The table it was played at, for an event with tables (event_table). Not a foreign key, which
      * SQLite can't add with ON DELETE to a table that exists: one whose table is gone has none.
@@ -275,6 +277,8 @@ export const playPlayer = sqliteTable(
      * seated as the likeliest until someone says which; null once that's settled.
      */
     ambiguousName: text("ambiguous_name"),
+    /** They won it (with play.outcome "won"; everyone, for a co-op win) */
+    won: integer("won", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.playId, t.playerId] })],
 );

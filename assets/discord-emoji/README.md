@@ -2,7 +2,7 @@
 
 The symbols on Boardroom's Discord posts, uploaded as the bot's own emoji by `pnpm discord:commands` (see `src/lib/icons.ts`). Each is a [Font Awesome Free](https://fontawesome.com) 7 solid icon ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), 128×128 PNG on a transparent background.
 
-The answers carry the site's meeple colors and first plays the gold of a first play's post; the rest are one grey that reads on Discord's dark and light themes.
+The answers carry the site's meeple colors, and first plays and wins the gold of a first play's post; the rest are one grey that reads on Discord's dark and light themes.
 
 | File | Icon | Color |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ The answers carry the site's meeple colors and first plays the gold of a first p
 | `cancelled.png` | `calendar-xmark` | `#80868e` |
 | `players.png` | `user-group` | `#80868e` |
 | `first.png` | `star` | `#c9960f` |
+| `won.png` | `trophy` | `#c9960f` |
 | `notes.png` | `note-sticky` | `#80868e` |
 
 A file's name is the emoji's name in Discord, and how the play-log parser recognizes a line. To change one, replace the file and delete the old emoji on the app's **Emojis** page in the Developer Portal, then run `pnpm discord:commands` again.

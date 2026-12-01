@@ -4,11 +4,12 @@ import { useDeferredValue, useState, useTransition } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp, Plus, Search } from "lucide-react";
-import type { MeepleColor, Night, Sentiment } from "@/db/enums";
+import type { MeepleColor, Night, Outcome, Sentiment } from "@/db/enums";
 import { type ActionResult, endNight, logPlay, movePlay } from "@/app/actions";
 import { BggMatches } from "@/components/bgg-search";
 import { Face, GameCover, buttonClass } from "@/components/ui";
 import { RateFaces } from "@/components/rate-faces";
+import { WhoWon } from "@/components/who-won";
 import { DeletePlayButton } from "../delete-play-button";
 import { type Guest, type PlayerOption, WhoPlayed } from "../log-play-form";
 import { EditPlayButton, PlayEditorProvider } from "../play-editor";
@@ -28,7 +29,9 @@ export type LoggedPlay = {
   sourceRef: string | null;
   /** Who logged it on the site, if anyone: a casual account changes only its own */
   createdBy: string | null;
-  players: { playerId: number; name: string; color: MeepleColor | null }[];
+  /** How it ended, when the group tracks who won */
+  outcome: Outcome | null;
+  players: { playerId: number; name: string; color: MeepleColor | null; won: boolean }[];
 };
 
 /** A table to log for: what it's called here, its game, and who's sitting at it */
@@ -50,7 +53,7 @@ const SHOWN = 6;
  * it's logged at once, for whoever's playing, at the end of the night's list (and its log post in
  * Discord). Everyone with the page open sees it, since the page refreshes when a night's plays
  * change. The order can be fixed with the arrows, a game's players with its pencil, and anyone
- * who played a game says how it was with a face.
+ * who played a game says how it was with a face. A group that tracks who won says so under each game.
  */
 export function LiveLog({
   nightId,
@@ -75,6 +78,7 @@ export function LiveLog({
   canSearchBgg = false,
   tables = [],
   startTable = null,
+  trackWins = false,
 }: {
   nightId: number;
   night: Night;
@@ -110,6 +114,8 @@ export function LiveLog({
   tables?: LogTable[];
   /** The table logging starts at: mine that's on now */
   startTable?: number | null;
+  /** The group says who won each game (TRACK_WINS) */
+  trackWins?: boolean;
 }) {
   const [tableId, setTableId] = useState<number | null>(startTable);
   const [seated, setSeated] = useState<Set<number>>(() => new Set(firstSeated));
@@ -277,7 +283,7 @@ export function LiveLog({
   );
 
   return (
-    <PlayEditorProvider games={games} players={players} canPost={canPost} nightNames={nightNames} canSearchBgg={canSearchBgg}>
+    <PlayEditorProvider games={games} players={players} canPost={canPost} nightNames={nightNames} canSearchBgg={canSearchBgg} trackWins={trackWins}>
       {plays.length > 0 && (
         <ol className="mb-4 divide-y divide-line overflow-hidden rounded-xl border border-line bg-card">
           {plays.map((p, i) => {
@@ -311,6 +317,15 @@ export function LiveLog({
                     ) : (
                       <span className="block text-sm text-slate">Everyone</span>
                     )}
+                    {trackWins && (
+                      <WhoWon
+                        playId={p.id}
+                        game={p.name}
+                        seats={p.players.map((s) => ({ key: String(s.playerId), name: s.name, color: s.color }))}
+                        result={{ outcome: p.outcome, winners: p.players.filter((s) => s.won).map((s) => String(s.playerId)) }}
+                        canChange
+                      />
+                    )}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-between max-sm:pl-7">
@@ -337,6 +352,8 @@ export function LiveLog({
                             location: p.location,
                             notes: p.notes,
                             playerIds: p.players.map((s) => s.playerId),
+                            outcome: p.outcome,
+                            winnerIds: p.players.filter((s) => s.won).map((s) => s.playerId),
                             night,
                             discord: p.source === "manual" ? (p.sourceRef ? "app-post" : "none") : "hand-post",
                           }}

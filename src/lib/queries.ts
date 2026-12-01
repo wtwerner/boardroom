@@ -108,6 +108,7 @@ export async function getPlays(opts: { limit?: number; offset?: number; gameId?:
       night: play.night,
       needsReview: play.needsReview,
       createdBy: play.createdBy,
+      outcome: play.outcome,
       thumbnail: game.thumbnail,
       image: game.image,
       title: game.name,
@@ -133,6 +134,7 @@ export async function getPlays(opts: { limit?: number; offset?: number; gameId?:
           playerId: player.id,
           name: player.name,
           color: player.color,
+          won: playPlayer.won,
         })
         .from(playPlayer)
         .innerJoin(player, eq(player.id, playPlayer.playerId))
@@ -235,26 +237,31 @@ export async function getStatPlays(nights: Night[]) {
         image: game.image,
         weight: game.weight,
         tier: game.tier,
+        outcome: play.outcome,
       })
       .from(play)
       .leftJoin(game, eq(game.id, play.gameId))
       .where(inArray(play.night, nights))
       .orderBy(play.playedOn, play.id),
     db
-      .select({ playId: playPlayer.playId, playerId: playPlayer.playerId })
+      .select({ playId: playPlayer.playId, playerId: playPlayer.playerId, won: playPlayer.won })
       .from(playPlayer)
       .innerJoin(play, eq(play.id, playPlayer.playId))
       .where(inArray(play.night, nights)),
     db.select({ id: player.id, name: player.name, color: player.color, userId: player.userId }).from(player),
   ]);
   const seated = new Map<number, number[]>();
-  for (const s of seats) seated.set(s.playId, [...(seated.get(s.playId) ?? []), s.playerId]);
+  const won = new Map<number, number[]>();
+  for (const s of seats) {
+    seated.set(s.playId, [...(seated.get(s.playId) ?? []), s.playerId]);
+    if (s.won) won.set(s.playId, [...(won.get(s.playId) ?? []), s.playerId]);
+  }
   const games = new Map<string, { id: number | null; name: string; thumbnail: string | null; image: string | null; weight: number | null }>();
   const plays = rows.map((r) => {
     const key = r.gameId ? String(r.gameId) : `?${r.gameName.trim().toLowerCase()}`;
     if (!games.has(key)) games.set(key, { id: r.gameId, name: r.name ?? r.gameName, thumbnail: r.thumbnail, image: r.image, weight: r.weight });
     const heavy = r.gameId !== null && gameTier({ weight: r.weight, tier: r.tier }) === "heavy";
-    return { date: r.date, night: r.night, game: key, weight: r.weight, heavy, players: seated.get(r.id) ?? [] };
+    return { date: r.date, night: r.night, game: key, weight: r.weight, heavy, players: seated.get(r.id) ?? [], outcome: r.outcome, winners: won.get(r.id) ?? [] };
   });
   return { plays, games, players: new Map(people.map((p) => [p.id, p])) };
 }

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "dea607f4-07c9-4c36-b2d9-6874b165bc74",
+  "id": "788f2edd-74f0-47c7-a281-ca0fef8f84ef",
   "prevId": "2b435f4c-3a22-4c7b-ad6d-76b318a7bcbb",
   "tables": {
     "access_link": {
@@ -1030,149 +1030,6 @@
           "name": "date_poll_vote_option_id_player_id_pk"
         }
       },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "event_table": {
-      "name": "event_table",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "game_night_id": {
-          "name": "game_night_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "game_id": {
-          "name": "game_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "start_time": {
-          "name": "start_time",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "seats": {
-          "name": "seats",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "host_id": {
-          "name": "host_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
-        }
-      },
-      "indexes": {
-        "event_table_night_idx": {
-          "name": "event_table_night_idx",
-          "columns": [
-            "game_night_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "event_table_game_night_id_game_night_id_fk": {
-          "name": "event_table_game_night_id_game_night_id_fk",
-          "tableFrom": "event_table",
-          "tableTo": "game_night",
-          "columnsFrom": [
-            "game_night_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_table_game_id_game_id_fk": {
-          "name": "event_table_game_id_game_id_fk",
-          "tableFrom": "event_table",
-          "tableTo": "game",
-          "columnsFrom": [
-            "game_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "event_table_host_id_player_id_fk": {
-          "name": "event_table_host_id_player_id_fk",
-          "tableFrom": "event_table",
-          "tableTo": "player",
-          "columnsFrom": [
-            "host_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "event_table_created_by_user_id_fk": {
-          "name": "event_table_created_by_user_id_fk",
-          "tableFrom": "event_table",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -2275,9 +2132,9 @@
           "notNull": false,
           "autoincrement": false
         },
-        "table_id": {
-          "name": "table_id",
-          "type": "integer",
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -2384,6 +2241,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "won": {
+          "name": "won",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {},
@@ -3127,72 +2992,6 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "table_seat": {
-      "name": "table_seat",
-      "columns": {
-        "table_id": {
-          "name": "table_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "player_id": {
-          "name": "player_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "sat_at": {
-          "name": "sat_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "table_seat_table_id_event_table_id_fk": {
-          "name": "table_seat_table_id_event_table_id_fk",
-          "tableFrom": "table_seat",
-          "tableTo": "event_table",
-          "columnsFrom": [
-            "table_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "table_seat_player_id_player_id_fk": {
-          "name": "table_seat_player_id_player_id_fk",
-          "tableFrom": "table_seat",
-          "tableTo": "player",
-          "columnsFrom": [
-            "player_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "table_seat_table_id_player_id_pk": {
-          "columns": [
-            "table_id",
-            "player_id"
-          ],
-          "name": "table_seat_table_id_player_id_pk"
-        }
-      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

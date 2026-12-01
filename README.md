@@ -113,6 +113,7 @@ You land on **Settings**. It's one page: your own settings, then **Group setting
 | Events | Minimum people for a date | 2, or 3 for a casual night | Picking a date, how many need to be able to come for a date to be worth setting. A date with fewer shows as too few |
 | Events | Reminder (hours before) | 3 | How many hours before a night starts whoever's going or a maybe is reminded, by email or with a reply on its post. `0` turns it off. Needs [the tick](#reminders-and-the-morning-after) |
 | Events | Event length (hours) | 3 | Hours, for when an event ends in people's calendars. Events only have a start time otherwise |
+| Events | Track who won | off | A *Who won?* on each game logged, a line for it in Discord posts, and win records on Stats, games' pages and people's pages, each set against a fair share of wins. Off, nothing about winning shows (see [Who won](docs/how-it-works.md#how-its-used)) |
 | Events | Tables at events | off | Events can have tables, each with its own game, start time and seats, for more people than one game seats or a day of games. Off, tables don't show anywhere, and any an event had come back when it's turned on |
 | Events | A casual night too | off | A second, casual night with its own name, title and channels (see [Core and casual nights](docs/how-it-works.md#core-and-casual-nights)) |
 | Joining | People can join without Discord | off | With Discord sign-in: admins can also invite people by link, who sign in with a password. Without Discord it's always on |
