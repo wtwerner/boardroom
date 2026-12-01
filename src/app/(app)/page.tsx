@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import clsx from "clsx";
-import { ArrowRight, BookOpen, CalendarCheck, CalendarDays, ListChecks, ListOrdered, type LucideIcon, Puzzle, UserPlus } from "lucide-react";
+import { ArrowRight, Armchair, BookOpen, CalendarCheck, CalendarDays, ListChecks, ListOrdered, type LucideIcon, Puzzle, UserPlus } from "lucide-react";
 import { CASUAL_NIGHT, DEMO, NIGHT_NAMES, PASSWORD_SIGN_IN, SITE_NAME, TIME_ZONE } from "@/config";
 import { canPostToDiscord, postsNights } from "@/lib/discord";
 import { MonthColumns, Stat } from "@/components/charts";
@@ -106,6 +106,7 @@ async function Home() {
       }),
     ),
     ...prepTodos(nights, me),
+    ...tableTodos(nights, me.playerId),
     ...(reviewCount > 0
       ? [
           {
@@ -283,6 +284,38 @@ function rsvpTodos(nights: NightDetail[], playerId: number | null, kinds: Night[
       ),
       action: <RsvpButtons nightId={n.id} status={null} />,
     }));
+}
+
+/**
+ * An event with tables that I'm going to but haven't sat down at: which tables are short of
+ * players, then which have seats, so I can pick one
+ */
+function tableTodos(nights: NightDetail[], playerId: number | null): Todo[] {
+  const until = Date.now() + ASK_DAYS * 86_400_000;
+  return nights.flatMap((n) => {
+    if (!n.tables.length || n.cancelled || new Date(n.startsAt).getTime() > until || myAnswer(n, playerId) !== "going") return [];
+    if (n.tables.some((t) => [...t.seated, ...t.waiting].some((s) => s.playerId === playerId))) return [];
+    const name = (t: NightDetail["tables"][number]) => t.game?.name ?? (t.hostName ? `${t.hostName}'s table` : "A table without a game");
+    const short = n.tables.filter((t) => t.needed > 0).map((t) => `${name(t)} needs ${t.needed} more`);
+    const open = n.tables.filter((t) => t.needed === 0 && (t.seats === null || t.seated.length < t.seats)).map((t) => (t.seats === null ? `${name(t)} has room` : `${name(t)}: ${t.seats - t.seated.length} ${t.seats - t.seated.length === 1 ? "seat" : "seats"} open`));
+    return [
+      {
+        key: `table-${n.id}`,
+        icon: Armchair,
+        title: (
+          <Link href={`/events/${n.id}#tables`} className="underline-offset-4 hover:underline">
+            Pick a table for {inSentence(nightName(n))}
+          </Link>
+        ),
+        detail: [...short, ...open].slice(0, 3).join(" · ") || "Every table's full. You can wait for a seat.",
+        action: (
+          <Link href={`/events/${n.id}#tables`} className={buttonClass(short.length ? "primary" : "secondary", "py-1.5")}>
+            See tables
+          </Link>
+        ),
+      },
+    ];
+  });
 }
 
 /** A game locked in for an event I'm going to (without tables), that I haven't said I've read up on */
@@ -591,6 +624,7 @@ async function CasualHome({ me }: { me: CurrentUser }) {
   const todos: Todo[] = [
     ...setupTodos(setup, toRank, true),
     ...rsvpTodos(later, me.playerId, ["casual"]),
+    ...tableTodos(nights, me.playerId),
     ...picking.map(
       (e): Todo => ({
         key: `poll-${e.id}`,
