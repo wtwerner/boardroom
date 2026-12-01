@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { useOptimistic, useTransition } from "react";
-import { Unlock } from "lucide-react";
+import { Check, Lock, Unlock } from "lucide-react";
 import clsx from "clsx";
 import type { MeepleColor } from "@/db/enums";
 import { choosePlan, setPrepped } from "@/app/actions";
 import { PrepLinks } from "@/components/prep-links";
-import { GameCover, Meeple, buttonClass, playerRange, playtime } from "@/components/ui";
+import { Face, GameCover, buttonClass, playerRange, playtime } from "@/components/ui";
 import type { PlannedGame } from "@/lib/events";
 
-type Member = { id: string; name: string; color: MeepleColor | null };
+type Member = { id: string; name: string; color: MeepleColor | null; image?: string | null };
 
 /**
  * A core night's locked-in game: what to read or watch beforehand, and who's done their prep.
@@ -21,29 +21,49 @@ export function PrepCard({ plan, members, meId, lockLinks }: { plan: PlannedGame
   const [ready, setReady] = useOptimistic(plan.readyUserIds, (_ids, next: string[]) => next);
   const [pending, start] = useTransition();
   const iAmReady = ready.includes(meId);
+  const done = members.filter((m) => ready.includes(m.id)).length;
   return (
-    <article className="rounded-xl border border-ink/70 bg-card shadow-token">
-      <div className="flex gap-4 p-4">
-        <GameCover src={g.thumbnail} name={g.name} size="md" />
-        <div className="min-w-0 flex-1">
-          <Link href={`/games/${g.id}`} className="font-display text-xl leading-tight hover:underline">
+    <article className="overflow-hidden rounded-xl border border-ink/70 bg-card shadow-token">
+      <div className="flex gap-4 p-4 sm:gap-5">
+        <Link href={`/games/${g.id}`} tabIndex={-1} aria-hidden className="shrink-0">
+          <GameCover src={g.thumbnail} name={g.name} size="lg" className="max-sm:size-20" />
+        </Link>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-felt px-2 py-0.5 text-xs font-semibold text-felt-ink">
+            <Lock className="size-3" aria-hidden /> Locked in
+          </span>
+          <Link href={`/games/${g.id}`} className="block font-display text-2xl leading-tight hover:underline">
             {g.name}
           </Link>
-          <p className="mt-0.5 text-xs text-slate">
+          <p className="text-sm text-slate">
             {[playerRange(g.minPlayers, g.maxPlayers), playtime(g.minPlaytime, g.maxPlaytime), g.weight ? `weight ${g.weight.toFixed(1)}` : null]
               .filter(Boolean)
-              .join(", ")}
+              .join(" · ")}
           </p>
-          <p className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-accent">✓ Locked in</p>
+          {members.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-1 text-sm">
+              <span className="flex -space-x-1.5" aria-hidden>
+                {members.map((m) => (
+                  <span key={m.id} title={`${m.name}: ${ready.includes(m.id) ? "ready" : "not yet"}`}>
+                    <Face src={m.image ?? null} name={m.name} color={m.color} className={clsx("size-6 ring-2 ring-card", !ready.includes(m.id) && "opacity-30 grayscale")} />
+                  </span>
+                ))}
+              </span>
+              <span className="tabular">
+                {done} of {members.length} ready
+              </span>
+              <span className="sr-only">Ready: {members.filter((m) => ready.includes(m.id)).map((m) => m.name).join(", ") || "nobody yet"}</span>
+            </div>
+          )}
         </div>
       </div>
 
       <div className="border-t border-line px-4 py-3">
-        <h3 className="mb-1.5 text-sm font-semibold">Prep</h3>
+        <h3 className="mb-1.5 text-sm font-semibold">Read up, watch a teach</h3>
         <PrepLinks game={g} links={plan.links} lockLinks={lockLinks} />
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3 border-t border-line bg-table/60 px-4 py-3">
         <button
           type="button"
           aria-pressed={iAmReady}
@@ -56,31 +76,15 @@ export function PrepCard({ plan, members, meId, lockLinks }: { plan: PlannedGame
           }
           className={buttonClass(iAmReady ? "primary" : "secondary")}
         >
-          {iAmReady ? "I've done my prep" : "Mark my prep done"}
+          {iAmReady ? (
+            <>
+              <Check className="size-4" strokeWidth={3} /> I&apos;m ready
+            </>
+          ) : (
+            "Mark my prep done"
+          )}
         </button>
-        <ul aria-label="Prep done" className="flex flex-wrap gap-1">
-          {members.map((m) => {
-            const done = ready.includes(m.id);
-            return (
-              <li
-                key={m.id}
-                title={`${m.name}: ${done ? "prepped" : "not yet"}`}
-                className={clsx(
-                  "inline-flex items-center gap-1 rounded-full border py-0.5 pr-2 pl-1 text-xs",
-                  done ? "border-ink/50 bg-felt-soft font-medium" : "border-dashed border-line text-slate",
-                )}
-              >
-                <Meeple color={done ? m.color : null} className="size-3.5" />
-                {m.name}
-              </li>
-            );
-          })}
-        </ul>
-        <button
-          type="button"
-          onClick={() => start(() => choosePlan(plan.id, false))}
-          className={buttonClass("ghost", "ml-auto px-2 py-1 text-xs")}
-        >
+        <button type="button" onClick={() => start(() => choosePlan(plan.id, false))} className={buttonClass("ghost", "ml-auto px-2 py-1 text-sm")}>
           <Unlock className="size-3.5" /> Unlock
         </button>
       </div>

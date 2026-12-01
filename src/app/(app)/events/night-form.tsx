@@ -45,7 +45,8 @@ export function NightForm({ id, initial, onDone, setup }: { id?: number; initial
 
   return (
     <form
-      className="max-w-lg space-y-3 rounded-xl border border-line bg-card p-4"
+      // Editing, it's in a sheet of its own; adding one, it opens in place
+      className={id ? "space-y-3" : "max-w-lg space-y-3 rounded-xl border border-line bg-card p-4"}
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);

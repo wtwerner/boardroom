@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { Ban, CalendarSync, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import type { Night } from "@/db/enums";
 import { type ActionResult, cancelEvent, deleteNight, findNewDate, reopenEvent, updateNightDetails } from "@/app/actions";
 import { buttonClass } from "@/components/ui";
+import { ActionMenu } from "@/components/menu";
+import { Sheet } from "@/components/sheet";
 import { DateInput } from "@/components/date-input";
 import { type CalendarSetup, DatePicker, readDates } from "../date-picker";
 import { NightForm, type NightSetup } from "../night-form";
@@ -45,56 +47,58 @@ export function NightActions({
   const [open, setOpen] = useState<"edit" | "date" | null>(null);
   const [pending, start] = useTransition();
   const [failed, setFailed] = useState<string | null>(null);
-  if (open === "edit" && findingDate)
-    return <DetailsForm id={id} title={findingDate.named ? initial.title : ""} location={initial.location} decideBy={findingDate.decideBy} onDone={() => setOpen(null)} />;
-  if (open === "edit") return <NightForm id={id} initial={initial} onDone={() => setOpen(null)} setup={setup} />;
-  if (open === "date" && calendar)
-    return <NewDateForm id={id} title={initial.title} night={initial.night} day={initial.date} time={initial.time} calendar={calendar} staying={staying} posted={posted} onDone={() => setOpen(null)} />;
+  const sheet = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const show = (form: "edit" | "date") => {
+    setOpen(form);
+    sheet.current?.showModal();
+  };
+  const done = () => sheet.current?.close();
+
   return (
-    <span className="flex gap-1.5">
-      <button type="button" onClick={() => setOpen("edit")} className={buttonClass("secondary", "px-2.5 py-1.5 text-xs")}>
-        <Pencil className="size-3.5" /> Edit
-      </button>
-      {canFindNewDate && (
-        <button type="button" onClick={() => setOpen("date")} className={buttonClass("secondary", "px-2.5 py-1.5 text-xs")}>
-          <CalendarSync className="size-3.5" /> Date fell through
-        </button>
-      )}
-      {canCancel && (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => {
-            if (confirm(`Cancel ${initial.title}? Everyone who's going or a maybe is told. Their answers are kept, so you can reopen it.`))
-              start(async () => {
-                const res = await cancelEvent(id);
-                setFailed(res.ok ? null : res.error);
-              });
-          }}
-          className={buttonClass("ghost", "px-2.5 py-1.5 text-xs")}
-        >
-          <Ban className="size-3.5" /> Cancel event
-        </button>
-      )}
-      {canDelete && (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => {
-            const also = posted ? ", the games planned for it, and its post in Discord" : ", and the games planned for it";
-            if (confirm(`Delete ${initial.title}${also}?`)) start(async () => void (await deleteNight(id)));
-          }}
-          className={buttonClass("ghost", "px-2.5 py-1.5 text-xs")}
-        >
-          <Trash2 className="size-3.5" /> Delete
-        </button>
-      )}
+    <>
+      <ActionMenu
+        label="Change this event"
+        items={[
+          { label: findingDate ? "Edit name and place" : "Edit", icon: Pencil, onSelect: () => show("edit") },
+          canFindNewDate && calendar && { label: "Date fell through", icon: CalendarSync, onSelect: () => show("date") },
+          canCancel && {
+            label: "Cancel event",
+            icon: Ban,
+            disabled: pending,
+            onSelect: () => {
+              if (confirm(`Cancel ${initial.title}? Everyone who's going or a maybe is told. Their answers are kept, so you can reopen it.`))
+                start(async () => {
+                  const res = await cancelEvent(id);
+                  setFailed(res.ok ? null : res.error);
+                });
+            },
+          },
+          canDelete && {
+            label: "Delete",
+            icon: Trash2,
+            danger: true,
+            disabled: pending,
+            onSelect: () => {
+              const also = posted ? ", the games planned for it, and its post in Discord" : ", and the games planned for it";
+              if (confirm(`Delete ${initial.title}${also}?`)) start(async () => void (await deleteNight(id)));
+            },
+          },
+        ]}
+      />
       {failed && (
-        <span role="alert" className="self-center text-xs text-meeple-red">
+        <span role="alert" className="self-center text-sm text-meeple-red">
           {failed}
         </span>
       )}
-    </span>
+      <Sheet ref={sheet} titleId={titleId} title={open === "date" ? "Date fell through" : "Edit event"} wide={open === "date"} onClose={() => setOpen(null)}>
+        {open === "edit" && findingDate && <DetailsForm id={id} title={findingDate.named ? initial.title : ""} location={initial.location} decideBy={findingDate.decideBy} onDone={done} />}
+        {open === "edit" && !findingDate && <NightForm id={id} initial={initial} onDone={done} setup={setup} />}
+        {open === "date" && calendar && (
+          <NewDateForm id={id} title={initial.title} night={initial.night} day={initial.date} time={initial.time} calendar={calendar} staying={staying} posted={posted} onDone={done} />
+        )}
+      </Sheet>
+    </>
   );
 }
 
@@ -122,7 +126,7 @@ function DetailsForm({ id, title, location, decideBy, onDone }: { id: number; ti
   const [pending, start] = useTransition();
   return (
     <form
-      className="w-full max-w-lg space-y-3 rounded-xl border border-line bg-card p-4"
+      className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
@@ -192,7 +196,7 @@ function NewDateForm({
   const [pending, start] = useTransition();
   return (
     <form
-      className="w-full max-w-lg space-y-3 rounded-xl border border-line bg-card p-4"
+      className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
         const dates = readDates(new FormData(e.currentTarget));

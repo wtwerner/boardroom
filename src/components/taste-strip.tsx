@@ -20,7 +20,22 @@ export function fitWords(name: string, f: MemberFit, you = false) {
  * group agrees; spread out, it splits them. A face drawn faint is a rough guess; a solid one with a
  * dot is what they said. Faces that would overlap stack.
  */
-export function TasteStrip({ people, fits, meId, gap = 8, className }: { people: Person[]; fits: Record<string, MemberFit>; meId?: string; gap?: number; className?: string }) {
+export function TasteStrip({
+  people,
+  fits,
+  meId,
+  gap = 8,
+  labels = true,
+  className,
+}: {
+  people: Person[];
+  fits: Record<string, MemberFit>;
+  meId?: string;
+  gap?: number;
+  /** The line's ends and middle in words; a list says them once, on its first */
+  labels?: boolean;
+  className?: string;
+}) {
   const placed = people
     .filter((p) => fits[p.id])
     .map((p) => ({ p, f: fits[p.id] }))
@@ -53,11 +68,13 @@ export function TasteStrip({ people, fits, meId, gap = 8, className }: { people:
           </span>
         ))}
       </div>
-      <div className="mt-0.5 flex justify-between text-[0.65rem] text-slate" aria-hidden>
-        <span>unlikely</span>
-        <span>their usual</span>
-        <span>likely</span>
-      </div>
+      {labels && (
+        <div className="mt-0.5 flex justify-between text-xs text-slate" aria-hidden>
+          <span>unlikely</span>
+          <span>their usual</span>
+          <span>likely</span>
+        </div>
+      )}
     </div>
   );
 }

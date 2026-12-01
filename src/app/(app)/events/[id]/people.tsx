@@ -1,22 +1,36 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { Minus, Plus } from "lucide-react";
 import clsx from "clsx";
 import type { MeepleColor, RsvpStatus } from "@/db/enums";
 import type { Attendee } from "@/lib/rsvp";
 import { MAX_GUESTS } from "@/lib/rsvp";
 import { serverPeopleFor, setOthersComing, setRsvp } from "@/app/actions";
-import { PlayerChip, buttonClass } from "@/components/ui";
+import { Face, ProgressBar, buttonClass } from "@/components/ui";
+import { AnswerChoice } from "@/components/rsvp-buttons";
 
-type Member = { id: string; name: string; color: MeepleColor | null; playerName: string | null };
+type Member = { id: string; name: string; image: string | null; color: MeepleColor | null; playerName: string | null };
 type Player = { id: number; name: string; label?: string };
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+/** One list of answers: a heading with its count, then each person with their face */
+function Group({ label, people, members, faded = false }: { label: string; people: Attendee[]; members: Map<string, Member>; faded?: boolean }) {
+  if (!people.length) return null;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 font-semibold">{label}</span>
-      {children}
+    <div>
+      <h3 className="mb-1.5 text-sm font-semibold text-slate">{label}</h3>
+      <ul className={clsx("flex flex-wrap gap-x-3 gap-y-1.5", faded && "opacity-75")}>
+        {people.map((a) => {
+          const m = a.userId ? members.get(a.userId) : undefined;
+          return (
+            <li key={a.playerId} className="flex items-center gap-1.5 text-sm" title={a.userId ? undefined : "Not signed up here"}>
+              <Face src={m?.image ?? null} name={a.name} color={m?.color ?? null} className="size-6" />
+              {a.name}
+              {a.guests ? <span className="tabular text-slate">+{a.guests}</span> : null}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -50,76 +64,76 @@ export function People(props: {
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const colors = Object.fromEntries(props.members.map((m) => [m.id, m.color]));
+  const byUser = new Map(props.members.map((m) => [m.id, m]));
   const all = [...props.going, ...props.waitlist, ...props.maybe, ...props.declined];
   const mine = all.find((a) => a.playerId === props.myPlayerId);
   const waiting = mine ? props.waitlist.includes(mine) : false;
   const myStatus: RsvpStatus | null = !mine ? null : props.going.includes(mine) || waiting ? "going" : props.maybe.includes(mine) ? "maybe" : "declined";
   const count = props.going.length + props.guests;
 
+  // My answer shows the moment it's tapped; the page catches up once it's saved
+  const [shownStatus, setShownStatus] = useOptimistic<RsvpStatus | null>(myStatus);
   const answer = (status: RsvpStatus | null, opts?: { guests?: number; playerId?: number; name?: string; isNew?: boolean; discordId?: string }) =>
     start(async () => {
+      // My own answer (not someone else's) shows the moment it's tapped
+      if (!opts?.playerId && opts?.name === undefined && !opts?.discordId) setShownStatus(status);
       const res = await setRsvp(props.nightId, status, opts);
       setError(res.ok ? null : res.error);
     });
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 font-semibold">Are you coming?</span>
-        {ANSWERS.map((a) => (
-          <button
-            key={a.status}
-            type="button"
-            disabled={pending}
-            aria-pressed={myStatus === a.status}
-            onClick={() => answer(myStatus === a.status ? null : a.status)}
-            className={buttonClass(myStatus === a.status ? "primary" : "secondary", "px-3 py-1.5 text-xs")}
-          >
-            {a.label}
-          </button>
-        ))}
+      <div className="space-y-3">
+        <h2 className="font-wide text-lg">Are you coming?</h2>
+        <AnswerChoice
+          wide
+          value={shownStatus}
+          disabled={pending}
+          onChange={(status) => answer(status)}
+        />
         {mine && myStatus !== "declined" && (
-          <Stepper
-            label="Bringing"
-            value={mine.guests ?? 0}
-            max={MAX_GUESTS}
-            disabled={pending}
-            onChange={(guests) => answer(myStatus, { guests })}
-          />
+          <Stepper label="Guests you're bringing" value={mine.guests ?? 0} max={MAX_GUESTS} disabled={pending} onChange={(guests) => answer(myStatus, { guests })} />
         )}
       </div>
       {waiting && <p className="text-slate">Every seat&apos;s taken, so you&apos;re in line for one. If someone drops out, you&apos;re going.</p>}
       {error && <p className="text-meeple-red">{error}</p>}
 
-      <div className="space-y-2">
-        <Row label={`Going (${count}${props.capacity ? `/${props.capacity}` : ""})`}>
-          {props.going.length ? props.going.map((a) => <Answered key={a.playerId} a={a} colors={colors} />) : <span className="text-slate">Nobody yet</span>}
-        </Row>
-        {props.waitlist.length > 0 && (
-          <Row label={`Waiting for a seat (${props.waitlist.length})`}>
-            {props.waitlist.map((a) => (
-              <Answered key={a.playerId} a={a} colors={colors} faded />
-            ))}
-          </Row>
-        )}
-        {props.maybe.length > 0 && (
-          <Row label="Maybe">
-            {props.maybe.map((a) => (
-              <Answered key={a.playerId} a={a} colors={colors} faded />
-            ))}
-          </Row>
-        )}
-        {props.declined.length > 0 && (
-          <Row label="Can't make it">
-            {props.declined.map((a) => (
-              <Answered key={a.playerId} a={a} colors={colors} faded />
-            ))}
-          </Row>
-        )}
+      <div className="space-y-4 border-t border-line pt-4">
+        <div>
+          <div className="mb-1.5 flex items-baseline justify-between gap-3">
+            <h3 className="text-sm font-semibold">
+              Going <span className="tabular font-normal text-slate">· {props.capacity ? `${count} of ${props.capacity} seats` : count}</span>
+            </h3>
+            {props.capacity ? <span className="text-sm text-slate">{count >= props.capacity ? "Full" : `${props.capacity - count} left`}</span> : null}
+          </div>
+          {props.capacity ? <ProgressBar done={Math.min(count, props.capacity)} total={props.capacity} label="Seats taken" className="mb-2.5 h-1.5" /> : null}
+          {props.going.length ? (
+            <ul className="space-y-1.5">
+              {props.going.map((a) => {
+                const m = a.userId ? byUser.get(a.userId) : undefined;
+                return (
+                  <li key={a.playerId} className="flex items-center gap-2 text-sm" title={a.userId ? undefined : "Not signed up here"}>
+                    <Face src={m?.image ?? null} name={a.name} color={m?.color ?? null} className="size-7" />
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {a.name}
+                      {a.playerId === props.myPlayerId && <span className="font-normal text-slate"> (you)</span>}
+                    </span>
+                    {a.guests ? <span className="tabular text-slate">+{a.guests}</span> : null}
+                  </li>
+                );
+              })}
+              {props.othersComing > 0 && <li className="pl-9 text-sm text-slate">and {props.othersComing} more, not named</li>}
+            </ul>
+          ) : (
+            <p className="text-sm text-slate">Nobody yet</p>
+          )}
+        </div>
+        <Group label={`Waiting for a seat · ${props.waitlist.length}`} people={props.waitlist} members={byUser} faded />
+        <Group label={`Maybe · ${props.maybe.length}`} people={props.maybe} members={byUser} faded />
+        <Group label={`Can't make it · ${props.declined.length}`} people={props.declined} members={byUser} faded />
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-3">
+      <div className="flex flex-col gap-3 border-t border-line pt-4 text-sm">
         <Stepper label="Others coming, not named" value={props.othersComing} max={20} disabled={pending} onChange={(n) => start(async () => void (await setOthersComing(props.nightId, n)))} />
         <ForSomeoneElse
           nightId={props.nightId}
@@ -134,18 +148,10 @@ export function People(props: {
   );
 }
 
-function Answered({ a, colors, faded }: { a: Attendee; colors: Record<string, MeepleColor | null>; faded?: boolean }) {
-  return (
-    <span className={clsx("inline-flex items-center gap-1", faded && "opacity-70")} title={a.userId ? undefined : "Not signed up here"}>
-      <PlayerChip name={a.guests ? `${a.name} +${a.guests}` : a.name} color={a.userId ? (colors[a.userId] ?? null) : null} />
-    </span>
-  );
-}
-
 function Stepper({ label, value, max, disabled, onChange }: { label: string; value: number; max: number; disabled: boolean; onChange: (n: number) => void }) {
   return (
     <div className="flex items-center gap-2">
-      <span>{label}</span>
+      <span className="flex-1">{label}</span>
       <button type="button" aria-label="One fewer" disabled={disabled || value === 0} onClick={() => onChange(value - 1)} className={buttonClass("secondary", "size-8 p-0")}>
         <Minus className="size-4" />
       </button>
@@ -213,7 +219,7 @@ function ForSomeoneElse({
         value={playerId}
         onChange={(e) => pick(Number(e.target.value))}
         aria-label="Answer for someone else"
-        className="rounded-md border border-line bg-table px-2 py-1"
+        className="w-full rounded-md border border-line bg-table px-2 py-1.5"
       >
         <option value={0}>Answer for someone else…</option>
         <option value={NEW}>Someone new…</option>
