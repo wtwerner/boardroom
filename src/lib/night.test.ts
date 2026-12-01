@@ -84,7 +84,7 @@ describe("scoreNight", () => {
     ]);
     // Jordan isn't coming, so their guess doesn't count
     expect(result[0].reasons.map((r) => r.text)).toEqual(["Suits Sam & Alex's taste", "Never played together"]);
-    expect(scoreNight({ ...base, games, taste: { 2: { a: guess(-0.5, 0.2) } } }).find((r) => r.game.id === 2)!.reasons[0]).toEqual({ text: "Not Sam's usual thing", tone: "bad" });
+    expect(scoreNight({ ...base, games, taste: { 2: { a: guess(-0.5, 0.2) } } }).find((r) => r.game.id === 2)!.reasons[0]).toEqual({ text: "Not Sam's usual thing", tone: "bad", taste: true });
   });
 
   it("marks a game down hard when someone coming is very unlikely to enjoy it", () => {
@@ -105,7 +105,7 @@ describe("scoreNight", () => {
     expect(reasons("guess", { 2: { a: 9 } })).toEqual(["Suits Alex's taste", "Sam rates it 9 on BGG", "Never played together"]);
     expect(reasons("bgg", { 2: { a: 9, b: 8.5 } })).toEqual(["Rated highly on BGG by Sam (9) & Alex (8.5)", "Never played together"]);
     const low = scoreNight({ ...base, games, taste: { 2: { a: { z: -0.8, chance: 0.2, from: "bgg" } } }, bggRatings: { 2: { a: 4 } } });
-    expect(low[0].reasons[0]).toEqual({ text: "Sam rates it 4 on BGG", tone: "bad" });
+    expect(low[0].reasons[0]).toEqual({ text: "Sam rates it 4 on BGG", tone: "bad", taste: true });
   });
 
   it("marks down a game BGG's voters advise against at this player count", () => {

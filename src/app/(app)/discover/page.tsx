@@ -14,7 +14,7 @@ import { bgaGameUrl } from "@/lib/bga";
 import { getBgaByBggId } from "@/lib/queries";
 import { type Candidate, MIN_EVIDENCE, getRecommendations } from "@/lib/recommend";
 import { describeTaste, saidVerb, sureness } from "@/lib/taste-words";
-import { TasteStrip, percent } from "@/components/taste-strip";
+import { TasteStrip, WhyPopover, percent } from "@/components/taste-strip";
 import { inSentence } from "@/lib/text";
 import { PRELAUNCH_LIST_URL, UPCOMING_GROUPS } from "@/lib/upcoming";
 import { HEAVY_WEIGHT } from "@/lib/tier";
@@ -65,7 +65,7 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
       <>
         {member && rec.group.buyList.length > 0 && (
           <Section title="Buy list" action={<span className="text-xs text-slate">most wanted first</span>}>
-            <PickGrid picks={rec.group.buyList} {...cardProps} mode="group" buyList />
+            <PickGrid picks={rec.group.buyList} list={`buy-${night}`} {...cardProps} mode="group" buyList />
           </Section>
         )}
 
@@ -75,7 +75,7 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
             <TextLink href="/plan">Plan</TextLink> picks for a particular event.
           </p>
           {n.shelf.length ? (
-            <PickGrid picks={n.shelf} {...cardProps} mode="group" owned />
+            <PickGrid picks={n.shelf} list={`shelf-${night}`} {...cardProps} mode="group" owned />
           ) : (
             <Empty>Nothing on the shelf suits {table} yet.</Empty>
           )}
@@ -88,7 +88,7 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
           </p>
           {member && <AddSuggestionForm />}
           {n.more.length ? (
-            <PickGrid picks={n.more} {...cardProps} mode="group" className="mt-4" />
+            <PickGrid picks={n.more} list={`more-${night}`} {...cardProps} mode="group" className="mt-4" />
           ) : (
             <Empty className="mt-4">
               Nothing yet. The nightly sync fills this from BGG.
@@ -117,7 +117,7 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
         {groups.length ? (
           groups.map((u) => (
             <Section key={u.kind} title={u.title}>
-              <PickGrid picks={rec.nights[night].upcoming[u.kind]} {...cardProps} mode="group" />
+              <PickGrid picks={rec.nights[night].upcoming[u.kind]} list={`${u.kind}-${night}`} {...cardProps} mode="group" />
             </Section>
           ))
         ) : (
@@ -149,7 +149,7 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
               buy list.
             </p>
             {rec.group.wanted.length ? (
-              <PickGrid picks={rec.group.wanted} {...cardProps} mode="group" />
+              <PickGrid picks={rec.group.wanted} list="wanted" {...cardProps} mode="group" />
             ) : (
               <Empty>Nothing yet: nobody&apos;s BGG wishlist has a game the group doesn&apos;t own, and the buy list is empty.</Empty>
             )}
@@ -159,15 +159,22 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
       you={
         !rec.me.enoughData ? (
           <Empty>
-            Rate or rank at least {MIN_EVIDENCE} games and this fills with picks for you. <TextLink href="/rankings/rate">Rate games</TextLink>
+            Rate or rank at least {MIN_EVIDENCE} games and this fills with picks for you. <TextLink href="/rankings/rate/quick">Quick rate</TextLink> asks about
+            the ones that help most.
           </Empty>
         ) : (
           <>
+            <p className="flex flex-wrap items-center gap-x-2 text-sm text-slate">
+              <span>
+                These rest on the {rec.evidence[me.id] ?? 0} games you&apos;ve rated, ranked or rated on BGG.
+              </span>
+              <TextLink href="/rankings/rate/quick">Sharpen them with Quick rate</TextLink>
+            </p>
             <Section title="More that fit you">
-              <PickGrid picks={rec.me.more} {...cardProps} mode="me" />
+              <PickGrid picks={rec.me.more} list="me-more" {...cardProps} mode="me" />
             </Section>
             <Section title="On the shelf, not played by you">
-              <PickGrid picks={rec.me.shelf} {...cardProps} mode="me" owned />
+              <PickGrid picks={rec.me.shelf} list="me-shelf" {...cardProps} mode="me" owned />
             </Section>
             <HowScored mode="me" />
           </>
@@ -180,17 +187,17 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
 /** `limited`: a casual account, which doesn't vote on the core group's buy list */
 type CardProps = { members: Member[]; meId: string; scoredIds: string[]; mode: "group" | "me"; bga: Awaited<ReturnType<typeof getBgaByBggId>>; limited?: boolean };
 
-function PickGrid({ picks, className, owned, buyList, ...card }: CardProps & { picks: Candidate[]; className?: string; owned?: boolean; buyList?: boolean }) {
+function PickGrid({ picks, className, owned, buyList, list, ...card }: CardProps & { picks: Candidate[]; className?: string; owned?: boolean; buyList?: boolean; /** Names this list, so each card's popover has an id of its own */ list: string }) {
   return (
     <ul className={clsx("grid gap-3 xl:grid-cols-2", className)}>
       {picks.map((c) => (
-        <PickCard key={c.game.id} c={c} owned={owned} buyList={buyList} {...card} />
+        <PickCard key={c.game.id} c={c} owned={owned} buyList={buyList} slot={`${list}-${c.game.id}`} {...card} />
       ))}
     </ul>
   );
 }
 
-function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limited }: CardProps & { c: Candidate; owned?: boolean; buyList?: boolean }) {
+function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limited, slot }: CardProps & { c: Candidate; owned?: boolean; buyList?: boolean; slot: string }) {
   const g = c.game;
   const onBga = bga.get(g.id);
   const nameOf = (id: string) => (id === meId ? "You" : (members.find((m) => m.id === id)?.name ?? "Someone"));
@@ -204,7 +211,7 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
       ? [...(mine?.reasons ?? [])]
           // The side the guess comes down on first: a 23% leads with why not
           .sort((a, b) => Number(b.tone === lean) - Number(a.tone === lean))
-          .slice(0, 3)
+          .slice(0, 2)
           .map((r) => ({ tone: r.tone, text: describeTaste(r, null, nameOf) }))
       : (() => {
           const ranked = scoredIds.map((id) => ({ id, fit: c.fits[id] })).sort((a, b) => b.fit.chance - a.fit.chance);
@@ -212,7 +219,7 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
           const top = ranked[0];
           const low = ranked[ranked.length - 1];
           return [
-            ...(top?.fit.reasons.filter((r) => r.tone === "good").slice(0, 2).map((r) => ({ tone: r.tone, text: describeTaste(r, who(top.id), nameOf) })) ?? []),
+            ...(top?.fit.reasons.filter((r) => r.tone === "good").slice(0, 1).map((r) => ({ tone: r.tone, text: describeTaste(r, who(top.id), nameOf) })) ?? []),
             ...(low && low !== top ? low.fit.reasons.filter((r) => r.tone === "bad").slice(0, 1).map((r) => ({ tone: r.tone, text: describeTaste(r, who(low.id), nameOf) })) : []),
           ];
         })();
@@ -262,6 +269,7 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
             <div className="shrink-0 text-right" title="The average of everyone's chances of enjoying it more than their usual game">
               <div className="font-display tabular text-2xl leading-none">{percent(c.group.chance)}</div>
               <div className="text-[0.7rem] text-slate">{c.group.of > 1 ? "likely to enjoy it" : "chance of a hit"}</div>
+              {counted.length > 1 && <WhyPopover id={slot} people={counted} fits={c.fits} meId={meId} />}
             </div>
           )}
           {mode === "me" && mine && scoredIds.includes(meId) && !c.unscored && (
@@ -272,6 +280,7 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
                 <>
                   <div className="font-display tabular text-2xl leading-none">{percent(mine.chance)}</div>
                   <div className="text-[0.7rem] text-slate">{sureness(mine.known)}</div>
+                  {counted.length > 1 && <WhyPopover id={slot} people={counted} fits={c.fits} meId={meId} label="Everyone" />}
                 </>
               )}
             </div>

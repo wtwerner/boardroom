@@ -3,6 +3,10 @@ import { formatBggRating } from "./bgg-ratings";
 import { groupRanking } from "./ranking";
 import { FACE_Z, rankZ } from "./taste-model";
 import { inSentence } from "./text";
+import type { SaidWords } from "./taste-words";
+
+/** One person's take on a game for the planner (getPlannerTaste): what they said, or the taste model's guess */
+export type PlannerTaste = { z: number; chance: number; from: "app" | "bgg" | "guess"; said?: SaidWords | null; known?: number };
 
 export type NightGame = {
   id: number;
@@ -62,7 +66,7 @@ export type NightInput = {
    * said, in the app or on BGG, or the taste model's guess. Someone missing from it counts by their
    * face and ranking alone, and a game nobody has played then has nothing to go on.
    */
-  taste?: Record<number, Record<string, { z: number; chance: number; from: "app" | "bgg" | "guess" }>>;
+  taste?: Record<number, Record<string, PlannerTaste>>;
   /** People's own BGG ratings by game, then user id: a guess that comes from one says so */
   bggRatings?: Record<number, Record<string, number>>;
   /** Plays people have logged on BGG, by game and then user id: someone who's played it elsewhere can teach it */
@@ -70,7 +74,8 @@ export type NightInput = {
   today: string; // YYYY-MM-DD
 };
 
-export type Reason = { text: string; tone: "good" | "bad" | "neutral" };
+/** `taste`: about how someone would take it, which the planner's line of faces also shows */
+export type Reason = { text: string; tone: "good" | "bad" | "neutral"; taste?: true };
 export type ScoredGame = { game: NightGame; score: number; reasons: Reason[] };
 
 /**
@@ -137,7 +142,8 @@ export function scoreNight(input: NightInput): ScoredGame[] {
     const lovers = ops.filter((o) => o.sentiment === "love").map((o) => input.names[o.userId]);
     const naysayers = ops.filter((o) => o.sentiment === "nope").map((o) => input.names[o.userId]);
     const desperate = ops.filter((o) => o.mustPlay).map((o) => input.names[o.userId]);
-    const keen = ops.filter((o) => o.wantToPlay).map((o) => input.names[o.userId]);
+    // A must-play says it more strongly: no need to say they want to play it too
+    const keen = ops.filter((o) => o.wantToPlay && !o.mustPlay).map((o) => input.names[o.userId]);
 
     for (const o of ops) {
       if (o.wantToPlay) score += 2;
@@ -145,9 +151,9 @@ export function scoreNight(input: NightInput): ScoredGame[] {
       if (o.mustPlay) score += 4;
     }
     if (desperate.length) reasons.push({ text: `🔥 ${list(desperate)} really want${desperate.length > 1 ? "" : "s"} to play it`, tone: "good" });
-    if (lovers.length) reasons.push({ text: `${list(lovers)} ${lovers.length > 1 ? "love" : "loves"} it`, tone: "good" });
+    if (lovers.length) reasons.push({ text: `${list(lovers)} ${lovers.length > 1 ? "love" : "loves"} it`, tone: "good", taste: true });
     if (keen.length) reasons.push({ text: `${list(keen)} want${keen.length > 1 ? "" : "s"} to play it`, tone: "good" });
-    if (naysayers.length) reasons.push({ text: `${list(naysayers)} would rather not`, tone: "bad" });
+    if (naysayers.length) reasons.push({ text: `${list(naysayers)} would rather not`, tone: "bad", taste: true });
 
     // Everyone coming, on one scale: what they said, else the taste model's guess
     const said = input.taste?.[game.id] ?? {};
@@ -165,19 +171,19 @@ export function scoreNight(input: NightInput): ScoredGame[] {
     const fromBgg = tastes.filter(([id, t]) => t.from === "bgg" && onBgg[id] !== undefined);
     const suits = guesses.filter(([, t]) => t.chance >= 0.65).map(([id]) => input.names[id]);
     const unlikely = guesses.filter(([, t]) => t.chance <= 0.35).map(([id]) => input.names[id]);
-    if (suits.length) reasons.push({ text: `Suits ${list(suits)}'s taste`, tone: "good" });
-    if (unlikely.length) reasons.push({ text: `Not ${list(unlikely)}'s usual thing`, tone: "bad" });
+    if (suits.length) reasons.push({ text: `Suits ${list(suits)}'s taste`, tone: "good", taste: true });
+    if (unlikely.length) reasons.push({ text: `Not ${list(unlikely)}'s usual thing`, tone: "bad", taste: true });
     const rated = (keep: (c: number) => boolean) => fromBgg.filter(([, t]) => keep(t.chance)).map(([id]) => ({ name: input.names[id], rating: formatBggRating(onBgg[id]) }));
     const high = rated((c) => c >= 0.65);
     const low = rated((c) => c <= 0.35);
-    if (high.length) reasons.push({ text: bggReason(high, "highly"), tone: "good" });
-    if (low.length) reasons.push({ text: bggReason(low, "low"), tone: "bad" });
+    if (high.length) reasons.push({ text: bggReason(high, "highly"), tone: "good", taste: true });
+    if (low.length) reasons.push({ text: bggReason(low, "low"), tone: "bad", taste: true });
 
     // Where the people coming rank it, for the label (the points are in their taste above)
     const rank = rankPoints.get(game.id);
     if (rank !== undefined) {
-      if (rank >= 75) reasons.push({ text: "High in your rankings", tone: "good" });
-      else if (rank <= 25) reasons.push({ text: "Low in your rankings", tone: "bad" });
+      if (rank >= 75) reasons.push({ text: "High in your rankings", tone: "good", taste: true });
+      else if (rank <= 25) reasons.push({ text: "Low in your rankings", tone: "bad", taste: true });
     }
 
     if (game.bestPlayers?.includes(input.playerCount)) {

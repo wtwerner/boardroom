@@ -86,6 +86,9 @@ async function Welcome() {
           <Link href="/rankings/rate" className={buttonClass(status.rateDone || fromBgg > 0 ? "secondary" : "primary")}>
             Rate games
           </Link>
+          <Link href="/rankings/rate/quick" className={buttonClass("ghost")}>
+            Quick rate games played elsewhere
+          </Link>
         </div>
       </>
     ),

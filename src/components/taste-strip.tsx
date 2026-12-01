@@ -2,7 +2,7 @@ import clsx from "clsx";
 import type { MeepleColor } from "@/db/enums";
 import { Face } from "@/components/ui";
 import type { MemberFit } from "@/lib/recommend";
-import { saidVerb, sureness } from "@/lib/taste-words";
+import { describeTaste, saidVerb, sureness } from "@/lib/taste-words";
 
 type Person = { id: string; name: string; image: string | null; color: MeepleColor | null };
 
@@ -88,4 +88,73 @@ export function dodge(xs: number[], gap: number): number[] {
   for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i], out[i - 1] + gap);
   for (let i = out.length - 1; i >= 0; i--) out[i] = Math.min(out[i], i === out.length - 1 ? 100 : out[i + 1] - gap);
   return out.map((x) => Math.max(0, Math.min(100, x)));
+}
+
+/**
+ * "Why?": everyone's take on one game in a popover, for anyone who wants more than the card says.
+ * Each person: what they said, or the model's guess, how sure it is and its main reason. Native
+ * popover, placed by CSS anchor positioning where the browser has it and centered where it doesn't.
+ */
+export function WhyPopover({
+  id,
+  people,
+  fits,
+  meId,
+  label = "Why?",
+}: {
+  id: string;
+  people: Person[];
+  fits: Record<string, MemberFit>;
+  meId?: string;
+  label?: string;
+}) {
+  const nameOf = (uid: string) => (uid === meId ? "You" : (people.find((p) => p.id === uid)?.name ?? "Someone"));
+  const rows = people.filter((p) => fits[p.id]).sort((a, b) => fits[b.id].chance - fits[a.id].chance);
+  const anchor = `--why-${id}`;
+  return (
+    <>
+      <button
+        type="button"
+        popoverTarget={`why-${id}`}
+        className="text-[0.7rem] text-accent underline-offset-4 hover:underline"
+        style={{ anchorName: anchor } as React.CSSProperties}
+      >
+        {label}
+      </button>
+      <div
+        id={`why-${id}`}
+        popover="auto"
+        className="why-popover m-0 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-card p-3 text-left text-sm text-ink shadow-lg"
+        style={{ positionAnchor: anchor } as React.CSSProperties}
+      >
+        <ul className="space-y-2.5">
+          {rows.map((p) => {
+            const f = fits[p.id];
+            const you = p.id === meId;
+            const why = f.said ? null : f.reasons.find((r) => r.tone === (f.chance >= 0.5 ? "good" : "bad"));
+            return (
+              <li key={p.id} className="flex gap-2">
+                <Face src={p.image} name={p.name} color={p.color} className="mt-0.5 size-5" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between gap-2">
+                    <span className="font-medium">{you ? "You" : p.name}</span>
+                    <span className="tabular shrink-0 text-slate">{f.said ? saidVerb(f.said, you, true) : percent(f.chance)}</span>
+                  </div>
+                  {!f.said && (
+                    <p className="text-xs text-slate">
+                      {sureness(f.known)}
+                      {why && <>: {describeTaste(why, you ? null : p.name, nameOf)}</>}
+                    </p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-3 border-t border-line pt-2 text-xs text-slate">
+          A percentage is the chance they&apos;d enjoy it more than their usual game; what someone has said shows instead.
+        </p>
+      </div>
+    </>
+  );
 }

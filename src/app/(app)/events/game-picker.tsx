@@ -10,8 +10,9 @@ import { type NightGame, type NightInput, type NightOpinion, scoreNight } from "
 import { BggMatches } from "@/components/bgg-search";
 import { GameCover, Meeple, buttonClass, playerRange, playtime } from "@/components/ui";
 import { inSentence } from "@/lib/text";
+import { TasteStrip, WhyPopover } from "@/components/taste-strip";
 
-type Member = { id: string; name: string; color: MeepleColor | null };
+type Member = { id: string; name: string; color: MeepleColor | null; image?: string | null };
 type Game = NightGame & { thumbnail: string | null };
 
 const TIMES = [
@@ -207,9 +208,8 @@ export function GamePicker(props: {
       <div className="min-w-0 space-y-6">
         {scored.length > 0 && (
           <p className="text-sm text-slate">
-            Ordered by what the people coming have said (ratings, want to play, 🔥 must play, rankings), with their taste filling in
-            games they haven&apos;t rated. Best at this player count helps; played in the last month, or a &ldquo;not for me&rdquo;,
-            drops it. Legacy games are left out.
+            Best first for who&apos;s coming: how much each would enjoy it (the line of faces, from what they&apos;ve said or a guess),
+            🔥 must-plays and want-to-plays, then the player count and how recently it was played. Legacy games are left out.
             {props.night === "casual" && ` Only ${inSentence(props.nightName)} plays count here, its regulars get a nudge, and a game nobody coming has played drops, since someone has to teach it.`}{" "}
             {props.explain !== false && (
               <Link href="/about#plan" className="font-medium text-accent underline-offset-4 hover:underline">
@@ -229,6 +229,17 @@ export function GamePicker(props: {
           <ol className="space-y-2" aria-label="Best fits">
             {scored.slice(0, 12).map(({ game, reasons }, i) => {
               const g = gameById.get(game.id)!;
+              // Who's coming, where they'd sit on this game: the line of faces says it, so the chips keep to the rest
+              const takes = props.taste[game.id] ?? {};
+              const coming = props.members.filter((m) => present.has(m.id) && takes[m.id]).map((m) => ({ ...m, image: m.image ?? null }));
+              const fits = Object.fromEntries(
+                coming.map((m) => {
+                  const t = takes[m.id];
+                  return [m.id, { chance: t.chance, z: t.z, said: t.said ?? (t.from === "guess" ? null : { sentiment: null, bgg: null, rank: null }), known: t.known ?? 1, reasons: [] }];
+                }),
+              );
+              const strip = coming.length > 1;
+              const chips = strip ? reasons.filter((r) => !r.taste) : reasons;
               return (
                 <li key={game.id} className={clsx("flex items-start gap-2 rounded-xl border bg-card p-3 pr-2 has-[a:hover]:border-ink/40", i === 0 ? "border-ink/60" : "border-line")}>
                   <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -246,9 +257,15 @@ export function GamePicker(props: {
                       {props.night === "casual" && (
                         <Copies nightId={props.nightId} gameId={game.id} owners={owners(g.ownerIds, names, present)} meId={props.meId} onList={Boolean(props.onNight[game.id])} className="mt-0.5" />
                       )}
-                      {reasons.length > 0 && (
+                      {strip && (
+                        <div className="mt-1.5 flex items-end gap-3">
+                          <TasteStrip people={coming} fits={fits} meId={props.meId} gap={10} className="max-w-64" />
+                          <WhyPopover id={`plan-${game.id}`} people={coming} fits={fits} meId={props.meId} label="Who" />
+                        </div>
+                      )}
+                      {chips.length > 0 && (
                         <ul className="mt-1.5 flex flex-wrap gap-1">
-                          {reasons.map((r) => (
+                          {chips.map((r) => (
                             <li
                               key={r.text}
                               className={clsx(

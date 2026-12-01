@@ -39,7 +39,7 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
   if (counted.length < 2) {
     return (
       <Empty>
-        Group taste needs at least two people with {MIN_EVIDENCE}+ games rated or ranked. <TextLink href="/rankings/rate">Rate games</TextLink>
+        Group taste needs at least two people with {MIN_EVIDENCE}+ games rated or ranked. <TextLink href="/rankings/rate/quick">Quick rate</TextLink>
       </Empty>
     );
   }

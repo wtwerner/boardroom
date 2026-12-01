@@ -113,7 +113,7 @@ async function Rankings({ searchParams }: { searchParams: PageProps<"/rankings">
                   <th className="py-2 pr-2 pl-3 font-medium">#</th>
                   <th className="py-2 pr-2 font-medium">Game</th>
                   {voters.map((v) => (
-                    <th key={v.id} className="px-1.5 py-2 text-center font-medium">
+                    <th key={v.id} className="hidden px-1.5 py-2 text-center font-medium md:table-cell">
                       <span className="inline-flex flex-col items-center gap-0.5">
                         <Meeple color={v.color} />
                         <span className="max-w-14 truncate">{v.name}</span>
@@ -134,11 +134,19 @@ async function Rankings({ searchParams }: { searchParams: PageProps<"/rankings">
                       </Link>
                     </td>
                     {voters.map((v) => (
-                      <td key={v.id} className="tabular px-1.5 py-2 text-center text-slate">
+                      <td key={v.id} className="tabular hidden px-1.5 py-2 text-center text-slate md:table-cell">
                         {r.positions[v.id] !== undefined ? r.positions[v.id] + 1 : ""}
                       </td>
                     ))}
-                    <td className="tabular py-2 pr-3 pl-2 text-right font-semibold">{r.points}%</td>
+                    <td
+                      className="py-2 pr-3 pl-2 text-right"
+                      title={voters.flatMap((v) => (r.positions[v.id] !== undefined ? [`${v.name} #${r.positions[v.id] + 1}`] : [])).join(", ")}
+                    >
+                      <span className="tabular font-semibold">{r.points}%</span>
+                      <span className="mt-1 ml-auto block h-1 w-16 overflow-hidden rounded-full bg-line" aria-hidden>
+                        <span className="block h-full rounded-full bg-felt" style={{ width: `${r.points}%` }} />
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
