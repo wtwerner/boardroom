@@ -168,7 +168,9 @@ export const HYPER: Hyper = {
   own: 0.35,
   item: 0.3,
   noise: 0.45,
-  kinds: { mechanic: 0.125, category: 0.06, designer: 0.15, family: 0.06, subdomain: 0, weight: 0.24, quality: 0.1, crowd: 0.3 },
+  // BGG's crowd (crowd.ts) is off: on the group's data, with 160 sampled raters, it didn't improve the
+  // guesses (pnpm eval:taste, BLENDS=…), though it powers a game's "Fans also rate highly". Measure again as the sample grows.
+  kinds: { mechanic: 0.125, category: 0.06, designer: 0.15, family: 0.06, subdomain: 0, weight: 0.24, quality: 0.1, crowd: 0 },
   weightScale: 0.3,
 };
 

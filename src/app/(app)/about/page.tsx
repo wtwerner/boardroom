@@ -159,8 +159,9 @@ async function About() {
               faces, where a game sits in their ranking, and their own BGG ratings. From that, a model (a Gaussian process, the statistics
               behind many recommenders) guesses each game from four things together: what the whole group tends to like, what that person
               likes on top of it, what the others think of that very game, and BGG&apos;s rating. Games count as alike by their mechanics,
-              categories, designers, themes and weight, and by BGG&apos;s crowd: a sample of BGG players shows which games the same people rate
-              highly together (the same sample gives a game&apos;s page its <em>Fans also rate highly</em>). Someone with only a few ratings leans on the group; the more they rate, the more it&apos;s
+              categories, designers, themes and weight. A sample of BGG players, showing which games the same people rate highly together,
+              gives a game&apos;s page its <em>Fans also rate highly</em>; it doesn&apos;t sway the percentages, since on the group&apos;s own
+              ratings it didn&apos;t make them any better. Someone with only a few ratings leans on the group; the more they rate, the more it&apos;s
               theirs.
             </p>
             <p>

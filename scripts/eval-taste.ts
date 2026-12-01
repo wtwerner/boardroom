@@ -11,6 +11,7 @@
  * each kind of feature in turn; MODE=tune searches for better settings for taste-model's HYPER.
  */
 import { createClient } from "@libsql/client";
+import { crowdSimilarity } from "../src/lib/crowd";
 import type { Sentiment } from "../src/db/enums";
 import { type GameFacts, HYPER, type Hyper, type Said, fitTaste, personalScales, predict, qualityZ, saidZ } from "../src/lib/taste-model";
 
@@ -102,7 +103,10 @@ async function main() {
 
   type Row = { user: string; game: number; truth: number; othersRated: boolean; inApp: boolean; scores: Record<string, { score: number; p?: number }> };
 
-  function run(hyper: Hyper, methods = new Set(["bgg", "others", "new"]), folds = 5) {
+  /** How much of the crowd's guess to add to the model's, to compare */
+const BLENDS = (process.env.BLENDS ?? "").split(",").filter(Boolean).map(Number);
+
+function run(hyper: Hyper, methods = new Set(["bgg", "others", "new"]), folds = 5) {
     const rows: Row[] = [];
     for (const u of members) {
       const mine = shuffle(all.filter((s) => s.userId === u).map((s) => s.gameId), 7);
@@ -122,6 +126,23 @@ async function main() {
           }
           scores.bgg = { score: qualityZ(game) ?? 0 };
           scores.others = { score: others.length ? others.reduce((a, b) => a + b, 0) / others.length : 0 };
+          // The crowd's guess: their own ratings of the games BGG's crowd rates most like this one
+          const mineTrain = train.filter((s) => s.userId === u && s.gameId !== g);
+          const v = games.get(g)?.crowdVector;
+          let num = 0;
+          let den = 0;
+          if (v) {
+            for (const o of mineTrain) {
+              const w = games.get(o.gameId)?.crowdVector;
+              if (!w) continue;
+              const sim = crowdSimilarity(v, w);
+              if (sim <= 0.1) continue;
+              num += sim * saidZ(o, trainScales.get(u)!)!;
+              den += sim;
+            }
+          }
+          scores.crowd = { score: den ? num / den : 0 };
+          if (scores.new) for (const a of BLENDS) scores[`new+crowd×${a}`] = { score: scores.new.score + a * scores.crowd.score };
           rows.push({ user: u, game: g, truth: truth.get(`${u}:${g}`)!, othersRated: others.length > 0, inApp: inApp.has(`${u}:${g}`), scores });
         }
       }
