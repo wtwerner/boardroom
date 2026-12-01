@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { Minus, Plus } from "lucide-react";
 import clsx from "clsx";
 import type { MeepleColor, RsvpStatus } from "@/db/enums";
@@ -8,6 +8,7 @@ import type { Attendee } from "@/lib/rsvp";
 import { MAX_GUESTS } from "@/lib/rsvp";
 import { serverPeopleFor, setOthersComing, setRsvp } from "@/app/actions";
 import { PlayerChip, buttonClass } from "@/components/ui";
+import { AnswerChoice } from "@/components/rsvp-buttons";
 
 type Member = { id: string; name: string; color: MeepleColor | null; playerName: string | null };
 type Player = { id: number; name: string; label?: string };
@@ -57,36 +58,28 @@ export function People(props: {
   const myStatus: RsvpStatus | null = !mine ? null : props.going.includes(mine) || waiting ? "going" : props.maybe.includes(mine) ? "maybe" : "declined";
   const count = props.going.length + props.guests;
 
+  // My answer shows the moment it's tapped; the page catches up once it's saved
+  const [shownStatus, setShownStatus] = useOptimistic<RsvpStatus | null>(myStatus);
   const answer = (status: RsvpStatus | null, opts?: { guests?: number; playerId?: number; name?: string; isNew?: boolean; discordId?: string }) =>
     start(async () => {
+      // My own answer (not someone else's) shows the moment it's tapped
+      if (!opts?.playerId && opts?.name === undefined && !opts?.discordId) setShownStatus(status);
       const res = await setRsvp(props.nightId, status, opts);
       setError(res.ok ? null : res.error);
     });
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 font-semibold">Are you coming?</span>
-        {ANSWERS.map((a) => (
-          <button
-            key={a.status}
-            type="button"
-            disabled={pending}
-            aria-pressed={myStatus === a.status}
-            onClick={() => answer(myStatus === a.status ? null : a.status)}
-            className={buttonClass(myStatus === a.status ? "primary" : "secondary", "px-3 py-1.5 text-xs")}
-          >
-            {a.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <h2 className="font-wide basis-full text-lg sm:basis-auto">Are you coming?</h2>
+        <AnswerChoice
+          wide
+          value={shownStatus}
+          disabled={pending}
+          onChange={(status) => answer(status)}
+        />
         {mine && myStatus !== "declined" && (
-          <Stepper
-            label="Bringing"
-            value={mine.guests ?? 0}
-            max={MAX_GUESTS}
-            disabled={pending}
-            onChange={(guests) => answer(myStatus, { guests })}
-          />
+          <Stepper label="Bringing" value={mine.guests ?? 0} max={MAX_GUESTS} disabled={pending} onChange={(guests) => answer(myStatus, { guests })} />
         )}
       </div>
       {waiting && <p className="text-slate">Every seat&apos;s taken, so you&apos;re in line for one. If someone drops out, you&apos;re going.</p>}

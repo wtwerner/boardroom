@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useDeferredValue, useMemo, useState, useTransition } from "react";
-import { Check, Minus, Plus, Search } from "lucide-react";
+import { Check, Minus, Plus, Search, SlidersHorizontal } from "lucide-react";
 import clsx from "clsx";
 import type { MeepleColor, Night } from "@/db/enums";
 import { type ActionResult, addGameToNight, askToBring } from "@/app/actions";
@@ -11,6 +11,7 @@ import { BggMatches } from "@/components/bgg-search";
 import { GameCover, Meeple, buttonClass, playerRange, playtime } from "@/components/ui";
 import { inSentence } from "@/lib/text";
 import { TasteStrip, WhyPopover } from "@/components/taste-strip";
+import { SheetButton } from "@/components/sheet";
 
 type Member = { id: string; name: string; color: MeepleColor | null; image?: string | null };
 type Game = NightGame & { thumbnail: string | null };
@@ -19,7 +20,7 @@ const TIMES = [
   { label: "2 hours", value: 120 },
   { label: "3 hours", value: 180 },
   { label: "4 hours", value: 240 },
-  { label: "All evening", value: null },
+  { label: "No limit", value: null },
 ] as const;
 
 const WEIGHTS = [
@@ -106,111 +107,133 @@ export function GamePicker(props: {
     setPresent(next);
   };
 
+  const filters = (
+    <div className="space-y-6">
+      <fieldset>
+        <legend className="mb-2 text-sm font-semibold">Who&apos;s coming?</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {props.members.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-pressed={present.has(m.id)}
+              onClick={() => toggle(m.id)}
+              className={clsx(
+                "inline-flex items-center gap-1.5 rounded-full border py-1.5 pr-3 pl-2 text-sm",
+                present.has(m.id) ? "border-ink/70 bg-felt-soft font-medium" : "border-line text-slate line-through decoration-slate/60",
+              )}
+            >
+              <Meeple color={m.color} />
+              {m.name}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex items-center gap-2 text-sm">
+          <span className="flex-1">Others coming</span>
+          <button
+            type="button"
+            aria-label="One fewer"
+            disabled={others === 0}
+            onClick={() => setOthers(others - 1)}
+            className={buttonClass("secondary", "size-8 p-0")}
+          >
+            <Minus className="size-4" />
+          </button>
+          <span className="tabular w-5 text-center font-medium" aria-live="polite">{others}</span>
+          <button
+            type="button"
+            aria-label="One more"
+            disabled={others >= 10}
+            onClick={() => setOthers(others + 1)}
+            className={buttonClass("secondary", "size-8 p-0")}
+          >
+            <Plus className="size-4" />
+          </button>
+        </div>
+        <p className="mt-2 text-sm text-slate">
+          {playerCount} {playerCount === 1 ? "player" : "players"} at the table{props.going && ", starting from who's going"}
+        </p>
+      </fieldset>
+
+      <fieldset>
+        <legend className="mb-2 text-sm font-semibold">How meaty?</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {WEIGHTS.map((w) => (
+            <button
+              key={w.label}
+              type="button"
+              aria-pressed={weight === w}
+              onClick={() => setWeight(w)}
+              className={clsx(
+                "rounded-full border px-3 py-1.5 text-sm",
+                weight === w ? "border-ink/80 bg-felt text-felt-ink shadow-token" : "border-line bg-card",
+              )}
+            >
+              {w.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend className="mb-2 text-sm font-semibold">How long have we got?</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {TIMES.map((t) => (
+            <button
+              key={t.label}
+              type="button"
+              aria-pressed={minutes === t.value}
+              onClick={() => setMinutes(t.value)}
+              className={clsx(
+                "rounded-full border px-3 py-1.5 text-sm",
+                minutes === t.value ? "border-ink/80 bg-felt text-felt-ink shadow-token" : "border-line bg-card",
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={ownedOnly} onChange={(e) => setOwnedOnly(e.target.checked)} className="mt-0.5 size-4 accent-[var(--felt)]" />
+        Only games someone coming owns
+      </label>
+      <label className="-mt-3 flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={newOnly} onChange={(e) => setNewOnly(e.target.checked)} className="mt-0.5 size-4 accent-[var(--felt)]" />
+        Only games nobody coming has played with the group
+      </label>
+    </div>
+  );
+  // What the filters are set to, in a line: the button that opens them on phones says it
+  const summary = [
+    `${playerCount} ${playerCount === 1 ? "player" : "players"}`,
+    weight.label === "Any" ? "any weight" : weight.label.toLowerCase(),
+    TIMES.find((t) => t.value === minutes)?.label.toLowerCase(),
+  ].join(" · ");
+
   return (
-    <div className="grid gap-10 lg:grid-cols-[18rem_1fr]">
-      <div className="space-y-6">
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold">Who&apos;s coming?</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {props.members.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                aria-pressed={present.has(m.id)}
-                onClick={() => toggle(m.id)}
-                className={clsx(
-                  "inline-flex items-center gap-1.5 rounded-full border py-1.5 pr-3 pl-2 text-sm",
-                  present.has(m.id) ? "border-ink/70 bg-felt-soft font-medium" : "border-line text-slate line-through decoration-slate/60",
-                )}
-              >
-                <Meeple color={m.color} />
-                {m.name}
-              </button>
-            ))}
-          </div>
-          <div className="mt-3 flex items-center gap-2 text-sm">
-            <span className="flex-1">Others coming</span>
-            <button
-              type="button"
-              aria-label="One fewer"
-              disabled={others === 0}
-              onClick={() => setOthers(others - 1)}
-              className={buttonClass("secondary", "size-8 p-0")}
-            >
-              <Minus className="size-4" />
-            </button>
-            <span className="tabular w-5 text-center font-medium" aria-live="polite">{others}</span>
-            <button
-              type="button"
-              aria-label="One more"
-              disabled={others >= 10}
-              onClick={() => setOthers(others + 1)}
-              className={buttonClass("secondary", "size-8 p-0")}
-            >
-              <Plus className="size-4" />
-            </button>
-          </div>
-          <p className="mt-2 text-sm text-slate">
-            {playerCount} {playerCount === 1 ? "player" : "players"} at the table{props.going && ", starting from who's going"}
-          </p>
-        </fieldset>
+    <div className="grid gap-6 lg:grid-cols-[18rem_1fr] lg:gap-10">
+      <div className="max-lg:hidden">{filters}</div>
+      <SheetButton
+        title="Who's playing, and for how long"
+        className="flex w-full items-center gap-3 rounded-lg border border-line bg-card px-3 py-2.5 text-left text-sm lg:hidden"
+        label={
+          <>
+            <SlidersHorizontal className="size-4 shrink-0 text-slate" aria-hidden />
+            <span className="min-w-0 flex-1 truncate">{summary}</span>
+            <span className="font-medium text-accent">Change</span>
+          </>
+        }
+      >
+        {filters}
+      </SheetButton>
 
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold">How meaty?</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {WEIGHTS.map((w) => (
-              <button
-                key={w.label}
-                type="button"
-                aria-pressed={weight === w}
-                onClick={() => setWeight(w)}
-                className={clsx(
-                  "rounded-full border px-3 py-1.5 text-sm",
-                  weight === w ? "border-ink/80 bg-felt text-felt-ink shadow-token" : "border-line bg-card",
-                )}
-              >
-                {w.label}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold">How long have we got?</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {TIMES.map((t) => (
-              <button
-                key={t.label}
-                type="button"
-                aria-pressed={minutes === t.value}
-                onClick={() => setMinutes(t.value)}
-                className={clsx(
-                  "rounded-full border px-3 py-1.5 text-sm",
-                  minutes === t.value ? "border-ink/80 bg-felt text-felt-ink shadow-token" : "border-line bg-card",
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" checked={ownedOnly} onChange={(e) => setOwnedOnly(e.target.checked)} className="mt-0.5 size-4 accent-[var(--felt)]" />
-          Only games someone coming owns
-        </label>
-        <label className="-mt-3 flex items-start gap-2 text-sm">
-          <input type="checkbox" checked={newOnly} onChange={(e) => setNewOnly(e.target.checked)} className="mt-0.5 size-4 accent-[var(--felt)]" />
-          Only games nobody coming has played with the group
-        </label>
-      </div>
-
-      <div className="min-w-0 space-y-6">
+      <div className="min-w-0 space-y-4">
         {scored.length > 0 && (
           <p className="text-sm text-slate">
-            Best first for who&apos;s coming: how much each would enjoy it (the line of faces, from what they&apos;ve said or a guess),
-            🔥 must-plays and want-to-plays, then the player count and how recently it was played. Legacy games are left out.
-            {props.night === "casual" && ` Only ${inSentence(props.nightName)} plays count here, its regulars get a nudge, and a game nobody coming has played drops, since someone has to teach it.`}{" "}
+            Best first for who&apos;s coming: how much each would enjoy it, their votes, the player count and how long since it was played.
+            {props.night === "casual" && ` Only ${inSentence(props.nightName)} plays count, and a game nobody coming has played drops, since someone has to teach it.`}{" "}
             {props.explain !== false && (
               <Link href="/about#plan" className="font-medium text-accent underline-offset-4 hover:underline">
                 The points
@@ -259,7 +282,7 @@ export function GamePicker(props: {
                       )}
                       {strip && (
                         <div className="mt-1.5 flex items-end gap-3">
-                          <TasteStrip people={coming} fits={fits} meId={props.meId} gap={10} className="max-w-64" />
+                          <TasteStrip people={coming} fits={fits} meId={props.meId} gap={10} labels={i === 0} className="max-w-64" />
                           <WhyPopover id={`plan-${game.id}`} people={coming} fits={fits} meId={props.meId} label="Who" />
                         </div>
                       )}
