@@ -6,7 +6,7 @@ import { Check, Minus, Plus, Search, SlidersHorizontal } from "lucide-react";
 import clsx from "clsx";
 import type { MeepleColor, Night } from "@/db/enums";
 import { type ActionResult, addGameToNight, askToBring } from "@/app/actions";
-import { type NightGame, type NightInput, type NightOpinion, scoreNight } from "@/lib/night";
+import { type NightGame, type NightInput, type NightOpinion, type Reason, scoreNight, sharedReasons } from "@/lib/night";
 import { BggMatches } from "@/components/bgg-search";
 import { GameCover, Meeple, buttonClass, playerRange, playtime } from "@/components/ui";
 import { inSentence } from "@/lib/text";
@@ -99,6 +99,12 @@ export function GamePicker(props: {
       }),
     [props.games, props.opinions, props.rankings, props.taste, props.bggRatings, props.bggPlays, present, names, playerCount, minutes, weight, ownedOnly, newOnly, props.night, props.nightName, props.today],
   );
+
+  const shown = scored.slice(0, 12);
+  // What the whole list has in common (the player count it's best at, say) is said once above it, and
+  // what most of it has is quieter on each card. Only labels about the game: what people think of it differs
+  const shared = sharedReasons(shown.map((s) => s.reasons.filter((r) => !r.taste)));
+  const every = new Set(shared.every.map((r) => r.text));
 
   const toggle = (id: string) => {
     const next = new Set(present);
@@ -249,8 +255,15 @@ export function GamePicker(props: {
             {ownedOnly ? ", or games nobody coming owns" : ""}.
           </p>
         ) : (
+          <>
+          {shared.every.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 text-sm text-slate">
+              All of these:
+              <ReasonChips reasons={shared.every} />
+            </div>
+          )}
           <ol className="space-y-2" aria-label="Best fits">
-            {scored.slice(0, 12).map(({ game, reasons }, i) => {
+            {shown.map(({ game, reasons }, i) => {
               const g = gameById.get(game.id)!;
               // Who's coming, where they'd sit on this game: the line of faces says it, so the chips keep to the rest
               const takes = props.taste[game.id] ?? {};
@@ -262,7 +275,7 @@ export function GamePicker(props: {
                 }),
               );
               const strip = coming.length > 1;
-              const chips = strip ? reasons.filter((r) => !r.taste) : reasons;
+              const chips = (strip ? reasons.filter((r) => !r.taste) : reasons).filter((r) => !every.has(r.text));
               return (
                 <li key={game.id} className={clsx("flex items-start gap-2 rounded-xl border bg-card p-3 pr-2 has-[a:hover]:border-ink/40", i === 0 ? "border-ink/60" : "border-line")}>
                   <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -286,23 +299,7 @@ export function GamePicker(props: {
                           <WhyPopover id={`plan-${game.id}`} people={coming} fits={fits} meId={props.meId} label="Who" />
                         </div>
                       )}
-                      {chips.length > 0 && (
-                        <ul className="mt-1.5 flex flex-wrap gap-1">
-                          {chips.map((r) => (
-                            <li
-                              key={r.text}
-                              className={clsx(
-                                "rounded-full px-2 py-0.5 text-xs",
-                                r.tone === "good" && "bg-meeple-green/15 text-ink",
-                                r.tone === "bad" && "bg-meeple-red/12 text-ink",
-                                r.tone === "neutral" && "bg-line/60 text-ink",
-                              )}
-                            >
-                              {r.text}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                      {chips.length > 0 && <ReasonChips reasons={chips} quiet={shared.most} className="mt-1.5" />}
                     </div>
                   </div>
                   <NightButton nightId={props.nightId} gameId={game.id} night={props.night} status={props.onNight[game.id]} owners={owners(g.ownerIds, names, present)} meId={props.meId} />
@@ -310,9 +307,32 @@ export function GamePicker(props: {
               );
             })}
           </ol>
+          </>
         )}
       </div>
     </div>
+  );
+}
+
+/** A game's labels, tinted by whether they count for or against it; `quiet` ones (on most of the list) in plain text */
+function ReasonChips({ reasons, quiet, className }: { reasons: Reason[]; quiet?: Set<string>; className?: string }) {
+  return (
+    <ul className={clsx("flex flex-wrap gap-1", className)}>
+      {reasons.map((r) => (
+        <li
+          key={r.text}
+          className={clsx(
+            "rounded-full py-0.5 text-xs",
+            quiet?.has(r.text) ? "px-1 text-slate" : "px-2 text-ink",
+            !quiet?.has(r.text) && r.tone === "good" && "bg-meeple-green/15",
+            !quiet?.has(r.text) && r.tone === "bad" && "bg-meeple-red/12",
+            !quiet?.has(r.text) && r.tone === "neutral" && "bg-line/60",
+          )}
+        >
+          {r.text}
+        </li>
+      ))}
+    </ul>
   );
 }
 

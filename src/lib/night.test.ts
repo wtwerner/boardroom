@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type NightGame, type NightInput, scoreNight } from "./night";
+import { type NightGame, type NightInput, scoreNight, sharedReasons } from "./night";
 
 const game = (over: Partial<NightGame> & Pick<NightGame, "id" | "name">): NightGame => ({
   minPlayers: 2,
@@ -229,5 +229,23 @@ describe("scoreNight", () => {
     });
     expect(result.map((r) => r.game.name)).toEqual(["Older", "Recent"]);
     expect(result[1].reasons[0].text).toBe("Played 4 days ago");
+  });
+});
+
+describe("sharedReasons", () => {
+  const best = { text: "Best at 4", tone: "good" } as const;
+  const fresh = { text: "Never played together", tone: "neutral" } as const;
+  const loves = { text: "Sam loves it", tone: "good", taste: true } as const;
+
+  it("says a label on every game once, and marks one on most of them", () => {
+    const { every, most } = sharedReasons([[best, loves, fresh], [best, fresh], [best, fresh], [best], [best, fresh]]);
+    expect(every).toEqual([best]);
+    expect([...most]).toEqual(["Never played together"]);
+  });
+
+  it("leaves a short list alone, where nothing repeats much", () => {
+    const { every, most } = sharedReasons([[best], [best]]);
+    expect(every).toEqual([]);
+    expect(most.size).toBe(0);
   });
 });
