@@ -34,7 +34,7 @@ import { TIER_LABEL, TIER_TAG } from "@/lib/tier";
 import { listNames } from "@/lib/discord-components";
 import { setupProgress, setupSteps } from "@/lib/setup";
 import { getSiteSetup } from "@/lib/site-setup-store";
-import { tierHref } from "./rankings/tabs";
+import { rankingsHref, tierHref } from "./rankings/tabs";
 import { EmailPrompt } from "./email-prompt";
 import { inSentence } from "@/lib/text";
 
@@ -199,7 +199,7 @@ function ForYou({ todos }: { todos: Todo[] }) {
   return (
     <section aria-labelledby="for-you">
       <h2 id="for-you" className="font-wide mb-3 text-lg">
-        For you
+        To do
       </h2>
       <Panel className="divide-y divide-line">
         {todos.map(({ key, icon: Icon, title, detail, action }) => (
@@ -250,7 +250,7 @@ function setupTodos(status: SetupStatus, toRank: Awaited<ReturnType<typeof getNe
       icon: ListOrdered,
       title: `New to rank: ${toRank.length > 3 ? `${shown.join(", ")} and ${toRank.length - 3} more` : listNames(shown)}`,
       detail: `You played ${one ? "it" : "the last one"} ${formatDate(latest.lastPlayed, { weekday: "long", month: "short", day: "numeric" })}. A few “this or that?” questions place ${one ? "it" : "them"}.`,
-      action: <Link href={tierHref("/rankings", latest.tier)} className={buttonClass("primary", "py-1.5")}>Rank {one ? "it" : "them"}</Link>,
+      action: <Link href={tierHref("/rankings/mine", latest.tier)} className={buttonClass("primary", "py-1.5")}>Rank {one ? "it" : "them"}</Link>,
     },
   ];
 }
@@ -297,8 +297,8 @@ function prepTodos(nights: NightDetail[], me: CurrentUser): Todo[] {
         key: `prep-${n.id}`,
         icon: BookOpen,
         title: `Read up on ${chosen.game.name}`,
-        detail: `Locked in for ${when}. The event's page has the rules and teach videos.`,
-        action: <Link href={`/events/${n.id}`} className={buttonClass("secondary", "py-1.5")}>Prep</Link>,
+        detail: `Locked in for ${when}. The event's page has the rules and how-to-play videos.`,
+        action: <Link href={`/events/${n.id}`} className={buttonClass("secondary", "py-1.5")}>See the rules</Link>,
       },
     ];
   });
@@ -491,7 +491,7 @@ function ThisYear({ stats, months }: { stats: Awaited<ReturnType<typeof getHeadl
 /** The top of each of the group's ranking lists */
 function Favorites({ lists, crowd }: { lists: [Tier, Awaited<ReturnType<typeof getGroupRanking>>][]; crowd?: "casual" }) {
   return (
-    <Section title="Group favorites" action={<TextLink href={tierHref("/rankings", lists[0][0])}>Rankings</TextLink>}>
+    <Section title="Group favorites" action={<TextLink href={rankingsHref(lists[0][0], crowd)}>Rankings</TextLink>}>
       {lists.some(([, list]) => list.length) ? (
         <div className="space-y-4">
           {lists.map(([tier, list]) =>

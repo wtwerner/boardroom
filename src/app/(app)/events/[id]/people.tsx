@@ -134,7 +134,7 @@ export function People(props: {
       </div>
 
       <div className="flex flex-col gap-3 border-t border-line pt-4 text-sm">
-        <Stepper label="Others coming, not named" value={props.othersComing} max={20} disabled={pending} onChange={(n) => start(async () => void (await setOthersComing(props.nightId, n)))} />
+        <Stepper label="Others coming who aren't listed" value={props.othersComing} max={20} disabled={pending} onChange={(n) => start(async () => void (await setOthersComing(props.nightId, n)))} />
         <ForSomeoneElse
           nightId={props.nightId}
           players={props.players}

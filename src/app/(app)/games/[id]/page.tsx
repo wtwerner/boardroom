@@ -13,7 +13,7 @@ import { describeTaste, sureness } from "@/lib/taste-words";
 import { requireUser } from "@/lib/session";
 import { getBgaGame, getGame, getGamePlaces, getMembers, getMustPlayLeft, getMyBggRatings } from "@/lib/queries";
 import { formatBggRating, suggestSentiments } from "@/lib/bgg-ratings";
-import { tierHref } from "../../rankings/tabs";
+import { rankingsHref } from "../../rankings/tabs";
 import { bgaFacts, bgaGameUrl } from "@/lib/bga";
 import { bggUrl } from "@/lib/bgg-links";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
@@ -109,7 +109,7 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
               </a>
             )}
             {places.map((p, i) => (
-              <Link key={p.night} href={tierHref("/rankings", tier, p.night)} className="text-slate underline-offset-4 hover:underline">
+              <Link key={p.night} href={rankingsHref(tier, p.night)} className="text-slate underline-offset-4 hover:underline">
                 #{p.place} of {p.of}
                 {i === 0 && ` ${inSentence(TIER_LABEL[tier])}`}
                 {CASUAL_NIGHT ? ` for the ${inSentence(NIGHT_NAMES[p.night])}` : " in the group's list"}

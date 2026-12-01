@@ -61,7 +61,7 @@ export function NightActions({
         label="Change this event"
         items={[
           { label: findingDate ? "Edit name and place" : "Edit", icon: Pencil, onSelect: () => show("edit") },
-          canFindNewDate && calendar && { label: "Date fell through", icon: CalendarSync, onSelect: () => show("date") },
+          canFindNewDate && calendar && { label: "Find a new date", icon: CalendarSync, onSelect: () => show("date") },
           canCancel && {
             label: "Cancel event",
             icon: Ban,
@@ -91,7 +91,7 @@ export function NightActions({
           {failed}
         </span>
       )}
-      <Sheet ref={sheet} titleId={titleId} title={open === "date" ? "Date fell through" : "Edit event"} wide={open === "date"} onClose={() => setOpen(null)}>
+      <Sheet ref={sheet} titleId={titleId} title={open === "date" ? "Find a new date" : "Edit event"} wide={open === "date"} onClose={() => setOpen(null)}>
         {open === "edit" && findingDate && <DetailsForm id={id} title={findingDate.named ? initial.title : ""} location={initial.location} decideBy={findingDate.decideBy} onDone={done} />}
         {open === "edit" && !findingDate && <NightForm id={id} initial={initial} onDone={done} setup={setup} />}
         {open === "date" && calendar && (

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useDeferredValue, useState } from "react";
 import { Search } from "lucide-react";
 import clsx from "clsx";
-import type { Sentiment } from "@/db/enums";
+import { SENTIMENTS, type Sentiment } from "@/db/enums";
+import { SENTIMENT_LABEL } from "@/lib/sentiment";
 import { Empty, GameCover, Panel } from "@/components/ui";
 import { OpinionControls } from "../../games/[id]/opinion-controls";
 
@@ -59,6 +60,19 @@ export function RateBrowser({ sections, mustPlayLeft }: { sections: { title: str
           />
         </label>
       </div>
+      {/* What the faces and votes mean, once, rather than a label on every row */}
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate" aria-hidden>
+        {SENTIMENTS.map((s) => (
+          <span key={s} className="inline-flex items-center gap-1.5">
+            <span className="text-base">{SENTIMENT_LABEL[s].emoji}</span>
+            {SENTIMENT_LABEL[s].label}
+          </span>
+        ))}
+        <span>
+          <strong className="font-medium text-ink">Want</strong>: you&apos;d play it soon
+        </span>
+        <span>🔥 Must play</span>
+      </p>
       {sections.map((s) => {
         const rows = s.rows.filter(keep);
         if (!rows.length && (q || view === "todo")) return null;
@@ -72,8 +86,8 @@ export function RateBrowser({ sections, mustPlayLeft }: { sections: { title: str
                     <Link href={`/games/${g.id}`} className="flex min-w-0 flex-1 items-center gap-3 hover:underline">
                       <GameCover src={g.thumbnail} name={g.name} size="sm" />
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">{g.name}</span>
-                        <span className="block truncate text-xs text-slate">{g.meta}</span>
+                        <span className="block truncate font-medium">{g.name}</span>
+                        <span className="block truncate text-sm text-slate">{g.meta}</span>
                       </span>
                     </Link>
                     <OpinionControls

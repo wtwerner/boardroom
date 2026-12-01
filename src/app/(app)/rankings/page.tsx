@@ -1,160 +1,298 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
-import { Empty, GameCover, Meeple, PageHeader, Panel, Section, Skeleton, TextLink } from "@/components/ui";
+import { type ReactNode, Suspense } from "react";
+import clsx from "clsx";
+import { Check } from "lucide-react";
+import { Empty, Face, GameCover, PageHeader, Panel, ProgressBar, Skeleton, TextLink, buttonClass } from "@/components/ui";
 import { requireUser } from "@/lib/session";
-import { getGroupRanking, getMembers, getMyRanking, getNewToRank, getNightRankingLists, getRankingPool } from "@/lib/queries";
+import { getGroupRanking, getMembers, getMyRanking, getNewToRank, getNightRankingLists, getRateableGames } from "@/lib/queries";
 import { NightSwitch, nightParam } from "@/components/night-switch";
 import { inSentence } from "@/lib/text";
-import { RankingEditor } from "./ranking-editor";
-import { HEAVY_WEIGHT } from "@/lib/tier";
+import { rankShare } from "@/lib/ranking";
+import { HEAVY_WEIGHT, TIER_LABEL } from "@/lib/tier";
 import { CASUAL_NIGHT, NIGHT_NAMES } from "@/config";
-import { TIERS, type Tier } from "@/db/enums";
-import { TIER_LABEL } from "@/lib/tier";
-import { RankingTabs, TierSwitch, tierHref, tierParam } from "./tabs";
+import { TIERS, type Night, type Tier } from "@/db/enums";
+import { tierHref } from "./tabs";
+import { TASTE, UsedFor } from "./uses";
 
 export const metadata: Metadata = { title: "Rankings" };
 
 export default function RankingsPage(props: PageProps<"/rankings">) {
   return (
     <>
-      <PageHeader title="Rankings">
-        <RankingTabs current="rank" />
-      </PageHeader>
-      <Suspense fallback={<Skeleton className="h-96" />}>
-        <Rankings searchParams={props.searchParams} />
-      </Suspense>
+      <PageHeader title="Rankings" />
+      <div className="space-y-10">
+        <Suspense fallback={<Skeleton className="h-28" />}>
+          <RateAndRank />
+        </Suspense>
+        <Suspense fallback={<Skeleton className="h-96" />}>
+          <GroupLists searchParams={props.searchParams} />
+        </Suspense>
+      </div>
     </>
   );
 }
 
-async function Rankings({ searchParams }: { searchParams: PageProps<"/rankings">["searchParams"] }) {
+/**
+ * Your two ways of saying what you like, side by side: a face for each game ("Do you like it?") and
+ * your favorites in order ("Which do you like more?"), each with what it's used for and how far
+ * along you are. Once both are done it's a line.
+ */
+async function RateAndRank() {
   const me = await requireUser();
-  const params = await searchParams;
-  const tier = tierParam(params.tier);
-  // Each kind of night has its own group list, from the people who come to it. A casual account
-  // only has theirs: the core group's list isn't there for them, and neither is the switch
-  const member = me.access === "member";
-  const night = !member ? "casual" : CASUAL_NIGHT ? (nightParam(params.night) ?? "core") : "core";
-  const [mine, crowdLists, group, members, toRank] = await Promise.all([
-    getMyRanking(me.id, tier),
-    getNightRankingLists(tier, night),
-    getGroupRanking(tier, undefined, night),
-    getMembers(night),
+  const [{ played }, toRank, heavy, light] = await Promise.all([
+    getRateableGames(me.id, me.playerId, me.access === "member" ? "core" : "casual"),
     getNewToRank(me.id, me.playerId),
+    getMyRanking(me.id, "heavy"),
+    getMyRanking(me.id, "light"),
   ]);
-  const games = await getRankingPool(me.id, me.playerId, mine, tier);
-  const voters = members.filter((m) => crowdLists[m.id]?.length);
-  const waiting = Object.fromEntries(TIERS.map((t) => [t, toRank.filter((g) => g.tier === t).length])) as Record<Tier, number>;
-  // Each list is ranked on its own, so finishing one is easy to mistake for finishing both
-  const other = TIERS.find((t) => t !== tier)!;
+  const rated = played.filter((g) => g.sentiment).length;
+  const ranked = heavy.length + light.length;
+  const caughtUp = rated === played.length && toRank.length === 0 && ranked > 0;
+
+  if (caughtUp) {
+    return (
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate">
+        <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+          <Check className="size-4 text-accent" strokeWidth={3} aria-hidden /> You&apos;ve rated and ranked every game you&apos;ve played.
+        </span>
+        <TextLink href="/rankings/rate">Rate games</TextLink>
+        <TextLink href="/rankings/mine">Your ranking</TextLink>
+      </p>
+    );
+  }
+  return (
+    <section aria-label="Rate and rank your games" className="grid gap-3 sm:grid-cols-2">
+      <TasteCard
+        kind="rate"
+        title="Rate"
+        art={
+          <span className="text-xl tracking-tight" aria-hidden>
+            😍🙂😐🙁
+          </span>
+        }
+        done={rated}
+        total={played.length}
+        unit="rated"
+        action={
+          <Link href="/rankings/rate" className={buttonClass(rated < played.length ? "primary" : "secondary", "py-1.5")}>
+            Rate games
+          </Link>
+        }
+      />
+      <TasteCard
+        kind="rank"
+        title="Rank"
+        art={
+          <span className="flex items-center gap-1.5 text-xs font-semibold" aria-hidden>
+            <span className="grid h-7 w-6 place-items-center rounded border border-line bg-table">A</span>
+            <span className="font-display text-slate">or</span>
+            <span className="grid h-7 w-6 place-items-center rounded border border-line bg-table">B</span>
+          </span>
+        }
+        done={ranked}
+        total={ranked + toRank.length}
+        unit="placed"
+        action={
+          <Link href={toRank.length ? tierHref("/rankings/mine", toRank[0].tier) : "/rankings/mine"} className={buttonClass(toRank.length ? "primary" : "secondary", "py-1.5")}>
+            {toRank.length ? `Rank ${toRank.length} new` : "Your ranking"}
+          </Link>
+        }
+      />
+    </section>
+  );
+}
+
+function TasteCard({
+  kind,
+  title,
+  art,
+  done,
+  total,
+  unit,
+  action,
+}: {
+  kind: keyof typeof TASTE;
+  title: string;
+  art: ReactNode;
+  done: number;
+  total: number;
+  unit: string;
+  action: ReactNode;
+}) {
+  return (
+    <Panel className="flex flex-col gap-3 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-wide text-lg leading-tight">{title}</h2>
+          <p className="text-slate">{TASTE[kind].question}</p>
+        </div>
+        {art}
+      </div>
+      {total > 0 && (
+        <span className="flex items-center gap-2">
+          <ProgressBar done={done} total={total} label={`${done} of ${total} ${unit}`} className="h-1.5" />
+          <span className="tabular shrink-0 text-sm text-slate">
+            {done} of {total} {unit}
+          </span>
+        </span>
+      )}
+      <UsedFor kind={kind} />
+      <div className="mt-auto pt-1">{action}</div>
+    </Panel>
+  );
+}
+
+/** The medal colors for the top three */
+const PLACE = ["bg-meeple-yellow text-ink", "bg-slate/25 text-ink", "bg-meeple-brown/35 text-ink"];
+
+/**
+ * The group's lists, heavy and light games one under the other, for one kind of night's people.
+ * Each person's column is shaded by how high they put a game, so agreement and splits show.
+ */
+async function GroupLists({ searchParams }: { searchParams: PageProps<"/rankings">["searchParams"] }) {
+  const me = await requireUser();
+  // Each kind of night has its own group lists, from the people who come to it. A casual account
+  // only has theirs: the core group's isn't there for them, and neither is the switch
+  const member = me.access === "member";
+  const night: Night = !member ? "casual" : CASUAL_NIGHT ? (nightParam((await searchParams).night) ?? "core") : "core";
+  const [members, ...tiers] = await Promise.all([
+    getMembers(night),
+    ...TIERS.map(async (tier) => ({ tier, lists: await getNightRankingLists(tier, night), group: await getGroupRanking(tier, undefined, night) })),
+  ]);
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-2">
-        <TierSwitch
-          current={tier}
-          path="/rankings"
-          waiting={waiting}
-          night={night}
-        />
-        {waiting[tier] === 0 && waiting[other] > 0 && (
-          <p className="w-fit rounded-lg border border-meeple-yellow/70 bg-meeple-yellow/10 px-3 py-2 text-sm">
-            Nothing new to place here, but {waiting[other] === 1 ? "a game you've played is" : `${waiting[other]} games you've played are`} waiting
-            in <strong className="font-semibold">{TIER_LABEL[other]}</strong>.{" "}
-            <TextLink href={tierHref("/rankings", other, night)}>Rank {waiting[other] === 1 ? "it" : "them"} next</TextLink>
-          </p>
-        )}
-        <p className="max-w-2xl text-sm text-slate">
-          {tier === "heavy"
-            ? `BGG weight ${HEAVY_WEIGHT} and up${CASUAL_NIGHT ? ", whichever kind of event they were played at" : ""}.`
-            : `Under BGG weight ${HEAVY_WEIGHT}.`}{" "}
-          {member && "A game in the wrong list can be moved from its page."}
-        </p>
-      </div>
-    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <Section
-        title="Your ranking"
-        action={games.length >= 2 && <TextLink href={tierHref("/rankings/replay", tier)}>Replay this or that</TextLink>}
-      >
-        <p className="mb-4 text-sm text-slate">
-          Every one you&apos;ve played, best first. New ones are placed with a few quick questions; drag to fine-tune.
-        </p>
-        <RankingEditor key={tier} tier={tier} games={games} initial={mine} />
-      </Section>
-
-      <Section title="The group's list">
+    <section aria-labelledby="group-lists" className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="group-lists" className="font-wide text-lg">
+          The group&apos;s favorites
+        </h2>
         {CASUAL_NIGHT && member && (
-          <div className="mb-3 space-y-2">
-            <NightSwitch current={night} href={(n) => tierHref("/rankings", tier, n)} />
-            <p className="text-sm text-slate">
-              {night === "casual"
-                ? `Everyone who's played at the ${inSentence(NIGHT_NAMES.casual)} in the last year.`
-                : "Everyone in the group."}
-            </p>
-          </div>
+          <NightSwitch
+            current={night}
+            href={(n) => (n === "casual" ? "/rankings?night=casual" : "/rankings")}
+            name={(n) => `${n} players`}
+            label="Whose lists"
+          />
         )}
-        <p className="mb-3 text-sm text-slate">
-          <strong className="font-semibold text-ink">Beats</strong> is how much of each person&apos;s list a game is ranked above, on average:
-          100% tops every list, 50% is the middle. Games few people have ranked are pulled toward 50%.{" "}
-          <TextLink href="/about#rankings">How it works</TextLink>
-        </p>
-        {group.length === 0 ? (
-          <Empty>
-            {night === "casual"
-              ? `Once people who come to the ${inSentence(NIGHT_NAMES.casual)} rank games, its list shows up here.`
-              : "Once people rank their favorites, the combined list shows up here."}
-          </Empty>
-        ) : (
-          <Panel className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-line text-left text-xs text-slate">
-                  <th className="py-2 pr-2 pl-3 font-medium">#</th>
-                  <th className="py-2 pr-2 font-medium">Game</th>
-                  {voters.map((v) => (
-                    <th key={v.id} className="hidden px-1.5 py-2 text-center font-medium md:table-cell">
-                      <span className="inline-flex flex-col items-center gap-0.5">
-                        <Meeple color={v.color} />
-                        <span className="max-w-14 truncate">{v.name}</span>
-                      </span>
-                    </th>
-                  ))}
-                  <th className="py-2 pr-3 pl-2 text-right font-medium" title="On average, the share of the other games in each person's list it's ranked above">Beats</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {group.map((r, i) => (
-                  <tr key={r.gameId}>
-                    <td className="font-display tabular py-2 pr-2 pl-3 text-accent">{i + 1}</td>
-                    <td className="py-2 pr-2">
-                      <Link href={`/games/${r.gameId}`} className="flex items-center gap-2 hover:underline">
-                        <GameCover src={r.game.thumbnail} name={r.game.name} size="sm" className="size-8!" />
-                        <span className="font-medium">{r.game.name}</span>
+      </div>
+      {tiers.map(({ tier, lists, group }) => (
+        <GroupTable key={tier} tier={tier} lists={lists} group={group} members={members} meId={me.id} night={night} />
+      ))}
+      <p className="max-w-2xl text-sm text-slate">
+        <strong className="font-semibold text-ink">Ranked above</strong> is the share of each person&apos;s other games it beats, averaged. A game few people have ranked sits nearer 50%. <TextLink href="/about#rankings">How it works</TextLink>
+      </p>
+    </section>
+  );
+}
+
+function GroupTable({
+  tier,
+  lists,
+  group,
+  members,
+  meId,
+  night,
+}: {
+  tier: Tier;
+  lists: Record<string, number[]>;
+  group: Awaited<ReturnType<typeof getGroupRanking>>;
+  members: Awaited<ReturnType<typeof getMembers>>;
+  meId: string;
+  night: Night;
+}) {
+  // Who's in this list, you first
+  const voters = members.filter((m) => lists[m.id]?.length).sort((a, b) => Number(b.id === meId) - Number(a.id === meId));
+  return (
+    <section id={tier} aria-labelledby={`${tier}-title`} className="scroll-mt-6">
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-3">
+        <h3 id={`${tier}-title`} className="font-display text-2xl">
+          {TIER_LABEL[tier]}
+        </h3>
+        <span className="text-sm text-slate">{tier === "heavy" ? `BGG weight ${HEAVY_WEIGHT} and up` : `Under BGG weight ${HEAVY_WEIGHT}`}</span>
+      </div>
+      {group.length === 0 ? (
+        <Empty>
+          {night === "casual"
+            ? `Once people who come to the ${inSentence(NIGHT_NAMES.casual)} rank their ${inSentence(TIER_LABEL[tier])}, the list shows up here.`
+            : `Once people rank their ${inSentence(TIER_LABEL[tier])}, the group's list shows up here.`}{" "}
+          <TextLink href={tierHref("/rankings/mine", tier)}>Rank yours</TextLink>
+        </Empty>
+      ) : (
+        <Panel className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line text-left text-xs text-slate">
+                <th className="w-12 py-2.5 pl-4 font-medium">#</th>
+                <th className="py-2.5 pr-2 font-medium">Game</th>
+                {voters.map((v) => (
+                  <th key={v.id} className="hidden w-14 px-1 py-2 text-center font-medium md:table-cell">
+                    <span className="inline-flex flex-col items-center gap-1" title={v.name}>
+                      <Face src={v.image} name={v.name} color={v.color} className="size-6" />
+                      <span className="max-w-14 truncate">{v.id === meId ? "You" : v.name}</span>
+                    </span>
+                  </th>
+                ))}
+                <th className="w-28 py-2.5 pr-4 pl-2 text-right font-medium" title="On average, the share of the other games in each person's list it's ranked above">
+                  Ranked above
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {group.map((r, i) => {
+                const ranked = voters.filter((v) => r.positions[v.id] !== undefined);
+                const mine = r.positions[meId];
+                return (
+                  <tr key={r.gameId} className="hover:bg-felt-soft/30">
+                    <td className="py-2.5 pl-4">
+                      <span className={clsx("font-display tabular grid size-7 place-items-center rounded-full text-base", PLACE[i] ?? "text-accent")}>{i + 1}</span>
+                    </td>
+                    <td className="py-2.5 pr-2">
+                      <Link href={`/games/${r.gameId}`} className="group flex items-center gap-3">
+                        <GameCover src={r.game.thumbnail} name={r.game.name} size="sm" className={clsx(i >= 3 && "size-9!")} />
+                        <span className="min-w-0">
+                          <span className="block font-medium group-hover:underline">{r.game.name}</span>
+                          {/* Phones have no room for everyone's column: yours, and how many ranked it */}
+                          <span className="block text-xs text-slate md:hidden">
+                            {[mine !== undefined && `Your #${mine + 1}`, `ranked by ${ranked.length} of ${voters.length}`].filter(Boolean).join(" · ")}
+                          </span>
+                        </span>
                       </Link>
                     </td>
-                    {voters.map((v) => (
-                      <td key={v.id} className="tabular hidden px-1.5 py-2 text-center text-slate md:table-cell">
-                        {r.positions[v.id] !== undefined ? r.positions[v.id] + 1 : ""}
-                      </td>
-                    ))}
+                    {voters.map((v) => {
+                      const p = r.positions[v.id];
+                      const share = p === undefined ? null : rankShare(p, lists[v.id].length);
+                      return (
+                        <td key={v.id} className="hidden px-1 py-1.5 text-center md:table-cell">
+                          {p !== undefined && (
+                            <span
+                              title={`${v.name}: #${p + 1} of ${lists[v.id].length}`}
+                              className="tabular mx-auto grid h-8 w-10 place-items-center rounded-md text-sm"
+                              // Darker the higher they put it in their own list
+                              style={{ background: `color-mix(in oklab, var(--night-core) ${Math.round(6 + share! * 44)}%, transparent)` }}
+                            >
+                              {p + 1}
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })}
                     <td
-                      className="py-2 pr-3 pl-2 text-right"
+                      className="py-2.5 pr-4 pl-2 text-right"
                       title={voters.flatMap((v) => (r.positions[v.id] !== undefined ? [`${v.name} #${r.positions[v.id] + 1}`] : [])).join(", ")}
                     >
                       <span className="tabular font-semibold">{r.points}%</span>
-                      <span className="mt-1 ml-auto block h-1 w-16 overflow-hidden rounded-full bg-line" aria-hidden>
+                      <span className="mt-1 ml-auto block h-1.5 w-20 overflow-hidden rounded-full bg-line" aria-hidden>
                         <span className="block h-full rounded-full bg-felt" style={{ width: `${r.points}%` }} />
                       </span>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </Panel>
-        )}
-      </Section>
-    </div>
-    </div>
+                );
+              })}
+            </tbody>
+          </table>
+        </Panel>
+      )}
+    </section>
   );
 }

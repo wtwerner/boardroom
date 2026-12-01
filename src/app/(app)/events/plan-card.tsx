@@ -59,7 +59,7 @@ export function PrepCard({ plan, members, meId, lockLinks }: { plan: PlannedGame
       </div>
 
       <div className="border-t border-line px-4 py-3">
-        <h3 className="mb-1.5 text-sm font-semibold">Read up, watch a teach</h3>
+        <h3 className="mb-1.5 text-sm font-semibold">Rules and how-to-play videos</h3>
         <PrepLinks game={g} links={plan.links} lockLinks={lockLinks} />
       </div>
 
@@ -78,10 +78,10 @@ export function PrepCard({ plan, members, meId, lockLinks }: { plan: PlannedGame
         >
           {iAmReady ? (
             <>
-              <Check className="size-4" strokeWidth={3} /> I&apos;m ready
+              <Check className="size-4" strokeWidth={3} /> Ready to play
             </>
           ) : (
-            "Mark my prep done"
+            "I'm ready to play"
           )}
         </button>
         <button type="button" onClick={() => start(() => choosePlan(plan.id, false))} className={buttonClass("ghost", "ml-auto px-2 py-1 text-sm")}>

@@ -1,26 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { NIGHT_NAMES } from "@/config";
-import { inSentence } from "@/lib/text";
 import { MUST_PLAY_LIMIT, SENTIMENTS } from "@/db/enums";
 import { formatBggRating } from "@/lib/bgg-ratings";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
+import { TasteLede } from "../uses";
 import { PageHeader, ProgressBar, Skeleton, formatDate } from "@/components/ui";
 import { Sparkles, Zap } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { getMustPlayLeft, getRateableGames } from "@/lib/queries";
 import { RateBrowser, type RateRow } from "./rate-browser";
-import { RankingTabs } from "../tabs";
 
 export const metadata: Metadata = { title: "Rate games" };
 
 export default function RatePage() {
   return (
     <>
-      <PageHeader title="Rankings">
-        <RankingTabs current="rate" />
-      </PageHeader>
+      <PageHeader title="Rate games" back={{ href: "/rankings", label: "Rankings" }} lede={<TasteLede kind="rate" />} />
       <Suspense fallback={<Skeleton className="h-96" />}>
         <Rate />
       </Suspense>
@@ -44,28 +40,36 @@ async function Rate() {
   }).join(", ");
   const onBgg = (g: { bggRating: number | null }) => (g.bggRating !== null ? `, ${formatBggRating(g.bggRating)} on BGG` : "");
 
-  const total = played.length + unplayed.length;
-  const done = [...played, ...unplayed].filter((g) => g.sentiment).length;
+  // The games you've played are the ones that count, as Rankings says; the shelf is extra
+  const total = played.length;
+  const done = played.filter((g) => g.sentiment).length;
+  const shelfDone = unplayed.filter((g) => g.sentiment).length;
 
   return (
-    <div className="max-w-3xl space-y-8">
-      <div className="space-y-3">
-        <p className="text-sm text-slate">
-          Tap a face for each game you&apos;ve played.{" "}
-          {member ? <>Faces feed the group&apos;s lists, the planner and Discover.</> : <>They help pick what to play at the {inSentence(NIGHT_NAMES.casual)}.</>}{" "}
-          <span title={`One comes back each time you play its game`}>
-            🔥 <strong className="font-semibold text-ink">Must play</strong> is for the few you really want on the table: {mustPlayLeft} of {MUST_PLAY_LIMIT} left.
-          </span>
-        </p>
-        <div className="flex items-center gap-3">
-          <ProgressBar done={done} total={total} label={`${done} of ${total} rated`} className="max-w-md" />
-          <span className="tabular shrink-0 text-xs text-slate">
-            {done} of {total} rated
-          </span>
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
+      {/* Wide screens: how far along you are and the faster ways to rate, beside the list; phones: above it */}
+      <aside className="space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">
+        <div className="rounded-xl border border-line bg-card p-4">
+          <p className="flex items-baseline justify-between gap-3">
+            <span className="font-semibold">Games you&apos;ve played</span>
+            <span className="tabular text-sm text-slate">
+              {done} of {total}
+            </span>
+          </p>
+          <ProgressBar done={done} total={total} label={`${done} of ${total} rated`} className="mt-2" />
+          {unplayed.length > 0 && (
+            <p className="tabular mt-1.5 text-sm text-slate">
+              And {shelfDone} of {unplayed.length} on the shelf you haven&apos;t played
+            </p>
+          )}
+          <p className="mt-3 text-sm text-slate" title="One comes back each time you play its game">
+            🔥 <strong className="font-semibold text-ink">Must play</strong> is for the few you most want on the table:{" "}
+            <span className="tabular">
+              {mustPlayLeft} of {MUST_PLAY_LIMIT}
+            </span>{" "}
+            left.
+          </p>
         </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
         <Link href="/rankings/rate/quick" className="group flex items-start gap-3 rounded-xl border border-line bg-card p-4 hover:border-ink/40">
           <Zap className="mt-0.5 size-5 shrink-0 text-meeple-yellow" aria-hidden />
           <span className="text-sm">
@@ -84,23 +88,25 @@ async function Rate() {
             </span>
           </Link>
         )}
-      </div>
+      </aside>
 
-      <RateBrowser
-        mustPlayLeft={mustPlayLeft}
-        sections={[
-          {
-            title: "Games you've played",
-            rows: [...played].sort(byUnrated).map((g) => row(g, `${g.plays}× with the group, last ${formatDate(g.lastPlayed!)}${onBgg(g)}`)),
-            empty: member ? "Nothing logged with you in it yet. If you're in old plays under another name, claim them in Settings." : "Nothing logged with you in it yet.",
-          },
-          {
-            title: member ? "On the shelf, not played by you" : "Games people own that you haven't played",
-            rows: [...unplayed].sort(byUnrated).map((g) => row(g, `owned by ${g.owners}${onBgg(g)}`)),
-            empty: member ? "You've played everything on the shelf." : "You've played everything people own.",
-          },
-        ]}
-      />
+      <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+        <RateBrowser
+          mustPlayLeft={mustPlayLeft}
+          sections={[
+            {
+              title: "Games you've played",
+              rows: [...played].sort(byUnrated).map((g) => row(g, `${g.plays}× with the group, last ${formatDate(g.lastPlayed!)}${onBgg(g)}`)),
+              empty: member ? "Nothing logged with you in it yet. If you're in old plays under another name, claim them in Settings." : "Nothing logged with you in it yet.",
+            },
+            {
+              title: member ? "On the shelf, not played by you" : "Games people own that you haven't played",
+              rows: [...unplayed].sort(byUnrated).map((g) => row(g, `owned by ${g.owners}${onBgg(g)}`)),
+              empty: member ? "You've played everything on the shelf." : "You've played everything people own.",
+            },
+          ]}
+        />
+      </div>
     </div>
   );
 }

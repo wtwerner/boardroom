@@ -135,7 +135,7 @@ export function LiveLog({
   const ticking = (
     <div className="space-y-5">
       <div>
-        <h3 className="font-wide text-base">{plays.length ? "What's on the table next?" : "What's on the table?"}</h3>
+        <h3 className="font-wide text-base">{plays.length ? "What are you playing next?" : "What are you playing?"}</h3>
         <p className="text-sm text-slate">Tap it when it starts. It&apos;s logged right away, and everyone sees it here.</p>
       </div>
 

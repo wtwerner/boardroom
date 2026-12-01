@@ -221,11 +221,20 @@ export function NewBadge() {
   return <span className="rounded-full bg-meeple-yellow/25 px-1.5 py-px text-[0.65rem] font-semibold tracking-wide uppercase">New</span>;
 }
 
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+/** A page's title, with what it does beside it, and for a page under another, the way back above it */
+export function PageHeader({ title, back, lede, children }: { title: string; back?: { href: string; label: string }; /** A line under the title */ lede?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <h1 className="font-display text-3xl sm:text-4xl">{title}</h1>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    <header className="mb-6 space-y-2">
+      {back && (
+        <Link href={back.href} className="inline-flex items-center gap-1 text-sm font-medium text-accent underline-offset-4 hover:underline">
+          <span aria-hidden>←</span> {back.label}
+        </Link>
+      )}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="font-display text-3xl sm:text-4xl">{title}</h1>
+        {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      </div>
+      {lede}
     </header>
   );
 }

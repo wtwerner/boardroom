@@ -131,7 +131,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
   const onNight = Object.fromEntries(n.games.map((g) => [g.game.id, n.night === "core" ? (g.chosen ? "Locked in" : "Proposed") : bringStatus(g)]));
 
   const gameSection = (
-    <Section title={n.night === "core" ? "The game" : "What's coming"}>
+    <Section title={n.night === "core" ? "The game" : "What people are bringing"}>
       {n.night === "core" ? (
         <CoreGames games={n.games} going={going.length ? going : people} meId={me.id} lockLinks={DEMO} />
       ) : (
@@ -352,7 +352,7 @@ function RulesAndTeach({ n }: { n: NightDetail }) {
   const games = n.night === "core" ? n.games.filter((g) => g.chosen) : n.games.filter((g) => !played.has(g.game.id));
   if (games.length === 0) return null;
   return (
-    <Section title="Rules and teach">
+    <Section title="Rules and how-to-play videos">
       <ul className="space-y-3">
         {games.map((g) => {
           const links = [...bggPrepLinks(g.game.id, g.game.name), ...g.links];
