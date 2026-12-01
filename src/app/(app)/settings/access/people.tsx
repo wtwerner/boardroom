@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { Check, Minus } from "lucide-react";
-import { CASUAL_NIGHT, CASUAL_SIGN_IN, DEMO, DISCORD_BOT, DISCORD_SIGN_IN, GROUP_INVITE, NIGHT_NAMES, PASSWORD_SIGN_IN, TIME_ZONE } from "@/config";
+import { CASUAL_NIGHT, CASUAL_SIGN_IN, DEMO, DISCORD_BOT, DISCORD_SIGN_IN, GROUP_INVITE, NIGHT_NAMES, PASSWORD_SIGN_IN, TIME_ZONE, TRACK_WINS } from "@/config";
 import type { Access } from "@/db/enums";
 import { Avatar, DemoNote, Empty, Meeple, Panel, Section, formatDate } from "@/components/ui";
 import { type Allowed, capabilities, roleMismatch, signInAccess } from "@/lib/access";
@@ -41,7 +41,7 @@ export async function PeopleAndAccess() {
   const names = { core: inSentence(NIGHT_NAMES.core), casual: inSentence(NIGHT_NAMES.casual) };
   // Without a casual night there's no casual side to the site: nobody's moved there, and anyone already there can't sign in
   const showCasual = CASUAL_NIGHT || accounts.some((a) => a.access === "casual");
-  const rows = capabilities(names, { discord: DISCORD_BOT });
+  const rows = capabilities(names, { discord: DISCORD_BOT, wins: TRACK_WINS });
   const byAccess = (a: Access) => accounts.filter((x) => x.access === a);
   const members = byAccess("member").sort((a, b) => Number(b.isAdmin) - Number(a.isAdmin) || a.name.localeCompare(b.name));
   const casual = byAccess("casual");

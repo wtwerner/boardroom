@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { NIGHT_NAMES } from "@/config";
+import { NIGHT_NAMES, TRACK_WINS } from "@/config";
 import { buttonClass } from "@/components/ui";
 import { SheetButton } from "@/components/sheet";
 import { nightsFor, requireUser } from "@/lib/session";
@@ -27,7 +27,7 @@ export async function LogPlay({ gameId, variant = "primary" }: { gameId?: number
         </>
       }
     >
-      <LogPlayForm games={games} players={players} canPost={canPost} nightNames={nightNames} canSearchBgg={hasBggToken()} gameId={gameId} />
+      <LogPlayForm games={games} players={players} canPost={canPost} nightNames={nightNames} canSearchBgg={hasBggToken()} gameId={gameId} trackWins={TRACK_WINS} />
     </SheetButton>
   );
 }

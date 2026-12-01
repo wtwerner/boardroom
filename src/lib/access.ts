@@ -108,7 +108,10 @@ export type Capability = {
  * account sees the casual night's; everything else is everyone's, but making and running events and
  * the group's housekeeping are the members', and settings and access the admins'.
  */
-export function capabilities(names: { core: string; casual: string }, { discord = true }: { /** The site has a Discord bot */ discord?: boolean } = {}): Capability[] {
+export function capabilities(
+  names: { core: string; casual: string },
+  { discord = true, wins = false }: { /** The site has a Discord bot */ discord?: boolean; /** The group tracks who won */ wins?: boolean } = {},
+): Capability[] {
   return [
     { area: "Their own", what: "Rate and rank games", admin: "yes", member: "yes", casual: "yes", actions: ["setOpinion", "acceptBggSuggestions", "undoBggSuggestions", "saveRanking", "setNotPlayed"] },
     {
@@ -142,7 +145,7 @@ export function capabilities(names: { core: string; casual: string }, { discord 
       casual: "no",
       actions: ["addNight", "updateNight", "updateNightDetails", "deleteNight", "cancelEvent", "reopenEvent", "startPoll", "findNewDate", "setNightDate", "nudgeForDates", "callOffPoll", "reopenPoll", "choosePlan"],
     },
-    { area: "Plays", what: "Log plays", admin: "yes", member: "yes", casual: "casual", actions: ["logPlay", "endNight"] },
+    { area: "Plays", what: wins ? "Log plays and say who won" : "Log plays", admin: "yes", member: "yes", casual: "casual", actions: ["logPlay", "endNight", "setPlayResult"] },
     { area: "Plays", what: "Edit or delete plays", admin: "yes", member: "yes", casual: "own", actions: ["updatePlay", "deletePlay", "movePlay"] },
     {
       area: "Housekeeping",

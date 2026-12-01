@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import clsx from "clsx";
-import { HEAVY_WEIGHT } from "@/config";
+import { HEAVY_WEIGHT, TRACK_WINS } from "@/config";
 import type { Night } from "@/db/enums";
 import { MonthColumns, Stat } from "@/components/charts";
 import { ShowMore } from "@/components/show-more";
@@ -14,6 +14,7 @@ import { MIN_EVIDENCE, getTasteInsights } from "@/lib/recommend";
 import { nightsFor, requireUser } from "@/lib/session";
 import { type StatEvent, type StatPlay, buildStats, yearRows } from "@/lib/play-stats";
 import { TIER_LABEL } from "@/lib/tier";
+import { MIN_CONTESTS, bestGames, togetherRecord, winRecords, winStreak } from "@/lib/wins";
 
 export const metadata: Metadata = { title: "Stats" };
 
@@ -122,6 +123,8 @@ async function Stats({ searchParams }: { searchParams: PageProps<"/stats">["sear
         <Section title="Who comes">
           <People people={s.people} players={players} games={games} nights={nights} />
         </Section>
+
+        {TRACK_WINS && <WhoWins plays={year ? plays.filter((p) => p.date.startsWith(year)) : plays} players={players} games={games} />}
 
         {year ? (
           s.newGames.length > 0 && (
@@ -316,6 +319,86 @@ function People({ people, players, games, nights }: { people: ReturnType<typeof 
         );
       })}
     </ShowMore>
+  );
+}
+
+/** "8", "8.5" */
+const tenths = (n: number) => String(Math.round(n * 10) / 10);
+
+/**
+ * Who wins, for a group that tracks it: each person's wins against a fair share of them (wins.ts),
+ * the games they win most, the longest run of wins and how the table does at co-op games.
+ */
+function WhoWins({ plays, players, games }: { plays: StatPlay[]; players: Players; games: Games }) {
+  const records = [...winRecords(plays).values()].filter((r) => r.contests >= MIN_CONTESTS).sort((a, b) => b.wins - b.fair - (a.wins - a.fair) || b.wins - a.wins);
+  const streak = winStreak(plays);
+  const together = togetherRecord(plays);
+  const gameLink = (key: string) => {
+    const g = games.get(key)!;
+    return g.id ? (
+      <Link href={`/games/${g.id}`} className="text-ink hover:underline">
+        {g.name}
+      </Link>
+    ) : (
+      g.name
+    );
+  };
+  const tiles = [
+    streak && <Record key="streak" label="Most wins in a row" value={streak.wins} detail={`${players.get(streak.id)?.name}, ${dateRange(streak.from, streak.to)}`} />,
+    together.played > 0 && <Record key="together" label="Co-op games won" value={`${together.won} of ${together.played}`} detail="Everyone won or lost together" />,
+  ].filter(Boolean);
+  return (
+    <Section title="Who wins">
+      {records.length === 0 && tiles.length === 0 ? (
+        <Empty>Say who won on an event&apos;s page, and once someone has {MIN_CONTESTS} games with a winner, who wins most shows up here.</Empty>
+      ) : (
+        <div className="space-y-4">
+          {tiles.length > 0 && <dl className={clsx("grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3", FILL_ROW)}>{tiles}</dl>}
+          {records.length > 0 && (
+            <>
+              <p className="text-sm text-slate">A fair share is what someone would win if everyone at the table had the same chance: a quarter of a win at a table of four.</p>
+              <ShowMore first={8} listClassName="grid gap-x-10 gap-y-4 lg:grid-cols-2">
+                {records.map((r) => {
+                  const who = players.get(r.id)!;
+                  const [best] = bestGames(plays, r.id);
+                  return (
+                    <li key={r.id} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <Meeple color={who.color} className="size-4 shrink-0" />
+                        {who.userId ? (
+                          <Link href={`/people/${who.userId}`} className="truncate font-medium hover:underline">
+                            {who.name}
+                          </Link>
+                        ) : (
+                          <span className="truncate font-medium">{who.name}</span>
+                        )}
+                      </span>
+                      {/* Wins out of their games, with a mark at a fair share */}
+                      <span className="relative h-3 rounded-[4px] bg-line/60" aria-hidden>
+                        <span className="absolute inset-y-0 left-0 rounded-[4px] bg-meeple-yellow" style={{ width: `${(r.wins / r.contests) * 100}%` }} />
+                        <span className="absolute -inset-y-0.5 w-0.5 rounded-full bg-ink" style={{ left: `${(r.fair / r.contests) * 100}%` }} />
+                      </span>
+                      <span className="tabular text-right">
+                        <span className="font-semibold">{r.wins}</span> <span className="text-slate">{r.wins === 1 ? "win" : "wins"}</span>
+                      </span>
+                      <span className="col-span-3 text-xs text-slate sm:col-span-2 sm:col-start-2">
+                        of {count(r.contests, "game")} · a fair share is {tenths(r.fair)}
+                        {best && (
+                          <>
+                            {" · best at "}
+                            {gameLink(best.game)} ({best.wins} of {best.contests})
+                          </>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ShowMore>
+            </>
+          )}
+        </div>
+      )}
+    </Section>
   );
 }
 

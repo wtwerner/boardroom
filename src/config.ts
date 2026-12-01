@@ -120,6 +120,13 @@ export let MIN_PEOPLE: Record<Night, number>;
 /** Whether people's own BGG ratings show beside their faces (a game's page, the shelf). Off, they still count, out of sight */
 export let SHOW_BGG_RATINGS: boolean;
 
+/**
+ * The group says who won each game it plays: Who won? on its plays, a line for it in Discord, and
+ * win records on Stats, games' pages and people's. Off, nothing about winning shows anywhere, and
+ * any results already saved stay as they are.
+ */
+export let TRACK_WINS: boolean;
+
 /** The mail server row EMAIL was last worked out from, so applying settings without it keeps it */
 let mailServerRow: unknown = null;
 
@@ -144,6 +151,7 @@ export function applySettings(s: GroupSettings, mailServer: unknown = mailServer
   GROUP_NIGHTS = s.casualNight ? ["core", "casual"] : ["core"];
   HEAVY_WEIGHT = s.heavyWeight;
   SHOW_BGG_RATINGS = s.showBggRatings;
+  TRACK_WINS = s.trackWins;
   REMINDER_HOURS = s.reminderHours;
   NIGHT_HOURS = s.nightHours;
   MIN_PEOPLE = { core: s.coreMinPeople, casual: s.casualMinPeople };

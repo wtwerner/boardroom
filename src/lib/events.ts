@@ -170,14 +170,14 @@ async function getNightPlays(nights: { night: Night; date: string | null }[]) {
   const keys = nights.filter((n) => n.date);
   if (keys.length === 0) return [];
   const rows = await db
-    .select({ id: schema.play.id, night: schema.play.night, playedOn: schema.play.playedOn, gameId: schema.play.gameId, gameName: schema.play.gameName, location: schema.play.location, notes: schema.play.notes, source: schema.play.source, sourceRef: schema.play.sourceRef, createdBy: schema.play.createdBy, title: game.name, thumbnail: game.thumbnail, image: game.image })
+    .select({ id: schema.play.id, night: schema.play.night, playedOn: schema.play.playedOn, gameId: schema.play.gameId, gameName: schema.play.gameName, location: schema.play.location, notes: schema.play.notes, source: schema.play.source, sourceRef: schema.play.sourceRef, createdBy: schema.play.createdBy, outcome: schema.play.outcome, title: game.name, thumbnail: game.thumbnail, image: game.image })
     .from(schema.play)
     .leftJoin(game, eq(game.id, schema.play.gameId))
     .where(or(...keys.map((n) => and(eq(schema.play.night, n.night), eq(schema.play.playedOn, n.date!)))))
     .orderBy(playOrder);
   const seats = rows.length
     ? await db
-        .select({ playId: schema.playPlayer.playId, playerId: schema.player.id, name: schema.player.name, color: schema.player.color, userId: schema.player.userId })
+        .select({ playId: schema.playPlayer.playId, playerId: schema.player.id, name: schema.player.name, color: schema.player.color, userId: schema.player.userId, won: schema.playPlayer.won })
         .from(schema.playPlayer)
         .innerJoin(schema.player, eq(schema.player.id, schema.playPlayer.playerId))
         .where(inArray(schema.playPlayer.playId, rows.map((r) => r.id)))
