@@ -108,6 +108,15 @@ export async function setOpinion(gameId: number, patch: z.infer<typeof OpinionPa
   return { ok: true };
 }
 
+/** "I haven't played it", from Quick rate: it won't be asked about again. `undo` takes that back. */
+export async function setNotPlayed(gameId: number, notPlayed: boolean): Promise<ActionResult> {
+  const me = await requireUser();
+  const id = z.number().int().positive().parse(gameId);
+  if (notPlayed) await db.insert(schema.notPlayed).values({ userId: me.id, gameId: id }).onConflictDoNothing();
+  else await db.delete(schema.notPlayed).where(and(eq(schema.notPlayed.userId, me.id), eq(schema.notPlayed.gameId, id)));
+  return { ok: true };
+}
+
 /** Save a member's ranking of one tier's games; their other list stays as it is. */
 const BggPicks = z.array(z.object({ gameId: z.number().int(), sentiment: z.enum(SENTIMENTS) })).max(2000);
 type BggPicks = z.infer<typeof BggPicks>;

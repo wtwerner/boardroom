@@ -229,6 +229,40 @@ function toDetails(it: Node): BggGameDetails {
   };
 }
 
+/** One page (up to 100, lowest rating first) of the people who've rated a game on BGG, and how many there are in all */
+export async function fetchRaterPage(gameId: number, page: number, pageSize = 100): Promise<{ total: number; raters: { username: string; rating: number }[] }> {
+  return parseRaterPage(await bggFetch(`/thing?id=${gameId}&ratingcomments=1&page=${page}&pagesize=${pageSize}`));
+}
+
+export function parseRaterPage(body: string): { total: number; raters: { username: string; rating: number }[] } {
+  const comments = xml.parse(body).items?.item?.[0]?.comments;
+  const list: Node[] = comments?.comment ? (Array.isArray(comments.comment) ? comments.comment : [comments.comment]) : [];
+  return {
+    total: Number(comments?.totalitems) || 0,
+    raters: list.flatMap((c) => {
+      const rating = Number(c.rating);
+      return c.username && rating >= 1 && rating <= 10 ? [{ username: String(c.username), rating }] : [];
+    }),
+  };
+}
+
+/** Every game someone has rated on BGG, with their rating: one request, however many there are */
+export async function fetchUserRatings(username: string): Promise<{ gameId: number; rating: number }[]> {
+  return parseUserRatings(
+    await bggFetch(`/collection?username=${encodeURIComponent(username)}&rated=1&stats=1&brief=1&subtype=boardgame&excludesubtype=boardgameexpansion`),
+  );
+}
+
+export function parseUserRatings(body: string): { gameId: number; rating: number }[] {
+  const items: Node[] = xml.parse(body).items?.item ?? [];
+  const out = new Map<number, number>();
+  for (const it of items) {
+    const rating = Number(it.stats?.rating?.value);
+    if (rating >= 1 && rating <= 10) out.set(Number(it.objectid), rating);
+  }
+  return [...out].map(([gameId, rating]) => ({ gameId, rating }));
+}
+
 /** BGG's "hotness" list: the ~50 games people are looking at right now, hottest first. */
 export async function fetchHotGames(): Promise<number[]> {
   const body = await bggFetch("/hot?type=boardgame");

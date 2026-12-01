@@ -42,8 +42,10 @@ async function main() {
     mechanics: string | null;
     designers: string | null;
     families: string | null;
+    crowd_vector: string | null;
+    crowd_raters: number | null;
     tier: string | null;
-  }>("select id, weight, bgg_rating, bgg_bayes, categories, mechanics, designers, families, tier from game");
+  }>("select id, weight, bgg_rating, bgg_bayes, categories, mechanics, designers, families, crowd_vector, crowd_raters, tier from game");
   const games = new Map<number, GameFacts & { tier: string }>(
     gameRows.map((g) => [
       g.id,
@@ -56,6 +58,8 @@ async function main() {
         families: json(g.families),
         bggRating: g.bgg_rating,
         bggBayes: g.bgg_bayes,
+        crowdVector: g.crowd_vector ? (JSON.parse(g.crowd_vector) as number[]) : null,
+        crowdRaters: g.crowd_raters,
         tier: g.tier ?? (g.weight !== null && g.weight >= HEAVY ? "heavy" : "light"),
       },
     ]),

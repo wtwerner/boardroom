@@ -33,6 +33,9 @@ export type GameFacts = {
   /** BGG's rating, best its Bayesian average (which pulls games few have rated toward 5.5) */
   bggRating?: number | null;
   bggBayes?: number | null;
+  /** Its place in BGG's crowd taste (crowd.ts), and how many sampled raters that rests on */
+  crowdVector?: number[] | null;
+  crowdRaters?: number | null;
 };
 
 /** Everything one person has said about one game */
@@ -154,7 +157,7 @@ export type Hyper = {
   /** Noise: how much one rating wobbles */
   noise: number;
   /** How much each kind of feature counts toward two games being alike (they sum to the content similarity) */
-  kinds: { mechanic: number; category: number; designer: number; family: number; subdomain: number; weight: number; quality: number };
+  kinds: { mechanic: number; category: number; designer: number; family: number; subdomain: number; weight: number; quality: number; crowd: number };
   /** How far apart two weights can be and still count as alike */
   weightScale: number;
 };
@@ -165,7 +168,7 @@ export const HYPER: Hyper = {
   own: 0.35,
   item: 0.3,
   noise: 0.45,
-  kinds: { mechanic: 0.125, category: 0.06, designer: 0.15, family: 0.06, subdomain: 0, weight: 0.24, quality: 0.1 },
+  kinds: { mechanic: 0.125, category: 0.06, designer: 0.15, family: 0.06, subdomain: 0, weight: 0.24, quality: 0.1, crowd: 0.3 },
   weightScale: 0.3,
 };
 
@@ -173,7 +176,16 @@ export const HYPER: Hyper = {
 const NOT_TASTE_FAMILY = /^(Admin|Digital Implementations|Crowdfunding|Country|Versions & Editions|Misc|Containers|Continents|Region|Cities|Islands|Rivers|Holidays|Authors)\b/;
 
 type Vec = Map<string, number>;
-type Encoded = { sets: Record<"mechanic" | "category" | "designer" | "family" | "subdomain", Vec>; weight: number | null; quality: number | null };
+type Encoded = {
+  sets: Record<"mechanic" | "category" | "designer" | "family" | "subdomain", Vec>;
+  weight: number | null;
+  quality: number | null;
+  /** The crowd vector at unit length, shrunk by how few raters it rests on */
+  crowd: number[] | null;
+};
+
+/** Raters at which a crowd vector counts half: a game few sampled raters have rated says less about who'd like it */
+const CROWD_HALF = 20;
 
 const unitSet = (keys: string[], vocab: Set<string> | null): Vec => {
   const ks = [...new Set(keys)].filter((k) => !vocab || vocab.has(k));
@@ -222,7 +234,17 @@ function encode(g: GameFacts, vocab: Vocab): Encoded {
     sets: { mechanic: of("mechanic"), category: of("category"), designer: of("designer"), family: of("family"), subdomain: of("subdomain") },
     weight: g.weight || null,
     quality: qualityZ(g),
+    crowd: crowdUnit(g),
   };
+}
+
+function crowdUnit(g: GameFacts): number[] | null {
+  const v = g.crowdVector;
+  if (!v?.length || !g.crowdRaters) return null;
+  const norm = Math.sqrt(v.reduce((a, x) => a + x * x, 0));
+  if (!norm) return null;
+  const sure = Math.sqrt(g.crowdRaters / (g.crowdRaters + CROWD_HALF));
+  return v.map((x) => (x / norm) * sure);
 }
 
 /** How alike two games are, from 0 to about 1 (a game with itself) */
@@ -237,6 +259,8 @@ function contentSim(a: Encoded, b: Encoded, h: Hyper): number {
   if (a.weight && b.weight) s += k.weight * Math.exp(-((a.weight - b.weight) ** 2) / (2 * h.weightScale ** 2));
   // Quality is a slope, not a likeness: better-rated games are liked more, by an amount the data sets
   if (a.quality !== null && b.quality !== null) s += k.quality * a.quality * b.quality;
+  // Games the same BGG raters rate highly together: a dot product of vectors, so it stays a valid kernel
+  if (a.crowd && b.crowd && k.crowd) s += k.crowd * a.crowd.reduce((t, x, i) => t + x * b.crowd![i], 0);
   return s;
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { parseCollectionCsv, parseFamilyGames, parseGeeklist, parseThings } = await import("./bgg");
+const { parseCollectionCsv, parseFamilyGames, parseGeeklist, parseRaterPage, parseThings, parseUserRatings } = await import("./bgg");
 
 // Trimmed from a real /thing?stats=1 response
 const XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -171,5 +171,24 @@ describe("parseCollectionCsv", () => {
       ]),
     );
     expect(details.map((d) => d.notRecommendedPlayers)).toEqual([[1, 5], [2], undefined]);
+  });
+});
+
+describe("the crowd's ratings", () => {
+  it("reads a page of a game's raters and how many there are", () => {
+    const page = parseRaterPage(`<items><item type="boardgame" id="224517"><comments page="3" totalitems="61603">
+      <comment username="sam_plays" rating="8" value="" /><comment username="alexb" rating="N/A" value="" /><comment username="jo" rating="9.5" value="Great" />
+    </comments></item></items>`);
+    expect(page).toEqual({ total: 61603, raters: [{ username: "sam_plays", rating: 8 }, { username: "jo", rating: 9.5 }] });
+    expect(parseRaterPage(`<items><item id="1"><comments page="1" totalitems="1"><comment username="x" rating="7" value="" /></comments></item></items>`).raters).toHaveLength(1);
+  });
+
+  it("reads someone's rated games, once each", () => {
+    const ratings = parseUserRatings(`<items totalitems="2">
+      <item objecttype="thing" objectid="224517" subtype="boardgame"><stats><rating value="9" /></stats></item>
+      <item objecttype="thing" objectid="13" subtype="boardgame"><stats><rating value="N/A" /></stats></item>
+      <item objecttype="thing" objectid="224517" subtype="boardgame"><stats><rating value="9" /></stats></item>
+    </items>`);
+    expect(ratings).toEqual([{ gameId: 224517, rating: 9 }]);
   });
 });

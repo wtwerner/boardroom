@@ -3,10 +3,12 @@ import { and, count, desc, eq, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Night, Tier } from "@/db/enums";
 import type { Sentiment } from "@/db/enums";
-import { isLegacy } from "./night";
+import { type PlannerTaste, isLegacy } from "./night";
 import { localDate } from "./nights";
 import { MIN_UPCOMING_CHANCE, UPCOMING_PER_GROUP, type UpcomingKind, upcomingStatus } from "./upcoming";
 import { type RankingLists, type ShelfGame, getMembers, getNightPeople, getShelf, getSuggestions, getTieredRankingLists, inCrowd } from "./queries";
+import { crowdNeighbors } from "./crowd-store";
+import { askValue, pickToAsk } from "./quick-rate";
 import { NIGHT_TIER, gameTier } from "./tier";
 import { type GameFacts, HYPER, type Said, type TasteModel, because, fitTaste, normalCdf, personalScales, predictFor, saidZ } from "./taste-model";
 import { type Leaning, agreement, alikeness, followsCrowd, groupLeanings, personLeanings, weightCurve } from "./taste-insights";
@@ -136,6 +138,8 @@ const gameColumns = {
   categories: schema.game.categories,
   designers: schema.game.designers,
   families: schema.game.families,
+  crowdVector: schema.game.crowdVector,
+  crowdRaters: schema.game.crowdRaters,
 };
 const loadGames = () => db.select(gameColumns).from(schema.game);
 type GameRow = Awaited<ReturnType<typeof loadGames>>[number];
@@ -509,14 +513,6 @@ export async function getShelfOfShame(limit = 10, loaded?: ShelfGame[]) {
 // The planner
 // ---------------------------------------------------------------------------
 
-/** One person's take on a game, for the planner: what they said, or the model's guess */
-export type PlannerTaste = {
-  /** Expected score on their own scale: 0 their usual game */
-  z: number;
-  chance: number;
-  /** Said in the app (a face or a ranking), only on BGG (their own rating there), or the model's guess */
-  from: "app" | "bgg" | "guess";
-};
 
 /**
  * For the planner: how each of a night's people would take each of `gameIds`. What they've said
@@ -537,7 +533,7 @@ export async function getPlannerTaste(gameIds: number[], night: Night = "core"):
     const fits = fitsFor(taste, who, g, { reasons: false });
     for (const [u, f] of Object.entries(fits)) {
       const s = taste.saidBy.get(`${u}:${id}`);
-      (out[id] ??= {})[u] = { z: f.z, chance: f.chance, from: !s ? "guess" : s.sentiment || s.rank ? "app" : "bgg" };
+      (out[id] ??= {})[u] = { z: f.z, chance: f.chance, from: !s ? "guess" : s.sentiment || s.rank ? "app" : "bgg", said: f.said, known: f.known };
     }
   }
   return out;
@@ -580,3 +576,61 @@ export async function getTasteInsights(night: Night = "core") {
 
 export type Recommendations = Awaited<ReturnType<typeof getRecommendations>>;
 export type TasteInsights = Awaited<ReturnType<typeof getTasteInsights>>["insights"];
+
+// ---------------------------------------------------------------------------
+// Quick rate: the games worth asking someone about
+// ---------------------------------------------------------------------------
+
+/**
+ * The games most worth asking `userId` to rate (quick-rate.ts): ones they've likely played,
+ * elsewhere or with the group, where the model is least sure of them. Leaves out what they've
+ * already said, on the site or on BGG, and games they've said they haven't played.
+ */
+export async function getQuickRateQueue(userId: string, night: Night, n = 20) {
+  const people = await getNightPeople(night);
+  const [taste, skipped, raters, mine, shelf] = await Promise.all([
+    loadTaste(people.some((p) => p.id === userId) ? people : [...people, { id: userId }], night),
+    db.select({ gameId: schema.notPlayed.gameId }).from(schema.notPlayed).where(eq(schema.notPlayed.userId, userId)),
+    db.select({ n: count() }).from(schema.crowdRater).where(isNotNull(schema.crowdRater.fetchedAt)),
+    db.select().from(schema.collectionItem).where(eq(schema.collectionItem.userId, userId)),
+    getShelf(night === "casual" ? { everyone: true } : {}),
+  ]);
+  const sampled = Math.max(1, raters[0].n);
+  const skip = new Set(skipped.map((s) => s.gameId));
+  const inCollection = new Set(mine.filter((c) => (c.own || c.prevOwned || c.wishlist) && !c.bggUserRating).map((c) => c.gameId));
+  const onShelf = new Set(shelf.map((g) => g.id));
+  const candidates = [...taste.games.values()].filter(
+    (g) =>
+      !taste.saidBy.has(`${userId}:${g.id}`) &&
+      !skip.has(g.id) &&
+      !isLegacy(g) &&
+      ((g.crowdRaters ?? 0) >= 8 || (g.bggRank ?? Infinity) <= 500 || onShelf.has(g.id) || inCollection.has(g.id)),
+  );
+  // The model's doubt is only worked out for the likeliest-played games: it's the expensive part
+  const rough = candidates
+    .map((g) => ({ g, c: { gameId: g.id, crowdShare: (g.crowdRaters ?? 0) / sampled, bggRank: g.bggRank, inTheirCollection: inCollection.has(g.id), onTheShelf: onShelf.has(g.id), known: 0 } }))
+    .sort((a, b) => askValue(b.c) - askValue(a.c))
+    .slice(0, n * 5);
+  const asked = pickToAsk(
+    rough.map(({ g, c }) => ({ ...c, known: predictFor(taste.model, [userId], g).get(userId)!.known })),
+    n,
+  );
+  return asked.map((a) => {
+    const g = taste.games.get(a.gameId)!;
+    return { id: g.id, name: g.name, year: g.year, thumbnail: g.thumbnail, image: g.image, weight: g.weight, bggRating: g.bggRating, onShelf: a.onTheShelf, inCollection: a.inTheirCollection };
+  });
+}
+
+/**
+ * One game, for its page: each of the night's people's take (what they said, or the model's guess
+ * with its reasons) and the group's, plus the games BGG's crowd rates most like it.
+ */
+export async function getGameTaste(gameId: number, night: Night) {
+  const people = await getNightPeople(night);
+  const [taste, neighbors] = await Promise.all([loadTaste(people, night), crowdNeighbors(gameId)]);
+  const g = taste.games.get(gameId);
+  if (!g) return null;
+  const counted = people.map((p) => p.id).filter((id) => (taste.evidence.get(id) ?? 0) >= MIN_EVIDENCE || taste.saidBy.has(`${id}:${gameId}`));
+  const fits = fitsFor(taste, counted, g);
+  return { people: people.filter((p) => counted.includes(p.id)), fits, group: groupChance(Object.entries(fits)), neighbors };
+}

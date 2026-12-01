@@ -159,7 +159,8 @@ async function About() {
               faces, where a game sits in their ranking, and their own BGG ratings. From that, a model (a Gaussian process, the statistics
               behind many recommenders) guesses each game from four things together: what the whole group tends to like, what that person
               likes on top of it, what the others think of that very game, and BGG&apos;s rating. Games count as alike by their mechanics,
-              categories, designers, themes and weight. Someone with only a few ratings leans on the group; the more they rate, the more it&apos;s
+              categories, designers, themes and weight, and by BGG&apos;s crowd: a sample of BGG players shows which games the same people rate
+              highly together (the same sample gives a game&apos;s page its <em>Fans also rate highly</em>). Someone with only a few ratings leans on the group; the more they rate, the more it&apos;s
               theirs.
             </p>
             <p>
@@ -173,6 +174,8 @@ async function About() {
                 ["Who counts", `People who've rated or ranked ${MIN_EVIDENCE} games. With fewer, a guess is mostly the group's taste, not theirs.`],
                 ["The line of faces", "Where each person sits, from unlikely to likely to enjoy it. Bunched up, you agree; spread out, it splits you. A face with a dot is what they've said; a faint one is a rough guess."],
                 ["Group number", `The average of everyone's chances. Lists put a game lower when someone is unlikely to enjoy it (under ${Math.round(MISERY_CHANCE * 100)}%, and the model fairly sure), so one unhappy player isn't outvoted.`],
+                ["Why?", "Each card's Why? lists everyone: what they've said, or the guess, how sure it is and its main reason."],
+                ["Quick rate", "Asks about one game at a time, the ones you've likely played that the model is least sure of for you first, so a few answers do the most good."],
                 ["2-player games", "Games for 2 players at most are hidden unless you switch on Include 2-player games."],
                 ["Want it / Not for me", "Want it is a vote for the buy list. Not for me stops the game being suggested to you."],
                 ["Wanted", "Every game nobody owns that's on someone's BGG wishlist or the buy list, whatever kind of event it suits. Most wanted first: each wishlist it's on and each Want it vote counts one, then the keenest BGG wishlist priority (must have first), then the group number. A wishlist entry marked \"don't buy this\" doesn't count."],

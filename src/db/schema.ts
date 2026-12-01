@@ -163,6 +163,10 @@ export const game = sqliteTable("game", {
   families: text("families", { mode: "json" }).$type<string[]>(),
   /** BGG's Bayesian average: its rating pulled toward 5.5 when few have rated it, so a new game's fans don't oversell it */
   bggBayes: real("bgg_bayes"),
+  /** Its place in BGG's crowd taste (crowd.ts): games the same people rate highly point the same way. Null until enough sampled raters have rated it */
+  crowdVector: text("crowd_vector", { mode: "json" }).$type<number[]>(),
+  /** How many sampled BGG raters the crowd vector rests on */
+  crowdRaters: integer("crowd_raters"),
   /** Set by hand to rank it with the other tier's games; null means its BGG weight decides (see tier.ts) */
   tier: text("tier", { enum: TIERS }),
   /** Rules, teach videos, player aids the group added for learning it, kept for every night it's played */
@@ -646,6 +650,47 @@ export const setting = sqliteTable("setting", {
   value: text("value", { mode: "json" }).notNull(),
   ...timestamps,
 });
+
+/**
+ * BGG raters sampled for the crowd's taste (crowd.ts): found on a page of one of the group's games'
+ * raters. Kept by a hash of their BGG name; the name itself only until their ratings are fetched.
+ */
+export const crowdRater = sqliteTable("crowd_rater", {
+  key: text("key").primaryKey(),
+  username: text("username"),
+  /** The game whose raters they were found among */
+  fromGame: integer("from_game"),
+  fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }),
+  ...timestamps,
+});
+
+/** A sampled BGG rater's rating of a game, 1–10 */
+export const crowdRating = sqliteTable(
+  "crowd_rating",
+  {
+    rater: text("rater")
+      .notNull()
+      .references(() => crowdRater.key, { onDelete: "cascade" }),
+    gameId: integer("game_id").notNull(),
+    rating: real("rating").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.rater, t.gameId] })],
+);
+
+/** Games someone said they haven't played, when asked to rate games to sharpen their picks, so they aren't asked again */
+export const notPlayed = sqliteTable(
+  "not_played",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    gameId: integer("game_id")
+      .notNull()
+      .references(() => game.id, { onDelete: "cascade" }),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.gameId] })],
+);
 
 export const syncState = sqliteTable("sync_state", {
   key: text("key").primaryKey(),
