@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { PageHeader, Skeleton, TextLink } from "@/components/ui";
 import { getQuickRateQueue } from "@/lib/recommend";
 import { requireUser } from "@/lib/session";
+import { RankingTabs } from "../../tabs";
 import { QuickRate } from "./quick-rate";
 
 export const metadata: Metadata = { title: "Quick rate" };
@@ -10,14 +11,21 @@ export const metadata: Metadata = { title: "Quick rate" };
 export default function QuickRatePage() {
   return (
     <>
-      <PageHeader title="Quick rate">
-        <TextLink href="/rankings/rate" className="text-sm">
-          All your ratings
-        </TextLink>
+      <PageHeader title="Rankings">
+        <RankingTabs current="rate" />
       </PageHeader>
-      <Suspense fallback={<Skeleton className="h-[28rem] max-w-md" />}>
-        <Queue />
-      </Suspense>
+      <div className="max-w-md space-y-4">
+        <div className="space-y-1">
+          <p className="text-sm">
+            <TextLink href="/rankings/rate">← Rate games</TextLink>
+          </p>
+          <h2 className="font-wide text-xl">Quick rate</h2>
+          <p className="text-sm text-slate">Games you may have played, anywhere. The ones that would sharpen your picks most come first.</p>
+        </div>
+        <Suspense fallback={<Skeleton className="h-[28rem]" />}>
+          <Queue />
+        </Suspense>
+      </div>
     </>
   );
 }

@@ -64,7 +64,7 @@ export function RateBrowser({ sections, mustPlayLeft }: { sections: { title: str
         if (!rows.length && (q || view === "todo")) return null;
         return (
           <section key={s.title} className="space-y-3">
-            <h2 className="font-display text-lg">{s.title}</h2>
+            <h2 className="font-wide text-lg">{s.title}</h2>
             {rows.length ? (
               <Panel className="divide-y divide-line">
                 {rows.map((g) => (

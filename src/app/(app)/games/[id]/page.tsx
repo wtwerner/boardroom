@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import clsx from "clsx";
 import { Suspense } from "react";
 import { CASUAL_NIGHT, DEMO, GROUP_NIGHTS, NIGHT_NAMES, SHOW_BGG_RATINGS } from "@/config";
 import { NightTag } from "@/components/night-row";
@@ -280,7 +281,7 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
   return (
     <div className="rounded-lg border border-line bg-card px-3 py-2">
       <dt className="text-[0.7rem] tracking-wide text-slate uppercase">{label}</dt>
-      <dd className="font-display tabular text-base leading-tight whitespace-nowrap sm:text-lg">{value}</dd>
+      <dd className={clsx("font-display tabular leading-tight whitespace-nowrap", value.length > 6 ? "text-base" : "text-lg")}>{value}</dd>
       {note && <dd className="text-xs text-slate">{note}</dd>}
     </div>
   );

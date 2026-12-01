@@ -250,7 +250,7 @@ async function Home() {
           )}
         </Section>
         <Section title="Shelf of shame" action={<TextLink href="/shelf?shame=1">All of them</TextLink>}>
-          <p className="-mt-1 mb-3 text-xs text-slate">Owned, never played, best bets first.</p>
+          <p className="-mt-1 mb-3 text-xs text-slate">Owned, never played, and how likely the group is to enjoy each.</p>
           {shame.length ? (
             <ul className="space-y-2">
               {shame.map((g) => (

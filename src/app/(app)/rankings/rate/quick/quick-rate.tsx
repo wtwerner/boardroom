@@ -75,7 +75,7 @@ export function QuickRate({ games }: { games: Game[] }) {
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-xs text-slate">
           <span>
-            Each answer sharpens your picks the most it can. <span className="tabular">{Math.min(answers.length + 1, games.length)}</span> of{" "}
+            <span className="tabular">{Math.min(answers.length + 1, games.length)}</span> of{" "}
             <span className="tabular">{games.length}</span>
           </span>
           <button type="button" onClick={undo} disabled={!answers.length} className="inline-flex items-center gap-1 hover:text-ink disabled:opacity-40">

@@ -359,7 +359,7 @@ export function ShelfBrowser({
         </div>
         {f.shame && (
           <p className="-mt-2 mb-4 max-w-2xl text-sm text-slate">
-            Owned, never played together, and likely to go down well: the percentage is the group&apos;s chance of liking it, as Discover works it out. Legacy games, games for 2 at
+            Owned, never played together, and likely to go down well: the percentage is how likely the group is to enjoy it, as Discover works it out. Legacy games, games for 2 at
             most and ones the group turned down are left out.
           </p>
         )}
@@ -404,7 +404,7 @@ export function ShelfBrowser({
                       {[g.weight ? `Weight ${formatWeight(g.weight)}` : null, g.plays ? `${g.plays}× played` : "Unplayed"].filter(Boolean).join(" · ")}
                     </div>
                     {f.shame && chanceOf.get(g.id) != null && (
-                      <div className="tabular mt-1 text-xs font-semibold text-accent">{Math.round(chanceOf.get(g.id)! * 100)}% group chance</div>
+                      <div className="tabular mt-1 text-xs font-semibold text-accent">{Math.round(chanceOf.get(g.id)! * 100)}% likely to enjoy it</div>
                     )}
                     {sentiments.length > 0 && (
                       <div className="mt-1 flex gap-1 text-sm leading-none">
@@ -956,7 +956,7 @@ function ShelfTable({
                   ) : (
                     <span className="text-slate/60">never</span>
                   )}
-                  {chance != null && <span className="block text-xs font-semibold text-accent">{Math.round(chance * 100)}% group chance</span>}
+                  {chance != null && <span className="block text-xs font-semibold text-accent">{Math.round(chance * 100)}% likely to enjoy it</span>}
                 </td>
                 <td className="px-2">
                   <span className="flex gap-1">
