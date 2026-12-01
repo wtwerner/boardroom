@@ -285,12 +285,13 @@ function rsvpTodos(nights: NightDetail[], playerId: number | null, kinds: Night[
     }));
 }
 
-/** A game locked in for an event I'm going to, that I haven't said I've read up on */
+/** A game locked in for an event I'm going to (without tables), that I haven't said I've read up on */
 function prepTodos(nights: NightDetail[], me: CurrentUser): Todo[] {
   const until = Date.now() + ASK_DAYS * 86_400_000;
   return nights.flatMap((n) => {
     const chosen = n.games.find((g) => g.chosen);
-    if (!chosen || isOn(n) || new Date(n.startsAt).getTime() > until || myAnswer(n, me.playerId) !== "going" || chosen.readyUserIds.includes(me.id)) return [];
+    // At tables there's no game locked in for everyone, and nothing to say you've read up on
+    if (!chosen || n.tables.length || isOn(n) || new Date(n.startsAt).getTime() > until || myAnswer(n, me.playerId) !== "going" || chosen.readyUserIds.includes(me.id)) return [];
     const when = soonLabel(n.startsAt, TIME_ZONE) ?? nightWhen(n.startsAt, TIME_ZONE).weekday;
     return [
       {
@@ -330,6 +331,8 @@ function NextUp({ next, later, members, myPlayerId, casual = false }: { next: Ni
   const played = [...new Map(next.plays.map((p) => [p.gameId ?? p.name, p])).values()];
   const chosen = next.games.find((g) => g.chosen);
   const when = nightWhen(next.startsAt, TIME_ZONE);
+  const myTable = next.tables.find((t) => t.seated.some((s) => s.playerId === myPlayerId));
+  const tableGames = [...new Map(next.tables.flatMap((t) => (t.game ? [[t.game.id, t.game] as const] : []))).values()];
 
   return (
     <Section title={on ? "Happening now" : "Next up"} action={<TextLink href="/events">All events</TextLink>}>
@@ -385,7 +388,27 @@ function NextUp({ next, later, members, myPlayerId, casual = false }: { next: Ni
         ) : (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
             <span className="min-w-0 text-sm">
-              {chosen ? (
+              {next.tables.length ? (
+                <span className="flex items-center gap-2">
+                  {tableGames.length > 0 && (
+                    <span className="flex -space-x-2">
+                      {tableGames.slice(0, 4).map((g) => (
+                        <GameCover key={g.id} src={g.thumbnail} name={g.name} size="sm" className="ring-2 ring-card" />
+                      ))}
+                    </span>
+                  )}
+                  <span>
+                    {next.tables.length} {next.tables.length === 1 ? "table" : "tables"}
+                    {myTable ? (
+                      <>
+                        , you&apos;re at <span className="font-semibold">{myTable.game?.name ?? (myTable.hostName ? `${myTable.hostName}'s` : "one without a game")}</span>
+                      </>
+                    ) : (
+                      <span className="text-slate">, pick a seat</span>
+                    )}
+                  </span>
+                </span>
+              ) : chosen ? (
                 <span className="flex items-center gap-2">
                   <GameCover src={chosen.game.thumbnail} name={chosen.game.name} size="sm" />
                   <span>

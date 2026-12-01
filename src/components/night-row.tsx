@@ -105,6 +105,13 @@ function nightStatus(n: NightDetail, names: Record<string, string>) {
     const games = [...new Set(n.plays.map((p) => p.name))];
     return games.length ? { text: `Played so far: ${games.join(", ")}`, done: true } : { text: "Nothing logged yet", done: false };
   }
+  // At tables: what each is playing
+  if (n.tables.length) {
+    const open = n.tables.filter((t) => !t.game).length;
+    const playing = [...new Set(n.tables.flatMap((t) => (t.game ? [t.game.name] : [])))];
+    const parts = [...playing, ...(open ? [`${open} to decide`] : [])];
+    return { text: `${n.tables.length} ${n.tables.length === 1 ? "table" : "tables"}: ${parts.join(", ")}`, done: open === 0 };
+  }
   if (n.night === "core") {
     const chosen = n.games.find((g) => g.chosen);
     const goingMembers = new Set(n.going.flatMap((a) => (a.userId ? [a.userId] : [])));

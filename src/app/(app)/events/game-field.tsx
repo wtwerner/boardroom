@@ -19,6 +19,7 @@ export function GameField({
   picked,
   onChange,
   index,
+  label,
   canSearchBgg,
 }: {
   games: PickerGame[];
@@ -28,6 +29,8 @@ export function GameField({
   picked?: BggPick;
   onChange: (next: { gameId: string; picked?: BggPick }) => void;
   index: number;
+  /** The box's name for screen readers, when it isn't one of several ("Game 1") */
+  label?: string;
   canSearchBgg: boolean;
 }) {
   const [text, setText] = useState("");
@@ -86,7 +89,7 @@ export function GameField({
           aria-expanded={matches.length > 0}
           aria-controls={listId}
           aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
-          aria-label={`Game ${index + 1}`}
+          aria-label={label ?? `Game ${index + 1}`}
           autoComplete="off"
           enterKeyHint="search"
           value={text}

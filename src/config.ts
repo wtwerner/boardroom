@@ -96,6 +96,12 @@ export let PASSWORD_SIGN_IN: boolean;
 /** A link that invites the group's chat: the most people it lets in, so one that gets around can't fill the site, and how many days it works */
 export let GROUP_INVITE: { people: number; days: number };
 
+/**
+ * Events can have tables, each with its own game, start and seats (src/lib/tables.ts), for a
+ * group big enough to play more than one game at once. Off, the site never shows them.
+ */
+export let TABLES: boolean;
+
 /** The kinds of night this group has: its own, and the casual night when it has one */
 export let GROUP_NIGHTS: readonly Night[];
 
@@ -154,6 +160,7 @@ export function applySettings(s: GroupSettings, mailServer: unknown = mailServer
   TRACK_WINS = s.trackWins;
   REMINDER_HOURS = s.reminderHours;
   NIGHT_HOURS = s.nightHours;
+  TABLES = s.tables;
   MIN_PEOPLE = { core: s.coreMinPeople, casual: s.casualMinPeople };
   EMAIL = resolveMail(mailServer, process.env, { secret: AUTH_SECRET, siteUrl: SITE_URL, siteName: s.siteName });
 }
