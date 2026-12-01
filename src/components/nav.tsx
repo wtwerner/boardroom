@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import clsx from "clsx";
-import { CalendarDays, ChevronRight, CircleHelp, Ellipsis, Globe, House, Library, ListOrdered, Settings, Sparkles, Users } from "lucide-react";
+import { CalendarDays, ChartColumn, ChevronRight, CircleHelp, Ellipsis, Globe, House, Library, ListOrdered, Settings, Sparkles, Users } from "lucide-react";
 import { SheetButton } from "./sheet";
 
 /** The site's sections */
@@ -16,6 +16,7 @@ const LINKS = [
   { href: "/discover", label: "Discover", icon: Sparkles },
   { href: "/online", label: "Online", icon: Globe },
   { href: "/people", label: "People", icon: Users },
+  { href: "/stats", label: "Stats", icon: ChartColumn },
 ] as const;
 
 /** Pages that aren't sections: below the sections in the sidebar, under More on phones */
