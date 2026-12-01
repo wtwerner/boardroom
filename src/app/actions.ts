@@ -228,7 +228,12 @@ function readResult(form: FormData, games: number): { outcome?: Outcome | null; 
   const raw = form.get("outcome");
   if (!TRACK_WINS || games !== 1 || typeof raw !== "string") return { winners: new Set() };
   const outcome = (OUTCOMES as readonly string[]).includes(raw) ? (raw as Outcome) : null;
-  return { outcome, winners: new Set(outcome === "won" ? form.getAll("winner").map((w) => String(w).toLowerCase()) : []) };
+  // A typed-in name is cut down as the guests' names are, so it still finds them
+  const key = (w: FormDataEntryValue) => {
+    const k = String(w).toLowerCase();
+    return k.startsWith("g:") ? `g:${k.slice(2).trim().replace(/\s+/g, " ").slice(0, 40)}` : k;
+  };
+  return { outcome, winners: new Set(outcome === "won" ? form.getAll("winner").map(key) : []) };
 }
 
 const MISSING_PLAY_FIELDS = "Pick a game (or find it on BGG), a date, and who played.";
@@ -887,7 +892,12 @@ export async function settleWhich(night: Night, playedOn: string, name: string, 
       const where = and(eq(schema.playPlayer.playId, seat.playId), eq(schema.playPlayer.playerId, seat.playerId));
       // Already at that play under their own name: one seat is enough
       const there = seat.playerId !== to.id && (await tx.query.playPlayer.findFirst({ where: and(eq(schema.playPlayer.playId, seat.playId), eq(schema.playPlayer.playerId, to.id)) }));
-      if (there) await tx.delete(schema.playPlayer).where(where);
+      if (there) {
+        // Their win goes with them to the seat they keep
+        const won = await tx.query.playPlayer.findFirst({ where, columns: { won: true } });
+        if (won?.won) await tx.update(schema.playPlayer).set({ won: true }).where(and(eq(schema.playPlayer.playId, seat.playId), eq(schema.playPlayer.playerId, to.id)));
+        await tx.delete(schema.playPlayer).where(where);
+      }
       else await tx.update(schema.playPlayer).set({ playerId: to.id, ambiguousName: null }).where(where);
     }
   });
@@ -906,7 +916,10 @@ export async function mergePlayers(fromId: number, intoId: number): Promise<Acti
   if (from.userId && into.userId) return { ok: false, error: "Both players are signed-in members; they can't be merged." };
 
   await db.transaction(async (tx) => {
-    // Seats where both appear in the same play would collide on the primary key
+    // Seats where both appear in the same play would collide on the primary key. A win either had is kept.
+    await tx.run(sql`
+      update play_player set won = 1 where player_id = ${intoId}
+      and play_id in (select play_id from play_player where player_id = ${fromId} and won = 1)`);
     await tx.run(sql`
       delete from play_player where player_id = ${fromId}
       and play_id in (select play_id from play_player where player_id = ${intoId})`);

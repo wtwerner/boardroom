@@ -115,8 +115,17 @@ async function reconcileMessage(msg: DiscordMessage, night: Night, result: SyncR
       // Who won, added or changed in an edit. A 🏆 line taken out leaves what the site has.
       const said = resultOf(p);
       if (said.outcome) {
-        const winners: number[] = [];
-        for (const pl of said.players) if (pl.won) winners.push((await resolvePlayer(pl)).playerId);
+        // Winners are found among the people at it, so a name nobody knows doesn't make a new player
+        const seats = await db
+          .select({ playerId: schema.player.id, name: schema.player.name, aliases: schema.player.aliases, discordId: schema.player.discordId, ambiguousName: schema.playPlayer.ambiguousName })
+          .from(schema.playPlayer)
+          .innerJoin(schema.player, eq(schema.player.id, schema.playPlayer.playerId))
+          .where(eq(schema.playPlayer.playId, current.id));
+        const named = (pl: ParsedPlayer) => {
+          const name = pl.name.trim().toLowerCase();
+          return seats.find((s) => (pl.discordId && s.discordId === pl.discordId) || [s.name.toLowerCase(), s.ambiguousName?.toLowerCase(), ...s.aliases].includes(name));
+        };
+        const winners = said.players.flatMap((pl) => (pl.won ? (named(pl)?.playerId ?? []) : []));
         if (await setResult(current.id, said.outcome, winners)) result.corrected++;
       }
     }
@@ -225,15 +234,19 @@ export async function savePlay(
 
 /**
  * Overwrite a logged play with corrected details and players. Without an outcome (the group
- * doesn't track who won, or the form didn't say), the result it had stays, for whoever's still at it.
+ * doesn't track who won, or the form didn't say), the result it had stays, for whoever's still at
+ * it; someone added to a co-op game the table won won it too.
  */
 export async function replacePlay(playId: number, p: ParsedPlay, gameId: number, night: Night) {
   const said = resultOf(p);
   const keep = said.outcome === undefined;
-  const before = !keep
-    ? null
-    : await db.select({ playerId: schema.playPlayer.playerId }).from(schema.playPlayer).where(and(eq(schema.playPlayer.playId, playId), eq(schema.playPlayer.won, true)));
-  const old = !keep ? null : await db.query.play.findFirst({ where: eq(schema.play.id, playId), columns: { outcome: true } });
+  const [old, before] = keep
+    ? await Promise.all([
+        db.query.play.findFirst({ where: eq(schema.play.id, playId), columns: { outcome: true } }),
+        db.select({ playerId: schema.playPlayer.playerId, won: schema.playPlayer.won }).from(schema.playPlayer).where(eq(schema.playPlayer.playId, playId)),
+      ])
+    : [null, []];
+  const wonTogether = old?.outcome === "won" && before.length > 0 && before.every((b) => b.won);
   await db
     .update(schema.play)
     .set({ gameId, gameName: p.gameName, playedOn: p.playedOn, location: p.location ?? null, notes: p.notes ?? null, night, needsReview: false })
@@ -243,7 +256,7 @@ export async function replacePlay(playId: number, p: ParsedPlay, gameId: number,
   await setResult(
     playId,
     keep ? (old?.outcome ?? null) : said.outcome!,
-    !keep ? seated.filter((s) => s.won).map((s) => s.playerId) : (before ?? []).map((b) => b.playerId),
+    !keep ? seated.filter((s) => s.won).map((s) => s.playerId) : wonTogether ? seated.map((s) => s.playerId) : before.filter((b) => b.won).map((b) => b.playerId),
   );
   await afterPlaySaved(playId, gameId, p.playedOn, night);
 }
