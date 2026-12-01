@@ -1,12 +1,12 @@
 import "server-only";
 import { and, eq, lt } from "drizzle-orm";
-import { CASUAL_NIGHT, TIME_ZONE } from "@/config";
+import { CASUAL_NIGHT, SETTINGS, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import type { DateAnswer, RsvpStatus } from "@/db/enums";
 import { DEMO_PEOPLE, demoCalendar, demoRefusal } from "./demo";
 import { nightTitle, zonedToUtc } from "./nights";
 import { parsePlayMessage } from "./play-parser";
-import { loadSettings } from "./settings-store";
+import { loadSettings, saveSettings } from "./settings-store";
 import { savePlay, setResult } from "./sync";
 
 // [bggId, name, year, min, max, best, minTime, maxTime, weight, rating, owners]
@@ -217,7 +217,7 @@ export async function seedGroup(now = new Date()) {
   const cal = demoCalendar(now);
   // Start clean, everyone signed out. BGA's game list and the Discover catalog stay: they aren't the group's.
   for (const t of [
-    schema.datePollVote, schema.datePollOption, schema.datePoll, schema.planReady, schema.planVote, schema.gamePlan, schema.nightRsvp, schema.gameNight, schema.suggestionVote, schema.suggestion, schema.ranking, schema.opinion, schema.playPlayer, schema.play,
+    schema.datePollVote, schema.datePollOption, schema.datePoll, schema.planReady, schema.planVote, schema.gamePlan, schema.nightRsvp, schema.tableSeat, schema.eventTable, schema.gameNight, schema.suggestionVote, schema.suggestion, schema.ranking, schema.opinion, schema.playPlayer, schema.play,
     schema.player, schema.collectionItem, schema.game, schema.accessLink, schema.rateLimit, schema.session, schema.account, schema.verification, schema.user, schema.syncState, schema.setting,
   ]) {
     await db.delete(t);
@@ -543,5 +543,45 @@ export async function resetDemo() {
   // The made-up members only use the sign-in shortcut: an account with a password or Discord is a real person's
   const real = await db.query.account.findFirst({ columns: { id: true } });
   if (real) throw new Error("Not resetting: this database has real accounts in it");
-  return seedGroup();
+  const now = new Date();
+  const summary = await seedGroup(now);
+  // A demo shows what the site can do, so the settings that are off for a new group are on
+  await saveSettings({ ...SETTINGS, tables: true, trackWins: true });
+  await loadSettings({ fresh: true });
+  await seedGameDay(now);
+  return summary;
+}
+
+/**
+ * A demo's game day, the Saturday after its next game night: more people than one game seats,
+ * at three tables. Two start at 1pm, one of them teaching, and one at 4pm hasn't picked its game.
+ */
+async function seedGameDay(now: Date) {
+  const friday = demoCalendar(now).nextNight;
+  const saturday = new Date(Date.parse(`${friday}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const startsAt = zonedToUtc(saturday, "13:00", TIME_ZONE);
+  const [n] = await db
+    .insert(schema.gameNight)
+    .values({ night: "core", date: saturday, title: "Game day", startsAt, location: "the game cafe", createdBy: "u-sam" })
+    .returning();
+  const player = async (name: string) =>
+    (await db.select({ id: schema.player.id }).from(schema.player).where(eq(schema.player.name, name)))[0]?.id ??
+    (await db.insert(schema.player).values({ name }).returning({ id: schema.player.id }))[0].id;
+  const names = ["Sam", "Alex", "Jordan", "Casey", "Drew", "Morgan"];
+  const ids = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await player(name)] as const)));
+  await db.insert(schema.nightRsvp).values(names.map((name, i) => ({ gameNightId: n.id, playerId: ids[name], status: "going" as const, via: "site" as const, respondedAt: new Date(now.getTime() - (10 - i) * 60_000) })));
+  const game = async (name: string) => (await db.select({ id: schema.game.id }).from(schema.game).where(eq(schema.game.name, name)))[0]?.id ?? null;
+  const tables: { game: string | null; time: string | null; host: string; note?: string; sat: string[] }[] = [
+    { game: "Brass: Birmingham", time: null, host: "Alex", sat: ["Alex", "Jordan"] },
+    { game: "Cascadia", time: null, host: "Casey", note: "Teaching it, new players welcome", sat: ["Casey", "Drew", "Morgan"] },
+    { game: null, time: "16:00", host: "Jordan", sat: ["Jordan"] },
+  ];
+  let at = now.getTime() - 5 * 60_000;
+  for (const t of tables) {
+    const [row] = await db
+      .insert(schema.eventTable)
+      .values({ gameNightId: n.id, gameId: t.game ? await game(t.game) : null, startTime: t.time, hostId: ids[t.host], note: t.note ?? null, createdBy: "u-sam" })
+      .returning({ id: schema.eventTable.id });
+    await db.insert(schema.tableSeat).values(t.sat.map((name) => ({ tableId: row.id, playerId: ids[name], satAt: new Date((at += 1000)) })));
+  }
 }
