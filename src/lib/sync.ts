@@ -103,6 +103,7 @@ async function reconcileMessage(msg: DiscordMessage, night: Night, result: SyncR
       if (status === "saved") result.imported++;
       if (status === "needs-review") result.needsReview++;
     } else {
+      let corrected = false;
       if (p.bggId ? current.gameId !== p.bggId : normalizeTitle(current.gameName) !== normalizeTitle(p.gameName)) {
         const gameId = p.bggId ? await ensureGame(p.bggId, p.gameName) : await resolveGame(p.gameName);
         await db
@@ -110,11 +111,12 @@ async function reconcileMessage(msg: DiscordMessage, night: Night, result: SyncR
           .set({ gameId, gameName: p.gameName, needsReview: gameId === null })
           .where(eq(schema.play.id, current.id));
         await afterPlaySaved(current.id, gameId, p.playedOn, current.night);
-        result.corrected++;
+        corrected = true;
       }
-      // Who won, added or changed in an edit. A 🏆 line taken out leaves what the site has.
+      // Who won, added in an edit. Only while the site has no result for it: one said on the site
+      // since isn't undone by the post, which the bot can't edit. A 🏆 line taken out leaves it too.
       const said = resultOf(p);
-      if (said.outcome) {
+      if (said.outcome && current.outcome === null) {
         // Winners are found among the people at it, so a name nobody knows doesn't make a new player
         const seats = await db
           .select({ playerId: schema.player.id, name: schema.player.name, aliases: schema.player.aliases, discordId: schema.player.discordId, ambiguousName: schema.playPlayer.ambiguousName })
@@ -126,8 +128,9 @@ async function reconcileMessage(msg: DiscordMessage, night: Night, result: SyncR
           return seats.find((s) => (pl.discordId && s.discordId === pl.discordId) || [s.name.toLowerCase(), s.ambiguousName?.toLowerCase(), ...s.aliases].includes(name));
         };
         const winners = said.players.flatMap((pl) => (pl.won ? (named(pl)?.playerId ?? []) : []));
-        if (await setResult(current.id, said.outcome, winners)) result.corrected++;
+        if (await setResult(current.id, said.outcome, winners)) corrected = true;
       }
+      if (corrected) result.corrected++;
     }
   }
 }
@@ -225,9 +228,9 @@ export async function savePlay(
     })
     .returning({ id: schema.play.id });
 
-  await seatPlayers(row.id, said.players);
+  const seated = await seatPlayers(row.id, said.players);
   // A win whose winners all fell away isn't one
-  if (said.outcome === "won" && !said.players.some((pl) => pl.won)) await db.update(schema.play).set({ outcome: null }).where(eq(schema.play.id, row.id));
+  if (said.outcome === "won" && !seated.some((s) => s.won)) await db.update(schema.play).set({ outcome: null }).where(eq(schema.play.id, row.id));
   await afterPlaySaved(row.id, gameId, p.playedOn, night);
   return { status: gameId === null ? "needs-review" : "saved", playId: row.id };
 }
@@ -261,14 +264,20 @@ export async function replacePlay(playId: number, p: ParsedPlay, gameId: number,
   await afterPlaySaved(playId, gameId, p.playedOn, night);
 }
 
+/** Seat the players, once each: someone written two ways (a mention and a name) is one seat, a winner if either won */
 async function seatPlayers(playId: number, players: ParsedPlayer[]) {
-  const seated: { playerId: number; won: boolean }[] = [];
+  const seated = new Map<number, boolean>();
   for (const pl of players) {
     const { playerId, ambiguousName } = await resolvePlayer(pl);
-    await db.insert(schema.playPlayer).values({ playId, playerId, ambiguousName, won: pl.won ?? false }).onConflictDoNothing();
-    seated.push({ playerId, won: pl.won ?? false });
+    const won = Boolean(pl.won) || Boolean(seated.get(playerId));
+    if (seated.has(playerId)) {
+      if (won) await db.update(schema.playPlayer).set({ won: true }).where(and(eq(schema.playPlayer.playId, playId), eq(schema.playPlayer.playerId, playerId)));
+    } else {
+      await db.insert(schema.playPlayer).values({ playId, playerId, ambiguousName, won }).onConflictDoNothing();
+    }
+    seated.set(playerId, won);
   }
-  return seated;
+  return [...seated].map(([playerId, won]) => ({ playerId, won }));
 }
 
 /**

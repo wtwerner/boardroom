@@ -190,10 +190,8 @@ export function parsePlayMessage(msg: MessageInput): ParsedPlay[] | null {
         continue;
       }
       const text = resolveMentions(part, mentions);
-      // Someone on the players line by name, mentioned on the winner's line (or the other way round)
       const u = mentions.find((x) => norm(x.global_name || x.username) === norm(stripScore(text)));
-      const known = !u && [...players.entries()].find(([, p]) => norm(p.name) === norm(stripScore(text)))?.[0];
-      const key = known || addPlayer(text, u?.id);
+      const key = addPlayer(text, u?.id);
       if (key) keys.push(key);
     }
     return keys;
@@ -202,8 +200,27 @@ export function parsePlayMessage(msg: MessageInput): ParsedPlay[] | null {
   if (fields.players) addPeople(fields.players);
   // A scores line still says who was there
   if (fields.scores) addPeople(fields.scores);
-  // Who won each game; a winner nobody listed played too
-  const results = fields.winner ? readResults(fields.winner, games.map((g) => g.name)).map((r) => r && { outcome: r.outcome, winners: new Set(r.winners.flatMap(addPeople)) }) : [];
+  /**
+   * The people a winner's line names, among those who played: by mention or by name, with "won by
+   * 3" and the like left off. Free text that names nobody here adds nobody.
+   */
+  const findPeople = (raw: string): string[] => {
+    const byName = (name: string) => [...players.entries()].find(([, p]) => norm(p.name) === norm(name))?.[0];
+    const keys = new Set<string>();
+    for (const part of splitList(raw.replace(/\s+(?=<@|\+\S)/g, ", "))) {
+      const id = /^<@!?(\d+)>/.exec(part)?.[1];
+      const u = id ? mentions.find((x) => x.id === id) : undefined;
+      const name = stripScore(resolveMentions(part, mentions).replace(/\s+(?:won|wins|win)\b.*$/i, ""));
+      const named = mentions.find((x) => norm(x.global_name || x.username) === norm(name));
+      const key = (id && players.has(id) ? id : undefined) ?? (u && byName(u.global_name || u.username)) ?? (named && players.has(named.id) ? named.id : undefined) ?? byName(name);
+      if (key) keys.add(key);
+    }
+    return [...keys];
+  };
+  // Who won each game, from the people who played it
+  const results = fields.winner
+    ? readResults(fields.winner, games.map((g) => g.name)).map((r) => r && { outcome: r.outcome, winners: new Set(r.everyone ? [...players.keys()] : r.winners.flatMap(findPeople)) })
+    : [];
 
   const playedOn = parseDate(fields.date, msg.timestamp, msg.timeZone) ?? toLocalDate(msg.timestamp, msg.timeZone);
 
@@ -224,12 +241,15 @@ export function parsePlayMessage(msg: MessageInput): ParsedPlay[] | null {
 }
 
 const LOST_RE = /^(?:(?:every(?:one|body)|we all|all of us|the table)\s+lost|we lost|lost|the game won)\b/i;
-const NO_WINNER_RE = /^(?:no ?one|nobody|none|no winner|n\/?a|-+)\W*$/i;
+const NO_WINNER_RE = /^(?:no ?one|nobody|none|no winner|n\/?a|-+)(?:\s+won)?\W*$/i;
+/** A co-op game the table won */
+const TOGETHER_RE = /^(?:every(?:one|body)|we(?: all)?|all of us|the table)(?:\s+won)?\W*$/i;
 
-type ReadResult = { outcome: Outcome; winners: string[] };
+/** `everyone`: the whole table won together */
+type ReadResult = { outcome: Outcome; winners: string[]; everyone?: true };
 
 /**
- * What a winner's line says about each game: who won ("Sam, Alex"), "Everyone lost" or "No winner".
+ * What a winner's line says about each game: who won ("Sam, Alex"), "Everyone won", "Everyone lost" or "No winner".
  * With several games, each is named before its result ("Azul: Sam · Root: Everyone lost"), and a
  * game that isn't named has none. Names are left as written, for the players to be matched from.
  */
@@ -239,6 +259,7 @@ export function readResults(value: string, games: string[]): (ReadResult | null)
     if (!t) return null;
     if (LOST_RE.test(t)) return { outcome: "lost", winners: [] };
     if (NO_WINNER_RE.test(t)) return { outcome: "none", winners: [] };
+    if (TOGETHER_RE.test(t)) return { outcome: "won", winners: [], everyone: true };
     return { outcome: "won", winners: [t] };
   };
   if (games.length === 1) return [one(value.replace(/\n/g, ", "))];

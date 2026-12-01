@@ -313,7 +313,7 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
 /** Who played, and who won when the group tracks that */
 function PlayPeople({ players, outcome }: { players: { name: string; won: boolean }[]; outcome: string | null }) {
   const winners = players.filter((x) => x.won).map((x) => x.name);
-  const said = outcome === "lost" ? "everyone lost" : outcome === "none" ? "no winner" : outcome === "won" && winners.length ? (winners.length === players.length ? "won together" : `${winners.join(" and ")} won`) : null;
+  const said = outcome === "lost" ? "everyone lost" : outcome === "none" ? "no winner" : outcome === "won" && winners.length ? (winners.length === players.length && players.length > 1 ? "won together" : `${winners.join(" and ")} won`) : null;
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-xs text-slate">
       <span className="truncate">{players.map((x) => x.name).join(", ")}</span>

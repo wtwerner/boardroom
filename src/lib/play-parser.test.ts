@@ -248,12 +248,39 @@ describe("who won", () => {
     expect(play.players).toHaveLength(3);
   });
 
-  it("counts a winner nobody listed as a player", () => {
+  it("adds nobody from a winner's line, and says nothing when it names nobody who played", () => {
     const [play] = parse(["🤼 Sam", "🎲: Azul", "🏆 Casey"]);
-    expect(play.players.map((p) => [p.name, p.won ?? false])).toEqual([
-      ["Sam", false],
-      ["Casey", true],
+    expect(play.players).toEqual([{ name: "Sam", discordId: "100000000000000001" }]);
+    expect(play.outcome).toBeUndefined();
+    const [free] = parse(["🤼 Sam, Alex", "🎲: Azul", "Winner: Alex by 3 points 🎉"]);
+    expect(free.players.map((p) => p.name)).toEqual(["Sam", "Alex"]);
+    expect(free.outcome).toBeUndefined();
+  });
+
+  it("finds a winner written another way than on the players line", () => {
+    const [byName] = parse(["🤼 <@100000000000000001>, Jordan", "🎲: Azul", "Winner: Sam won by 5"]);
+    expect(byName.players.filter((p) => p.won).map((p) => p.name)).toEqual(["Sam"]);
+    const [byMention] = parse(["🤼 Sam, Jordan", "🎲: Azul", "🏆 <@100000000000000002>"]);
+    expect(byMention.outcome).toBeUndefined();
+    const [both] = parse(["🤼 Alex, Jordan", "🎲: Azul", "🏆 <@100000000000000002>"]);
+    expect(both.players.filter((p) => p.won).map((p) => p.name)).toEqual(["Alex"]);
+  });
+
+  it("reads everyone winning together, and nobody winning, in so many words", () => {
+    for (const line of ["🏆 Everyone won", "🏆 We won", "Winner: all of us"]) {
+      const [play] = parse(["🤼 Sam, Alex", "🎲: The Crew", line]);
+      expect([play.outcome, play.players.every((p) => p.won)]).toEqual(["won", true]);
+    }
+    for (const line of ["Winner: nobody won", "🏆 No one won"]) expect(parse(["🤼 Sam, Alex", "🎲: Azul", line])[0].outcome).toBe("none");
+  });
+
+  it("keeps a winner to their own game when a post lists several", () => {
+    const plays = parse(["🤼 Sam, Alex", "🎲: Catan + Skull", "🏆 Catan: Casey · Skull: Alex"]);
+    expect(plays.map((p) => p.players.map((x) => x.name))).toEqual([
+      ["Sam", "Alex"],
+      ["Sam", "Alex"],
     ]);
+    expect(plays.map((p) => p.outcome)).toEqual([undefined, "won"]);
   });
 
   it("reads a co-op loss and a game nobody won", () => {
