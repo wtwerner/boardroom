@@ -9,6 +9,7 @@ import type { MeepleColor, Night } from "@/db/enums";
 import { nightParam } from "@/components/night-switch";
 import { Empty, GameCover, PageHeader, Section, Skeleton, TextLink, buttonClass, playerRange, playtime } from "@/components/ui";
 import { SheetButton } from "@/components/sheet";
+import { ShowMore } from "@/components/show-more";
 import { requireUser } from "@/lib/session";
 import { hasBggToken } from "@/lib/bgg";
 import { bggUrl } from "@/lib/bgg-links";
@@ -21,7 +22,7 @@ import { ReasonText } from "@/components/reason-text";
 import { inSentence } from "@/lib/text";
 import { PRELAUNCH_LIST_URL, UPCOMING_GROUPS } from "@/lib/upcoming";
 import { HEAVY_WEIGHT, TIER_LABEL } from "@/lib/tier";
-import { AddSuggestionForm, LoadCatalogButton, NightPanels, PickActions, ShowMore, TakeOffBuyList, TwoPlayerToggle } from "./discover-controls";
+import { AddSuggestionForm, LoadCatalogButton, NightPanels, PickActions, TakeOffBuyList, TwoPlayerToggle } from "./discover-controls";
 
 export const metadata: Metadata = { title: "Discover" };
 // Loading BGG's lists from here can take a while

@@ -52,22 +52,6 @@ export function NightPanels({ initial, options, panels }: { initial: Night; opti
   );
 }
 
-/** A grid of cards, the first few shown and the rest a tap away */
-export function ShowMore({ children, first = 4, className }: { children: ReactNode[]; first?: number; className?: string }) {
-  const [all, setAll] = useState(false);
-  const hidden = children.length - first;
-  return (
-    <div className={className}>
-      <ul className="grid gap-3 xl:grid-cols-2">{all || hidden <= 1 ? children : children.slice(0, first)}</ul>
-      {!all && hidden > 1 && (
-        <button type="button" onClick={() => setAll(true)} className={buttonClass("secondary", "mt-3 w-full py-1.5 sm:w-auto")}>
-          Show {hidden} more
-        </button>
-      )}
-    </div>
-  );
-}
-
 /** Games for 2 at most are left out unless this is on; it changes what's scored, so it reloads */
 export function TwoPlayerToggle() {
   const router = useRouter();
