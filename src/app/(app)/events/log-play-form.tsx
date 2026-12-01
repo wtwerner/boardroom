@@ -2,14 +2,14 @@
 
 import { startTransition, useActionState, useMemo, useState } from "react";
 import clsx from "clsx";
-import { X } from "lucide-react";
 import { type ActionResult, logPlay, updatePlay } from "@/app/actions";
-import { type BggPick, BggSearch } from "@/components/bgg-search";
+import type { BggPick } from "@/components/bgg-search";
+import { GameField, RemoveGame } from "./game-field";
 import { DateInput } from "@/components/date-input";
 import type { Night } from "@/db/enums";
 import { Meeple, buttonClass } from "@/components/ui";
 import { formatPlayMessage } from "@/lib/play-parser";
-import { inSentence, withYear } from "@/lib/text";
+import { inSentence } from "@/lib/text";
 import type { Person } from "@/lib/queries";
 
 export type PlayerOption = Person & { discordId: string | null };
@@ -131,40 +131,12 @@ export function LogPlayForm({
         <legend className="mb-1">{draft.games.length > 1 ? "Games" : "Game"}</legend>
         {draft.games.map((row, i) => (
           <div key={i} className="grid grid-cols-1 gap-1">
-            <div className="flex gap-1.5">
-              <select
-                aria-label={`Game ${i + 1}`}
-                value={row.gameId}
-                onChange={(e) => setGame(i, { gameId: e.target.value })}
-                className={clsx(field, "min-w-0 flex-1")}
-              >
-                <option value="">Choose…</option>
-                {/* Found on BGG: not in the list, so it's added to it */}
-                {row.picked && !games.some((g) => g.id === row.picked!.id) && (
-                  <option value={row.picked.id}>{row.picked.name ? withYear({ name: row.picked.name, year: row.picked.year }) : "Game from BGG link"}</option>
-                )}
-                {games.map((g) => (
-                  <option key={g.id} value={g.id}>{withYear(g)}</option>
-                ))}
-              </select>
-              {draft.games.length > 1 && (
-                <button
-                  type="button"
-                  aria-label={`Remove game ${i + 1}`}
-                  onClick={() => setDraft((d) => ({ ...d, games: d.games.filter((_, j) => j !== i) }))}
-                  className={buttonClass("ghost", "px-2")}
-                >
-                  <X className="size-4" />
-                </button>
-              )}
+            <div className="flex min-w-0 gap-1.5">
+              <div className="min-w-0 flex-1">
+                <GameField games={games} gameId={row.gameId} picked={row.picked} onChange={(next) => setGame(i, { gameId: next.gameId, picked: next.picked })} index={i} canSearchBgg={canSearchBgg} />
+              </div>
+              {draft.games.length > 1 && <RemoveGame index={i} onRemove={() => setDraft((d) => ({ ...d, games: d.games.filter((_, j) => j !== i) }))} />}
             </div>
-            {!row.gameId && (
-              <BggSearch
-                onPick={(g) => setGame(i, { gameId: String(g.id), picked: g })}
-                placeholder={canSearchBgg ? "Not listed? Find it on BGG or paste its link" : "Not listed? Paste its BGG link"}
-                label={`Find game ${i + 1} on BGG`}
-              />
-            )}
             {chosen[i] && <input type="hidden" name="game" value={chosen[i].id} />}
           </div>
         ))}
