@@ -278,7 +278,8 @@ async function About() {
                 Seats go first come, first served. Once a table is full, anyone else who sits down waits, and when someone gets up, the first in line moves up.
                 You can&apos;t sit at two tables that are on at the same time: two tables clash when they start together, or when one starts before the
                 other&apos;s game is over (by BGG&apos;s longest playing time). Taking a seat at one takes you off the other; waiting for a seat doesn&apos;t, so
-                you keep yours until one opens. Saying you can&apos;t make it takes you off every table.
+                you keep yours until one opens. Saying you can&apos;t make it takes you off every table. For a long event, say when you&apos;ll get there
+              and leave, and a table that starts outside those times tells you.
               </p>
               <p>
                 A table that hasn&apos;t picked its game gets its own recommendations, scored for the people sitting there, and anyone who can change the table

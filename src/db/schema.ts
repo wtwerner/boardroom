@@ -458,6 +458,9 @@ export const nightRsvp = sqliteTable(
     status: text("status", { enum: RSVP_STATUSES }).notNull(),
     /** People they're bringing who aren't named */
     guests: integer("guests").notNull().default(0),
+    /** For a long event with tables: when they get there and leave ("15:00", the group's time zone), or empty for the whole time */
+    arrives: text("arrives"),
+    leaves: text("leaves"),
     via: text("via", { enum: ["site", "discord"] }).notNull(),
     respondedAt: integer("responded_at", { mode: "timestamp_ms" }).notNull(),
   },

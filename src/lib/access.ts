@@ -128,11 +128,11 @@ export function capabilities(
     { area: "Seeing", what: `Counted in the ${names.casual}'s list, planner and date polls`, admin: "yes", member: "yes", casual: "yes", actions: [], aboutCasual: true },
     {
       area: "Events",
-      what: "Answer, for themselves or someone they're bringing, and say which dates work",
+      what: "Answer, for themselves or someone they're bringing, say when they'll be there, and say which dates work",
       admin: "yes",
       member: "yes",
       casual: "casual",
-      actions: ["setRsvp", "serverPeopleFor", "setOthersComing", "answerDate", "noDatesWork"],
+      actions: ["setRsvp", "setMyTimes", "serverPeopleFor", "setOthersComing", "answerDate", "noDatesWork"],
     },
     { area: "Events", what: "Suggest a date", admin: "yes", member: "yes", casual: "casual", actions: ["suggestPollDate"] },
     { area: "Events", what: "Bring games and ask others to bring", admin: "yes", member: "yes", casual: "casual", actions: ["addGameToNight", "askToBring", "answerBringAsk", "dropPlan"] },

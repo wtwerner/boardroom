@@ -1441,6 +1441,31 @@ export async function getNightsVersion(nightId?: number): Promise<string> {
   return nightsVersion(Number.isInteger(nightId) ? nightId : undefined);
 }
 
+const ClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable();
+
+/** When I get there and leave, for a long event with tables; null for the whole time */
+export async function setMyTimes(nightId: number, times: { arrives: string | null; leaves: string | null }): Promise<ActionResult> {
+  const me = await requireNight(await nightKind(nightId));
+  try {
+    const arrives = ClockTime.parse(times.arrives || null);
+    const leaves = ClockTime.parse(times.leaves || null);
+    if (arrives && leaves && leaves <= arrives) throw new Error("Leaving has to be after getting there.");
+    const n = await loadNight(nightId);
+    if (!n || n.cancelled || n.past) throw new Error("That's been and gone.");
+    const playerId = await playerForUser(me);
+    const [row] = await db
+      .update(schema.nightRsvp)
+      .set({ arrives, leaves })
+      .where(and(eq(schema.nightRsvp.gameNightId, n.id), eq(schema.nightRsvp.playerId, playerId)))
+      .returning({ playerId: schema.nightRsvp.playerId });
+    if (!row) throw new Error("Say you're going first.");
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true };
+}
+
 /**
  * Someone's answer for a night Boardroom runs: mine, or anyone's (there are no admins, so
  * anyone can say a member told them in chat), or someone new by `name`, who needn't be in

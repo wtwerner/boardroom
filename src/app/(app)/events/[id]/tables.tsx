@@ -20,6 +20,8 @@ export type TableView = EventTable & {
   leaves: string[];
   /** I can change it or take it away: I run it or added it, or I'm a member */
   canChange: boolean;
+  /** It starts before I get there, or after I've gone, by the times I gave */
+  misses: "before" | "after" | null;
 };
 
 type Person = { image: string | null; color: MeepleColor | null };
@@ -205,6 +207,9 @@ function TableRow({ t, myPlayerId, people, form }: { t: TableView; myPlayerId: n
           )}
         </div>
       </div>
+      {t.misses && !here && !waiting && (
+        <p className="mt-2 text-sm text-slate">{t.misses === "before" ? "It starts before you get there." : "It starts after you leave."}</p>
+      )}
       {result && !result.ok && (
         <p role="alert" className="mt-2 text-sm text-meeple-red">
           {result.error}

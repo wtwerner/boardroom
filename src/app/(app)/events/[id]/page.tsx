@@ -19,6 +19,7 @@ import { isLegacy } from "@/lib/night";
 import { getPlannerTaste } from "@/lib/recommend";
 import { type EventTable, type NightDetail, loadNight } from "@/lib/events";
 import { clashesWith, currentTable } from "@/lib/tables";
+import { missesStart } from "@/lib/clock";
 import { datesStaying, pollForNight } from "@/lib/poll-store";
 import { dateChoiceLabel } from "@/lib/poll-message";
 import { PollCard } from "../polls";
@@ -312,6 +313,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
                   members={members.map((m) => ({ id: m.id, name: m.name, image: m.image, color: m.color, playerName: players.find((p) => p.id === m.playerId)?.name ?? null }))}
                   players={players}
                   inDiscord={canListServer()}
+                  askTimes={n.tables.length > 0}
                 />
               </Panel>
             </aside>
@@ -376,11 +378,14 @@ function viewTables(n: NightDetail, me: CurrentUser, limited: boolean): TableVie
   const mine = n.tables.filter((t) => [...t.seated, ...t.waiting].some((s) => s.playerId === me.playerId));
   const showTimes = n.tables.some((t) => t.start !== n.startsAt);
   const label = (t: EventTable) => t.game?.name ?? "the table without a game";
+  const myTimes = n.going.find((a) => a.playerId === me.playerId);
   return n.tables.map((t) => ({
     ...t,
     timeLabel: showTimes ? new Date(t.start).toLocaleTimeString("en-US", { timeZone: TIME_ZONE, hour: "numeric", minute: "2-digit" }) : null,
     leaves: clashesWith(timed(t), mine.map(timed)).map((x) => label(n.tables.find((y) => y.id === x.id)!)),
     canChange: !limited || t.createdBy === me.id || (t.hostId !== null && t.hostId === me.playerId),
+    // A table that starts before I get there or after I've gone, by the times I gave
+    misses: myTimes ? missesStart(t.startTime ?? timeOfDay(n.startsAt), myTimes.arrives, myTimes.leaves) : null,
   }));
 }
 
