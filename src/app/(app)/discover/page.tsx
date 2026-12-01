@@ -6,15 +6,15 @@ import clsx from "clsx";
 import { CASUAL_NIGHT, NIGHT_NAMES } from "@/config";
 import type { MeepleColor, Night } from "@/db/enums";
 import { nightParam } from "@/components/night-switch";
-import { Empty, Face, GameCover, PageHeader, Section, Skeleton, TextLink, playerRange, playtime } from "@/components/ui";
-import { topFew } from "@/lib/meeple";
+import { Empty, GameCover, PageHeader, Section, Skeleton, TextLink, playerRange, playtime } from "@/components/ui";
 import { requireUser } from "@/lib/session";
 import { hasBggToken } from "@/lib/bgg";
 import { bggUrl } from "@/lib/bgg-links";
 import { bgaGameUrl } from "@/lib/bga";
 import { getBgaByBggId } from "@/lib/queries";
-import { type Candidate, MIN_EVIDENCE, type MemberFit, getRecommendations } from "@/lib/recommend";
-import { describeReason } from "@/lib/taste";
+import { type Candidate, MIN_EVIDENCE, getRecommendations } from "@/lib/recommend";
+import { describeTaste, saidVerb, sureness } from "@/lib/taste-words";
+import { TasteStrip, percent } from "@/components/taste-strip";
 import { inSentence } from "@/lib/text";
 import { PRELAUNCH_LIST_URL, UPCOMING_GROUPS } from "@/lib/upcoming";
 import { HEAVY_WEIGHT } from "@/lib/tier";
@@ -193,34 +193,35 @@ function PickGrid({ picks, className, owned, buyList, ...card }: CardProps & { p
 function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limited }: CardProps & { c: Candidate; owned?: boolean; buyList?: boolean }) {
   const g = c.game;
   const onBga = bga.get(g.id);
-  const name = (id: string) => (id === meId ? "You" : (members.find((m) => m.id === id)?.name ?? "Someone"));
-  const names = (ids: string[]) => ids.map(name).join(" & ");
+  const nameOf = (id: string) => (id === meId ? "You" : (members.find((m) => m.id === id)?.name ?? "Someone"));
+  const names = (ids: string[]) => ids.map(nameOf).join(" & ");
   const mine = c.fits[meId];
-
-  // A big crowd shows who it'd suit best, then how many more; anyone not counted yet goes last
-  const fitsShown = topFew(members, (m) => (scoredIds.includes(m.id) ? c.fits[m.id].chance : -1));
-  // Why: for the group, what the keenest member likes and what the least keen one doesn't; for you, your own reasons
+  const counted = members.filter((m) => scoredIds.includes(m.id));
+  const lean = (mine?.chance ?? 0.5) >= 0.5 ? "good" : "bad";
+  // Why: for you, your own reasons; for the group, the keenest person's and, if someone's unlikely to enjoy it, theirs
   const reasons =
     mode === "me"
-      ? (c.fits[meId]?.reasons ?? []).map((r) => ({ tone: r.tone, text: describeReason(r, null) }))
+      ? [...(mine?.reasons ?? [])]
+          // The side the guess comes down on first: a 23% leads with why not
+          .sort((a, b) => Number(b.tone === lean) - Number(a.tone === lean))
+          .slice(0, 3)
+          .map((r) => ({ tone: r.tone, text: describeTaste(r, null, nameOf) }))
       : (() => {
           const ranked = scoredIds.map((id) => ({ id, fit: c.fits[id] })).sort((a, b) => b.fit.chance - a.fit.chance);
+          const who = (id: string) => (id === meId ? null : nameOf(id));
           const top = ranked[0];
           const low = ranked[ranked.length - 1];
           return [
-            ...(top?.fit.reasons.filter((r) => r.tone === "good").slice(0, 2).map((r) => ({ tone: r.tone, text: describeReason(r, name(top.id) === "You" ? null : name(top.id)) })) ?? []),
-            ...(low && low !== top
-              ? low.fit.reasons.filter((r) => r.tone === "bad").slice(0, 1).map((r) => ({ tone: r.tone, text: describeReason(r, name(low.id) === "You" ? null : name(low.id)) }))
-              : []),
+            ...(top?.fit.reasons.filter((r) => r.tone === "good").slice(0, 2).map((r) => ({ tone: r.tone, text: describeTaste(r, who(top.id), nameOf) })) ?? []),
+            ...(low && low !== top ? low.fit.reasons.filter((r) => r.tone === "bad").slice(0, 1).map((r) => ({ tone: r.tone, text: describeTaste(r, who(low.id), nameOf) })) : []),
           ];
         })();
-
   const sources = c.sources.map((s) => {
     switch (s.kind) {
       case "member":
         return `Added by ${s.name ?? "someone"}`;
       case "wishlist":
-        return `On ${names(s.userIds)}'s wishlist`;
+        return `On ${names(s.userIds)}'s wishlist${s.priority && s.priority <= 2 ? ` (${WISH_WORDS[s.priority]})` : ""}`;
       case "hot":
         return "Trending on BGG";
       case "top":
@@ -231,6 +232,8 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
   }).filter((s) => s !== null);
   if (owned && c.ownerIds.length) sources.unshift(`On the shelf: ${names(c.ownerIds)}${c.unplayed ? ", never played together" : ""}`);
   const facts = [playerRange(g.minPlayers, g.maxPlayers), playtime(g.minPlaytime, g.maxPlaytime), g.weight ? `weight ${g.weight.toFixed(1)}` : null, g.bggRating && !c.upcoming ? `BGG ${g.bggRating.toFixed(1)}` : null];
+  const designers = g.designers?.slice(0, 2).join(" & ");
+  const unlikely = mode === "group" ? c.group.unlikely.filter((id) => id !== meId).map(nameOf) : [];
 
   return (
     <li className="flex gap-3 rounded-xl border border-line bg-card p-3">
@@ -253,27 +256,27 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
                 </>
               )}
             </p>
+            {designers && <p className="truncate text-xs text-slate">by {designers}</p>}
           </div>
           {mode === "group" && c.group.of > 0 && !c.unscored && (
-            <div className="shrink-0 text-right" title="The average of everyone's chances, shown under the card">
+            <div className="shrink-0 text-right" title="The average of everyone's chances of enjoying it more than their usual game">
               <div className="font-display tabular text-2xl leading-none">{percent(c.group.chance)}</div>
-              <div className="text-[0.7rem] text-slate">{c.group.of > 1 ? "average chance" : "chance of a hit"}</div>
+              <div className="text-[0.7rem] text-slate">{c.group.of > 1 ? "likely to enjoy it" : "chance of a hit"}</div>
             </div>
           )}
           {mode === "me" && mine && scoredIds.includes(meId) && !c.unscored && (
-            <div className="shrink-0 text-right" title={mine.known ? undefined : "Chance you'd rank it above your usual game"}>
-              {mine.known ? (
-                <div className="text-xs text-slate">You rate it {said(mine, "your")}</div>
+            <div className="shrink-0 text-right">
+              {mine.said ? (
+                <div className="text-xs text-slate">You {saidVerb(mine.said, true, true)}</div>
               ) : (
                 <>
                   <div className="font-display tabular text-2xl leading-none">{percent(mine.chance)}</div>
-                  <div className="text-[0.7rem] text-slate">chance you&apos;d like it</div>
+                  <div className="text-[0.7rem] text-slate">{sureness(mine.known)}</div>
                 </>
               )}
             </div>
           )}
         </div>
-
         {sources.length > 0 && <p className="mt-1 text-xs text-accent">{[...new Set(sources)].join(", ")}</p>}
         {c.upcoming && (
           <p className="mt-1 text-xs text-slate">
@@ -284,49 +287,24 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
           </p>
         )}
         {c.suggestion?.reason && <p className="mt-1.5 text-sm">{c.suggestion.reason}</p>}
-        {c.unscored && <p className="mt-1 text-xs text-slate">BGG doesn&apos;t list its mechanics yet, so there&apos;s no percentage.</p>}
-
-        {reasons.length > 0 && (
+        {c.unscored && <p className="mt-1 text-xs text-slate">BGG doesn&apos;t say enough about it yet for a percentage.</p>}
+        {(reasons.length > 0 || unlikely.length > 0) && (
           <ul className="mt-2 flex flex-wrap gap-1">
             {reasons.map((r) => (
               <li key={r.text} className={clsx("rounded-full px-2 py-0.5 text-xs text-ink", r.tone === "good" ? "bg-meeple-green/15" : "bg-meeple-red/12")}>
                 {r.text}
               </li>
             ))}
+            {unlikely.length > 0 && (
+              <li className="rounded-full bg-meeple-red/12 px-2 py-0.5 text-xs text-ink">
+                {unlikely.join(" & ")} probably won&apos;t enjoy it
+              </li>
+            )}
           </ul>
         )}
 
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
-          {mode === "group" && scoredIds.length > 1 && !c.unscored ? (
-            <ul aria-label="Fit for each member" className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-              {fitsShown.shown.map((m) => {
-                const counted = scoredIds.includes(m.id);
-                return (
-                  <li
-                    key={m.id}
-                    title={
-                      !counted
-                        ? `${m.name} hasn't rated ${MIN_EVIDENCE} games yet, so doesn't count`
-                        : c.fits[m.id].known
-                          ? `${m.name} already rates it ${said(c.fits[m.id], "their")}`
-                          : `${m.name}: ${percent(c.fits[m.id].chance)} chance they'd rank it above their usual game`
-                    }
-                    className={clsx("inline-flex items-center gap-1", !counted && "opacity-40")}
-                  >
-                    <Face src={m.image} name={m.name} color={m.color} className="size-4" />
-                    <span className="tabular">{!counted ? "?" : c.fits[m.id].known ? KNOWN_MARK[leaning(c.fits[m.id].chance)] : percent(c.fits[m.id].chance)}</span>
-                  </li>
-                );
-              })}
-              {fitsShown.rest.length > 0 && (
-                <li className="text-slate" title={fitsShown.rest.map((m) => `${m.name}: ${scoredIds.includes(m.id) ? percent(c.fits[m.id].chance) : "?"}`).join(", ")}>
-                  +{fitsShown.rest.length} more
-                </li>
-              )}
-            </ul>
-          ) : (
-            <span />
-          )}
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pt-2">
+          {mode === "group" && counted.length > 1 && !c.unscored ? <TasteStrip people={counted} fits={c.fits} meId={meId} className="min-w-40 flex-1 sm:max-w-72" /> : <span />}
           {!owned && !limited && (
             <span className="flex flex-wrap items-center justify-end gap-2">
               {c.suggestion && c.suggestion.score !== 0 && <span className="tabular text-xs text-slate">{c.suggestion.score} {Math.abs(c.suggestion.score) === 1 ? "vote" : "votes"}</span>}
@@ -340,14 +318,8 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
   );
 }
 
-const percent = (p: number) => `${Math.round(p * 100)}%`;
-/** Which side of their average a rated game sits: a few points either way is still "about average" */
-const leaning = (chance: number) => (chance >= 0.6 ? "above" : chance <= 0.4 ? "below" : "about");
-const KNOWN_MARK = { above: "▲", below: "▼", about: "–" } as const;
-const said = (f: MemberFit, whose: "your" | "their") => {
-  const side = leaning(f.chance);
-  return side === "about" ? "about average" : `${side} ${whose} average (${percent(f.chance)})`;
-};
+/** BGG's wishlist priorities worth saying on a card */
+const WISH_WORDS: Record<number, string> = { 1: "must have", 2: "love to have" };
 
 /** What the percentages on Discover mean, in plain words. */
 function HowScored({ mode }: { mode: "group" | "me" }) {
@@ -356,20 +328,21 @@ function HowScored({ mode }: { mode: "group" | "me" }) {
       <summary className="cursor-pointer font-medium text-ink">How the percentages work</summary>
       <div className="mt-2 space-y-2">
         <p>
-          A percentage is the chance someone would rank a game above their usual game, meaning in the top half of what they&apos;ve rated. It
-          comes from the mechanics, categories and weight they tend to rate highly, plus BGG&apos;s rating, and it&apos;s checked against games
-          they&apos;ve already rated: each one is predicted as if it were new, and the percentages are tuned so that, on those games, a 70% came
-          true about 70% of the time. With little to go on, it stays near 50%.
+          A percentage is the chance someone would enjoy a game more than their usual game. It comes from everything they&apos;ve said (faces,
+          rankings and their own BGG ratings, each read against how they usually rate), what the others think of that very game, the games
+          they&apos;ve rated that it&apos;s most like (by mechanics, designers, themes and weight), and BGG&apos;s rating. With little to go on
+          it stays near 50% and says it&apos;s a rough guess. Tested on games people had already rated, as if they were new, a 70% came true
+          about 70% of the time.
         </p>
         {mode === "group" ? (
           <p>
-            The big number is the average of everyone&apos;s chances, the numbers along the bottom of the card. ▲ or ▼ means that person has already
-            rated or ranked it, above or below their average. What they said counts by how far: a love near 90%, a game right on their average
-            50%. People count once they&apos;ve rated or ranked{" "}
-            {MIN_EVIDENCE} games.
+            The big number is the average of everyone&apos;s chances. The line under it puts each person where the model expects them, from
+            unlikely to likely: bunched up, you agree; spread out, it splits you. A face with a dot is what that person has said; a faint one
+            is a rough guess. Games someone is unlikely to enjoy sit lower than their average says, so one unhappy player doesn&apos;t get
+            outvoted. People count once they&apos;ve rated or ranked {MIN_EVIDENCE} games.
           </p>
         ) : (
-          <p>Games you&apos;ve already rated or ranked show what you said instead of a guess.</p>
+          <p>The reasons are the model&apos;s own: the games you&apos;ve rated that moved this guess the most, and what others think of it.</p>
         )}
         <p>
           <TextLink href="/about#discover">More in How it works</TextLink>

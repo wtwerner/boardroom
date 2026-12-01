@@ -20,6 +20,7 @@
     "sync:discord": "node scripts/with-env.mjs .env.discord tsx --conditions=react-server scripts/sync.ts",
     "discord:commands": "tsx --conditions=react-server scripts/discord-commands.ts",
     "move:posts": "tsx --conditions=react-server scripts/move-posts.ts",
+    "eval:taste": "tsx scripts/eval-taste.ts",
     "refresh:posts": "tsx --conditions=react-server scripts/refresh-posts.ts",
     "refresh:logs": "tsx --conditions=react-server scripts/refresh-logs.ts",
     "password:link": "tsx --conditions=react-server scripts/password-link.ts",

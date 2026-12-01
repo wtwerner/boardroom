@@ -2,35 +2,31 @@ import "server-only";
 import { and, count, desc, eq, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Night, Tier } from "@/db/enums";
-import { type ChanceModel, type GroupChance, chanceOf, groupChance, saidChance, trainChances } from "./chance";
+import type { Sentiment } from "@/db/enums";
 import { isLegacy } from "./night";
 import { localDate } from "./nights";
 import { MIN_UPCOMING_CHANCE, UPCOMING_PER_GROUP, type UpcomingKind, upcomingStatus } from "./upcoming";
 import { type RankingLists, type ShelfGame, getMembers, getNightPeople, getShelf, getSuggestions, getTieredRankingLists, inCrowd } from "./queries";
-import { rankShare } from "./ranking";
 import { NIGHT_TIER, gameTier } from "./tier";
-import {
-  type FitReason,
-  type GameFeatures,
-  type Profile,
-  type Signal,
-  buildProfile,
-  featureConsensus,
-  fit,
-  similarity,
-} from "./taste";
+import { type GameFacts, HYPER, type Said, type TasteModel, because, fitTaste, normalCdf, personalScales, predictFor, saidZ } from "./taste-model";
+import { type Leaning, agreement, alikeness, followsCrowd, groupLeanings, personLeanings, weightCurve } from "./taste-insights";
+import { type SaidWords, type TasteReason, saysHow } from "./taste-words";
 
 /**
- * Members need this many games with an opinion before their chances are shown or
- * count toward the group's. Below it the chance model does little better than a
- * coin flip (see chance.test.ts), so it would only be dressing up a guess.
+ * People need this many games with something said about them before their guesses are shown or
+ * count toward the group's. With fewer, a guess is mostly the group's taste, not theirs.
  */
 export const MIN_EVIDENCE = 6;
+
+/** A person this unlikely to enjoy a game (and the model fairly sure of it) pulls the group's pick down: an average without misery */
+export const MISERY_CHANCE = 0.25;
+/** How hard: the group's score loses this much per point of chance someone falls below MISERY_CHANCE, shared over the group */
+const MISERY_WEIGHT = 2;
 
 /** Why a game is in the running */
 export type Source =
   | { kind: "member"; userId: string | null; name: string | null }
-  | { kind: "wishlist"; userIds: string[] }
+  | { kind: "wishlist"; userIds: string[]; /** BGG's wishlist priority, the keenest: 1 must have … 4 thinking about it */ priority: number | null }
   | { kind: "hot" | "top" | "upcoming" };
 
 export type Candidate = {
@@ -49,6 +45,7 @@ export type Candidate = {
     tier: Tier | null;
     bggRating: number | null;
     bggRank: number | null;
+    designers: string[] | null;
   };
   fits: Record<string, MemberFit>;
   /** What group lists are sorted by */
@@ -65,14 +62,39 @@ export type Candidate = {
   unscored: boolean;
 };
 
-/** One member and one game: the chance they'd put it above their own average (chance.ts), or what they've already said. */
+/** One person and one game: what they've said about it, or the model's guess (taste-model.ts). */
 export type MemberFit = {
-  /** 0–1. For a game they've rated or ranked, graded by how far it sits from their average (saidChance) */
+  /** 0–1: the chance they'd put it above their usual game */
   chance: number;
-  known: boolean;
-  /** Why the taste profile leans the way it does (only for games they haven't rated) */
-  reasons: FitReason[];
+  /** Expected score on their own scale: 0 their usual game, +1 a step above */
+  z: number;
+  /** What they've said about it, when they have: then the chance isn't a guess */
+  said: SaidWords | null;
+  /** 0–1: how much the evidence narrows the guess (1 for something they said) */
+  known: number;
+  /** Why the model guesses what it does (only for games they haven't said anything about) */
+  reasons: TasteReason[];
 };
+
+/** The group's take on a game: how likely each is to enjoy it, averaged, and who probably won't */
+export type GroupChance = {
+  /** The average of everyone's chances: the share of the group you'd expect to enjoy it */
+  chance: number;
+  of: number;
+  /** What lists are sorted by: the average, less a penalty for anyone unlikely to enjoy it */
+  score: number;
+  /** Who's unlikely to enjoy it (under MISERY_CHANCE), least likely first */
+  unlikely: string[];
+};
+
+export function groupChance(fits: [string, Pick<MemberFit, "chance" | "known">][]): GroupChance {
+  if (!fits.length) return { chance: 0.5, of: 0, score: 0.5, unlikely: [] };
+  const chance = fits.reduce((a, [, f]) => a + f.chance, 0) / fits.length;
+  // Only a guess the evidence backs counts as misery: a rough guess near the bottom is mostly doubt
+  const miserable = fits.filter(([, f]) => f.chance < MISERY_CHANCE && f.known >= 0.15).sort((a, b) => a[1].chance - b[1].chance);
+  const penalty = (MISERY_WEIGHT * miserable.reduce((a, [, f]) => a + (MISERY_CHANCE - f.chance), 0)) / fits.length;
+  return { chance, of: fits.length, score: chance - penalty, unlikely: miserable.map(([id]) => id) };
+}
 
 /** Without enough casual night plays to learn from, it's taken to play games up to this weight */
 const CASUAL_MAX_WEIGHT = 2.5;
@@ -90,46 +112,175 @@ const recentTableSizes = (night: Night) =>
 
 type NightGame = { minPlayers: number | null; maxPlayers: number | null; weight: number | null; tier?: Tier | null };
 
+
+// ---------------------------------------------------------------------------
+// Loading what people have said, and fitting the model to it
+// ---------------------------------------------------------------------------
+
+const gameColumns = {
+  id: schema.game.id,
+  name: schema.game.name,
+  year: schema.game.year,
+  thumbnail: schema.game.thumbnail,
+  image: schema.game.image,
+  minPlayers: schema.game.minPlayers,
+  maxPlayers: schema.game.maxPlayers,
+  minPlaytime: schema.game.minPlaytime,
+  maxPlaytime: schema.game.maxPlaytime,
+  weight: schema.game.weight,
+  tier: schema.game.tier,
+  bggRating: schema.game.bggRating,
+  bggBayes: schema.game.bggBayes,
+  bggRank: schema.game.bggRank,
+  mechanics: schema.game.mechanics,
+  categories: schema.game.categories,
+  designers: schema.game.designers,
+  families: schema.game.families,
+};
+const loadGames = () => db.select(gameColumns).from(schema.game);
+type GameRow = Awaited<ReturnType<typeof loadGames>>[number];
+
+/** In a ranking list's top or bottom 40%, for putting a ranking into words */
+const rankWord = (position: number, of: number): SaidWords["rank"] => (of < 4 ? null : position < of * 0.4 ? "high" : position >= of * 0.6 ? "low" : null);
+
+/** Everything each person has said about each game: where they rank it (among its own tier's games), their face, their own BGG rating. */
+function collectSaid(
+  lists: Record<Tier, RankingLists>,
+  opinions: { userId: string; gameId: number; sentiment: Sentiment | null }[],
+  collection: { userId: string; gameId: number; bggUserRating: number | null }[],
+  people: Set<string>,
+): Said[] {
+  const said = new Map<string, Said>();
+  const at = (userId: string, gameId: number) => {
+    const key = `${userId}:${gameId}`;
+    if (!said.has(key)) said.set(key, { userId, gameId });
+    return said.get(key)!;
+  };
+  for (const tierLists of Object.values(lists)) {
+    for (const [userId, ids] of Object.entries(tierLists)) if (people.has(userId)) ids.forEach((id, i) => (at(userId, id).rank = { position: i, of: ids.length }));
+  }
+  for (const o of opinions) if (o.sentiment && people.has(o.userId)) at(o.userId, o.gameId).sentiment = o.sentiment;
+  for (const c of collection) if (c.bggUserRating && people.has(c.userId)) at(c.userId, c.gameId).bggRating = c.bggUserRating;
+  return [...said.values()];
+}
+
+const wordsOf = (s: Said): SaidWords => ({ sentiment: s.sentiment ?? null, bgg: s.bggRating ?? null, rank: s.rank ? rankWord(s.rank.position, s.rank.of) : null });
+
 /**
- * Everything Discover shows: each member's taste profile, every candidate scored
- * for each member and the group, and the statistics behind it. Games for 2 players
- * at most are left out unless `twoPlayer` is set. Board Game Arena's games are only
- * scored when `online` is set: that's hundreds of games only the Online page shows. The group's lists come once per night,
- * from the same scores, each fitting that night: its usual table size and its kind of
- * game (heavy games for the core group, lighter ones, no heavier than it usually
- * plays, for the casual night).
+ * The taste model for these people, fitted to everything they've said, with what's needed to
+ * read it: each said thing on its person's scale, and how many games each person has given it.
  */
+async function loadTaste(people: { id: string }[], night: Night) {
+  const ids = new Set(people.map((p) => p.id));
+  const [lists, opinions, collection, allGames] = await Promise.all([
+    getTieredRankingLists(night),
+    db.select({ userId: schema.opinion.userId, gameId: schema.opinion.gameId, sentiment: schema.opinion.sentiment }).from(schema.opinion).where(inCrowd(schema.opinion.userId, night)),
+    db.select().from(schema.collectionItem).where(inCrowd(schema.collectionItem.userId, night)),
+    loadGames(),
+  ]);
+  const games = new Map(allGames.map((g) => [g.id, g]));
+  const said = collectSaid(lists, opinions, collection, ids).filter((s) => games.has(s.gameId));
+  // A big crowd keeps the model quick: each person's most telling games, up to about 1200 in all
+  const model = fitTaste(said, games, HYPER, Math.max(40, Math.min(220, Math.floor(1200 / Math.max(1, ids.size)))));
+  const scales = personalScales(said);
+  const saidBy = new Map(said.map((s) => [`${s.userId}:${s.gameId}`, s]));
+  const evidence = new Map<string, number>();
+  for (const s of said) evidence.set(s.userId, (evidence.get(s.userId) ?? 0) + 1);
+  return { games, said, saidBy, scales, model, evidence, opinions, collection };
+}
+type Taste = Awaited<ReturnType<typeof loadTaste>>;
+
+/** Each person's scores by game, on their own scale */
+function scoresOf(t: Taste, userId: string) {
+  return new Map(t.said.filter((s) => s.userId === userId).map((s) => [s.gameId, saidZ(s, t.scales.get(userId)!)!]));
+}
+
+/** Their designers, with how they rate each one's games: for "You rate Uwe Rosenberg's games highly" */
+function designerTaste(t: Taste, userId: string) {
+  const out = new Map<string, number[]>();
+  for (const [gameId, z] of scoresOf(t, userId)) for (const d of t.games.get(gameId)?.designers ?? []) out.set(d, [...(out.get(d) ?? []), z]);
+  return out;
+}
+
+/** A pull this big (in score) from one game counts as a reason */
+const REASON_PULL = 0.05;
+/** Designers whose games someone rates this far from their usual, over 2 or more games, are a reason */
+const DESIGNER_LEAN = 0.6;
+
 /**
- * Discover's picks, scored for whose taste `crowd` says: the core group's by default, or the
- * casual night's people (getNightPeople), with everyone's games as the shelf, for someone who
- * only sees the casual night.
+ * Fits for each person: what they said, or the model's guess with its reasons. The reasons are
+ * the model's own: the games they've said something about that moved this guess the most, others'
+ * takes on this very game, and designers they rate well above or below their usual.
+ */
+function fitsFor(t: Taste, people: string[], g: GameRow, opts: { withoutBgg?: boolean; reasons?: boolean } = {}): Record<string, MemberFit> {
+  const facts: GameFacts = opts.withoutBgg ? { ...g, bggRating: null, bggBayes: null } : g;
+  const guesses = predictFor(
+    t.model,
+    people.filter((id) => !t.saidBy.has(`${id}:${g.id}`)),
+    facts,
+  );
+  const noiseSd = Math.sqrt(t.model.hyper.noise);
+  return Object.fromEntries(
+    people.map((id) => {
+      const s = t.saidBy.get(`${id}:${g.id}`);
+      if (s) {
+        const z = saidZ(s, t.scales.get(id)!)!;
+        return [id, { chance: normalCdf(z / noiseSd), z, said: wordsOf(s), known: 1, reasons: [] }];
+      }
+      const p = guesses.get(id)!;
+      return [id, { chance: p.chance, z: p.z, said: null, known: p.known, reasons: opts.reasons === false ? [] : reasonsFor(t, t.model, id, facts) }];
+    }),
+  );
+}
+
+function reasonsFor(t: Taste, model: TasteModel, userId: string, g: GameFacts): TasteReason[] {
+  const pulls = because(model, userId, g);
+  const own = pulls.filter((p) => p.userId === userId && p.gameId !== g.id);
+  const reason = (p: (typeof pulls)[number], tone: "good" | "bad"): TasteReason | null => {
+    const said = t.saidBy.get(`${p.userId}:${p.gameId}`);
+    const game = t.games.get(p.gameId);
+    // Only what says how they feel about it: "which you have played" explains nothing
+    return said && game && saysHow(wordsOf(said)) ? { kind: "similar", gameId: p.gameId, name: game.name, said: wordsOf(said), tone } : null;
+  };
+  // A liked game pulls up and a disliked one down; a game they're lukewarm on that happens to pull up isn't a reason
+  const good = own.filter((p) => p.pull >= REASON_PULL && p.z > 0.3).sort((a, b) => b.pull - a.pull).slice(0, 2).map((p) => reason(p, "good"));
+  const bad = own.filter((p) => p.pull <= -REASON_PULL && p.z < -0.3).sort((a, b) => a.pull - b.pull).slice(0, 1).map((p) => reason(p, "bad"));
+  const theirs = pulls
+    .filter((p) => p.gameId === g.id && p.userId !== userId && Math.abs(p.pull) >= REASON_PULL / 2)
+    .sort((a, b) => Math.abs(b.pull) - Math.abs(a.pull))
+    .slice(0, 2)
+    .map((p): TasteReason => ({ kind: "theirs", userId: p.userId, said: wordsOf(t.saidBy.get(`${p.userId}:${p.gameId}`)!), tone: p.z > 0 ? "good" : "bad" }))
+    .filter((r) => r.kind === "theirs" && saysHow(r.said));
+  const designers = designerTaste(t, userId);
+  const byDesigner = (g.designers ?? []).flatMap((d): TasteReason[] => {
+    const zs = designers.get(d) ?? [];
+    if (zs.length < 2) return [];
+    const mean = zs.reduce((a, b) => a + b, 0) / zs.length;
+    return Math.abs(mean) >= DESIGNER_LEAN ? [{ kind: "designer", designer: d, games: zs.length, tone: mean > 0 ? "good" : "bad" }] : [];
+  });
+  return [...byDesigner.filter((r) => r.tone === "good"), ...good, ...theirs.filter((r) => r.tone === "good"), ...byDesigner.filter((r) => r.tone === "bad"), ...bad, ...theirs.filter((r) => r.tone === "bad")].filter(
+    (r): r is TasteReason => r !== null,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Discover
+// ---------------------------------------------------------------------------
+
+/**
+ * Everything Discover shows: every candidate scored for each person and the group. Games for 2
+ * players at most are left out unless `twoPlayer` is set. Board Game Arena's games are only scored
+ * when `online` is set: that's hundreds of games only the Online page shows. The group's lists come
+ * once per night, from the same scores, each fitting that night: its usual table size and its kind
+ * of game (heavy games for the core group, lighter ones, no heavier than it usually plays, for the
+ * casual night). `crowd` says whose taste: the core group's by default, or the casual night's
+ * people (getNightPeople), with everyone's games as the shelf, for someone who only sees the casual night.
  */
 export async function getRecommendations(meId: string, myPlayerId: number | null, opts: { twoPlayer?: boolean; online?: boolean; crowd?: Night } = {}) {
   const crowd = opts.crowd ?? "core";
-  const [members, lists, opinions, collection, allGames, shelf, suggestions, catalog, groupPlays, myPlayed, coreTables, casualTables, onBga, casualWeights, upcomingRows] = await Promise.all([
-    getNightPeople(crowd),
-    getTieredRankingLists(crowd),
-    db.select().from(schema.opinion).where(inCrowd(schema.opinion.userId, crowd)),
-    db.select().from(schema.collectionItem).where(inCrowd(schema.collectionItem.userId, crowd)),
-    db
-      .select({
-        id: schema.game.id,
-        name: schema.game.name,
-        year: schema.game.year,
-        thumbnail: schema.game.thumbnail,
-        image: schema.game.image,
-        minPlayers: schema.game.minPlayers,
-        maxPlayers: schema.game.maxPlayers,
-        minPlaytime: schema.game.minPlaytime,
-        maxPlaytime: schema.game.maxPlaytime,
-        weight: schema.game.weight,
-        tier: schema.game.tier,
-        bggRating: schema.game.bggRating,
-        bggRank: schema.game.bggRank,
-        mechanics: schema.game.mechanics,
-        categories: schema.game.categories,
-      })
-      .from(schema.game),
+  const members = await getNightPeople(crowd);
+  const [taste, shelf, suggestions, catalog, groupPlays, myPlayed, coreTables, casualTables, onBga, casualWeights, upcomingRows] = await Promise.all([
+    loadTaste(members, crowd),
     crowd === "casual" ? getShelf({ everyone: true }) : getShelf(),
     // The buy list and its ideas are the core group's
     crowd === "casual" ? [] : getSuggestions(meId),
@@ -157,19 +308,11 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
     db.select().from(schema.upcomingGame),
   ]);
 
-  const games = new Map(allGames.map((g) => [g.id, g]));
-
-  const all = collectSignals(lists, opinions, collection);
-  const profiles = members.map((m) => buildProfile(m.id, all, games as Map<number, GameFeatures>));
-  const profileById = new Map(profiles.map((p) => [p.userId, p]));
-  const scored = profiles.filter((p) => p.evidence >= MIN_EVIDENCE);
-  const models: Map<string, ChanceModel> = trainChances(
-    scored.map((p) => p.userId),
-    all,
-    games,
-  );
+  const { games, collection } = taste;
+  const everyone = members.map((m) => m.id);
+  const scored = everyone.filter((id) => (taste.evidence.get(id) ?? 0) >= MIN_EVIDENCE);
   const vetoes = new Map<number, string[]>();
-  for (const o of opinions) if (o.sentiment === "nope") vetoes.set(o.gameId, [...(vetoes.get(o.gameId) ?? []), o.userId]);
+  for (const o of taste.opinions) if (o.sentiment === "nope") vetoes.set(o.gameId, [...(vetoes.get(o.gameId) ?? []), o.userId]);
 
   const playedTimes = new Map(groupPlays.map((r) => [r.id!, r.times]));
   const playedByMe = new Set(myPlayed.map((r) => r.id!));
@@ -178,7 +321,9 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
   // Coming up: which games nobody owns are on it, and where each stands
   const today = localDate(new Date());
   const hotIds = new Set(catalog.filter((c) => c.source === "hot").map((c) => c.gameId));
-  const wishlisted = new Set(collection.filter((c) => c.wishlist).map((c) => c.gameId));
+  // A wishlist entry marked "don't buy this" (5) isn't wanting it
+  const wishes = collection.filter((c) => c.wishlist && (c.wishlistPriority ?? 3) < 5);
+  const wishlisted = new Set(wishes.map((c) => c.gameId));
   const upcomingSources = new Map(upcomingRows.map((u) => [u.gameId, u]));
   const upcoming = new Map<number, NonNullable<Candidate["upcoming"]>>();
   for (const id of new Set([...hotIds, ...wishlisted, ...upcomingSources.keys()])) {
@@ -188,34 +333,33 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
     if (status) upcoming.set(id, status);
   }
 
-  /** What a member has actually said about the game if anything, else the model's chance. */
-  const fitFor = (p: Profile, g: GameFeatures): MemberFit => {
-    const actual = p.prefs.get(g.id);
-    if (actual !== undefined) return { chance: saidChance(actual), known: true, reasons: [] };
-    const model = models.get(p.userId);
-    return { chance: model ? chanceOf(model, g) : 0.5, known: false, reasons: fit(p, g).reasons };
-  };
-
   const candidate = (gameId: number): Candidate | null => {
     const g = games.get(gameId);
     if (!g) return null;
     const soon = upcoming.get(gameId) ?? null;
     // This early, a game's BGG rating comes mostly from backers and fans, so it says little
-    const scoredAs = soon ? { ...g, bggRating: null } : g;
-    const fits = Object.fromEntries(profiles.map((p) => [p.userId, fitFor(p, scoredAs)]));
+    const fits = fitsFor(taste, everyone, g, { withoutBgg: Boolean(soon), reasons: false });
     return {
-      game: g,
+      game: { ...g, designers: g.designers ?? null },
       fits,
-      group: groupChance(scored.map((p) => fits[p.userId].chance)),
+      group: groupChance(scored.map((id) => [id, fits[id]])),
       sources: [],
       ownerIds: owners.get(gameId) ?? [],
       suggestion: null,
       vetoedBy: vetoes.get(gameId) ?? [],
       unplayed: !playedTimes.has(gameId),
       upcoming: soon,
-      unscored: Boolean(soon) && !g.mechanics?.length && !g.categories?.length,
+      unscored: Boolean(soon) && !g.mechanics?.length && !g.categories?.length && !g.designers?.length && !g.weight,
     };
   };
+  /** Reasons are worked out only for the games shown: each looks through everything everyone has said */
+  const explained = (list: Candidate[]) =>
+    list.map((c) => {
+      const g = games.get(c.game.id)!;
+      const facts = c.upcoming ? { ...g, bggRating: null, bggBayes: null } : g;
+      for (const [id, f] of Object.entries(c.fits)) if (!f.said) f.reasons = reasonsFor(taste, taste.model, id, facts);
+      return c;
+    });
 
   // Everything nobody owns, with where each idea came from
   const pool = new Map<number, Candidate>();
@@ -232,14 +376,14 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
     const c = pool.get(s.bggId);
     if (c) c.suggestion = { id: s.id, reason: s.reason, score: s.score, myVote: s.myVote };
   }
-  const byStatus = (pick: (c: (typeof collection)[number]) => boolean) => {
-    const out = new Map<number, string[]>();
-    for (const c of collection) if (pick(c)) out.set(c.gameId, [...(out.get(c.gameId) ?? []), c.userId]);
-    return out;
-  };
   // Buying ideas come from wishlists and BGG's lists, besides members. Games people
   // used to own, rated on BGG or played elsewhere aren't ideas in themselves: nobody can bring them.
-  for (const [id, userIds] of byStatus((c) => c.wishlist)) add(id, { kind: "wishlist", userIds });
+  const wishers = new Map<number, typeof wishes>();
+  for (const c of wishes) wishers.set(c.gameId, [...(wishers.get(c.gameId) ?? []), c]);
+  for (const [id, rows] of wishers) {
+    const priorities = rows.map((r) => r.wishlistPriority).filter((p): p is number => p !== null);
+    add(id, { kind: "wishlist", userIds: rows.map((r) => r.userId), priority: priorities.length ? Math.min(...priorities) : null });
+  }
   for (const c of catalog) add(c.gameId, { kind: c.source });
   for (const id of upcoming.keys()) add(id, { kind: "upcoming" });
 
@@ -267,8 +411,8 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
   };
   const byNight = { core: nightFit("core", usualTable(coreTables, "core"), null), casual: nightFit("casual", usualTable(casualTables, "casual"), casualCeiling) };
 
-  const byMatch = (a: Candidate, b: Candidate) => b.group.chance - a.group.chance;
-  const mine = (c: Candidate) => c.fits[meId]?.chance ?? 0.5;
+  const byMatch = (a: Candidate, b: Candidate) => b.group.score - a.group.score;
+  const mine = (c: Candidate) => c.fits[meId]?.z ?? 0;
   const byMine = (a: Candidate, b: Candidate) => mine(b) - mine(a);
   // Games that top out at 2 players (or 1) are left out unless asked for: the group plays with more
   const forTheTable = (c: Candidate) => opts.twoPlayer || (c.game.maxPlayers ?? 99) > 2;
@@ -295,43 +439,44 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
   /** How many want it: people with it on their BGG wishlist, plus Want it votes for the buy list */
   const wantCount = (c: Candidate) =>
     new Set(c.sources.flatMap((s) => (s.kind === "wishlist" ? s.userIds : []))).size + Math.max(0, c.suggestion?.score ?? 0);
+  /** The keenest wishlist priority: a "must have" (1) before a "thinking about it" (4) */
+  const keenest = (c: Candidate) => Math.min(9, ...c.sources.flatMap((s) => (s.kind === "wishlist" && s.priority ? [s.priority] : [])));
   const forNight = (night: Night) => {
     const { fits, ...table } = byNight[night];
     /** Worth keeping an eye on for this night: best match first, then any there's nothing to score on */
     const upcomingGames = unowned
       .filter((c) => c.upcoming && table.fitsUpcoming(c.game) && notWidelyVetoed(c) && (c.unscored || c.group.of === 0 || c.group.chance >= MIN_UPCOMING_CHANCE))
       .sort((a, b) => Number(a.unscored) - Number(b.unscored) || byMatch(a, b));
-    const ofKind = (kind: UpcomingKind) => upcomingGames.filter((c) => c.upcoming?.kind === kind).slice(0, UPCOMING_PER_GROUP);
+    const ofKind = (kind: UpcomingKind) => explained(upcomingGames.filter((c) => c.upcoming?.kind === kind).slice(0, UPCOMING_PER_GROUP));
     return {
       ...table,
       fits,
       upcoming: { opening: ofKind("opening"), crowdfunded: ofKind("crowdfunded"), new: ofKind("new") },
       /** Everything nobody owns that fits the night, best match first */
-      more: unowned.filter((c) => !onlyComingUp(c) && fits(c.game) && notWidelyVetoed(c)).sort(byMatch).slice(0, 18),
+      more: explained(unowned.filter((c) => !onlyComingUp(c) && fits(c.game) && notWidelyVetoed(c)).sort(byMatch).slice(0, 18)),
       /** Games someone owns now that fit the night, best match first */
-      shelf: owned.filter((c) => fits(c.game) && notWidelyVetoed(c)).sort(byMatch).slice(0, 12),
+      shelf: explained(owned.filter((c) => fits(c.game) && notWidelyVetoed(c)).sort(byMatch).slice(0, 12)),
     };
   };
 
   return {
     members,
-    profiles: profileById,
-    scoredMemberIds: scored.map((p) => p.userId),
+    scoredMemberIds: scored,
+    evidence: Object.fromEntries(taste.evidence),
     nights: { core: forNight("core"), casual: forNight("casual") },
     group: {
       /** Games someone asked for, most wanted first */
-      buyList: unowned.filter(onBuyList).sort((a, b) => b.suggestion!.score - a.suggestion!.score || byMatch(a, b)),
+      buyList: explained(unowned.filter(onBuyList).sort((a, b) => b.suggestion!.score - a.suggestion!.score || byMatch(a, b))),
       /** Everything people want that nobody owns, whatever night it suits: wishlists and the buy list, most wanted first */
-      wanted: unowned.filter((c) => onBuyList(c) || wantCount(c) > 0).sort((a, b) => wantCount(b) - wantCount(a) || byMatch(a, b)),
+      wanted: explained(unowned.filter((c) => onBuyList(c) || wantCount(c) > 0).sort((a, b) => wantCount(b) - wantCount(a) || keenest(a) - keenest(b) || byMatch(a, b))),
       /** Games on BGA nobody owns or has played with the group, best match first */
-      online: online.sort(byMatch).slice(0, 12),
+      online: explained(online.sort(byMatch).slice(0, 12)),
     },
     me: {
-      more: unowned.filter((c) => !onlyComingUp(c) && notVetoedByMe(c)).sort(byMine).slice(0, 18),
-      shelf: owned.filter((c) => !playedByMe.has(c.game.id)).sort(byMine).slice(0, 12),
-      enoughData: (profileById.get(meId)?.evidence ?? 0) >= MIN_EVIDENCE,
+      more: explained(unowned.filter((c) => !onlyComingUp(c) && notVetoedByMe(c)).sort(byMine).slice(0, 18)),
+      shelf: explained(owned.filter((c) => !playedByMe.has(c.game.id) && !c.fits[meId]?.said).sort(byMine).slice(0, 12)),
+      enoughData: (taste.evidence.get(meId) ?? 0) >= MIN_EVIDENCE,
     },
-    insights: buildInsights(profiles, scored, games),
   };
 }
 
@@ -342,163 +487,96 @@ export async function getRecommendations(meId: string, myPlayerId: number | null
  * than a coin flip are left out: these are the ones worth getting to the table.
  */
 export async function getShelfOfShame(limit = 10, loaded?: ShelfGame[]) {
-  const [shelf, members, vetoes] = await Promise.all([
-    loaded ?? getShelf(),
-    getMembers(),
-    db
-      .select({ gameId: schema.opinion.gameId, n: count() })
-      .from(schema.opinion)
-      .where(and(eq(schema.opinion.sentiment, "nope"), inCrowd(schema.opinion.userId)))
-      .groupBy(schema.opinion.gameId),
-  ]);
-  const turnedDown = new Set(vetoes.filter((v) => v.n >= Math.max(2, members.length / 2)).map((v) => v.gameId));
-  const waiting = shelf.filter((g) => g.plays === 0 && (g.maxPlayers ?? 99) > 2 && !isLegacy(g) && !turnedDown.has(g.id));
-  const chances = await getTasteChances(
-    waiting.map((g) => g.id),
-    { includeSaid: true },
-  );
+  const [shelf, members] = await Promise.all([loaded ?? getShelf(), getMembers()]);
+  const taste = await loadTaste(members, "core");
+  const vetoes = new Map<number, number>();
+  for (const o of taste.opinions) if (o.sentiment === "nope") vetoes.set(o.gameId, (vetoes.get(o.gameId) ?? 0) + 1);
+  const turnedDown = (id: number) => (vetoes.get(id) ?? 0) >= Math.max(2, members.length / 2);
+  const scored = members.map((m) => m.id).filter((id) => (taste.evidence.get(id) ?? 0) >= MIN_EVIDENCE);
+  const waiting = shelf.filter((g) => g.plays === 0 && (g.maxPlayers ?? 99) > 2 && !isLegacy(g) && !turnedDown(g.id));
   return waiting
-    .map((g) => ({ ...g, tier: gameTier(g), group: groupChance(Object.values(chances[g.id] ?? {})) }))
+    .map((g) => {
+      const row = taste.games.get(g.id);
+      const fits = row ? fitsFor(taste, scored, row, { reasons: false }) : {};
+      return { ...g, tier: gameTier(g), group: groupChance(Object.entries(fits)) };
+    })
     .filter((g) => g.group.of === 0 || g.group.chance >= 0.5)
-    .sort((a, b) => b.group.chance - a.group.chance || (b.bggRating ?? 0) - (a.bggRating ?? 0))
+    .sort((a, b) => b.group.score - a.group.score || (b.bggRating ?? 0) - (a.bggRating ?? 0))
     .slice(0, limit);
 }
 
-/**
- * For the planner: how likely each member is to like each of `gameIds` that they haven't
- * rated or ranked in the app, as a chance (see chance.ts). Their own BGG rating answers it
- * when they have one; otherwise the chance model guesses from their taste. Members without
- * enough evidence for a model are left out, as are games they've already had their say on,
- * unless `includeSaid` is set: then what they said counts, as it does on Discover.
- */
-export async function getTasteChances(
-  gameIds: number[],
-  { includeSaid = false, night = "core" }: { includeSaid?: boolean; night?: Night } = {},
-): Promise<Record<number, Record<string, number>>> {
-  // A casual night's planner counts the casual players coming too (inCrowd)
-  const [members, lists, opinions, collection, allGames] = await Promise.all([
-    getMembers(night),
-    getTieredRankingLists(night),
-    db.select().from(schema.opinion).where(inCrowd(schema.opinion.userId, night)),
-    db.select().from(schema.collectionItem).where(inCrowd(schema.collectionItem.userId, night)),
-    db
-      .select({
-        id: schema.game.id,
-        name: schema.game.name,
-        weight: schema.game.weight,
-        bggRating: schema.game.bggRating,
-        mechanics: schema.game.mechanics,
-        categories: schema.game.categories,
-      })
-      .from(schema.game),
-  ]);
-  const games = new Map(allGames.map((g) => [g.id, g]));
-  const all = collectSignals(lists, opinions, collection);
-  const scored = members.map((m) => buildProfile(m.id, all, games)).filter((p) => p.evidence >= MIN_EVIDENCE);
-  const models = trainChances(
-    scored.map((p) => p.userId),
-    all,
-    games,
-  );
-  // Said in the app: an opinion or a place in their rankings. The planner counts those itself.
-  const said = new Set(all.filter((s) => s.sentiment || s.rankPct !== undefined).map((s) => `${s.userId}:${s.gameId}`));
+// ---------------------------------------------------------------------------
+// The planner
+// ---------------------------------------------------------------------------
 
-  const out: Record<number, Record<string, number>> = {};
+/** One person's take on a game, for the planner: what they said, or the model's guess */
+export type PlannerTaste = {
+  /** Expected score on their own scale: 0 their usual game */
+  z: number;
+  chance: number;
+  /** Said in the app (a face or a ranking), only on BGG (their own rating there), or the model's guess */
+  from: "app" | "bgg" | "guess";
+};
+
+/**
+ * For the planner: how each of a night's people would take each of `gameIds`. What they've said
+ * in the app or on BGG counts as itself; otherwise the model guesses, for people who've said
+ * enough (MIN_EVIDENCE) for a guess to be theirs.
+ */
+export async function getPlannerTaste(gameIds: number[], night: Night = "core"): Promise<Record<number, Record<string, PlannerTaste>>> {
+  // A casual night's planner counts the casual players coming too (inCrowd)
+  const members = await getMembers(night);
+  const taste = await loadTaste(members, night);
+  const everyone = members.map((m) => m.id);
+  const guessed = new Set(everyone.filter((id) => (taste.evidence.get(id) ?? 0) >= MIN_EVIDENCE));
+  const out: Record<number, Record<string, PlannerTaste>> = {};
   for (const id of gameIds) {
-    const g = games.get(id);
+    const g = taste.games.get(id);
     if (!g) continue;
-    for (const p of scored) {
-      if (!includeSaid && said.has(`${p.userId}:${id}`)) continue;
-      const known = p.prefs.get(id);
-      (out[id] ??= {})[p.userId] = known !== undefined ? saidChance(known) : chanceOf(models.get(p.userId)!, g);
+    const who = everyone.filter((u) => guessed.has(u) || taste.saidBy.has(`${u}:${id}`));
+    const fits = fitsFor(taste, who, g, { reasons: false });
+    for (const [u, f] of Object.entries(fits)) {
+      const s = taste.saidBy.get(`${u}:${id}`);
+      (out[id] ??= {})[u] = { z: f.z, chance: f.chance, from: !s ? "guess" : s.sentiment || s.rank ? "app" : "bgg" };
     }
   }
   return out;
 }
 
-/**
- * Every member's signal about every game: where they rank it (among its own tier's games),
- * their rating, their own BGG rating.
- */
-function collectSignals(
-  lists: Record<Tier, RankingLists>,
-  opinions: { userId: string; gameId: number; sentiment: Signal["sentiment"] }[],
-  collection: { userId: string; gameId: number; bggUserRating: number | null }[],
-): Signal[] {
-  const signals = new Map<string, Signal>();
-  const signal = (userId: string, gameId: number) => {
-    const key = `${userId}:${gameId}`;
-    if (!signals.has(key)) signals.set(key, { userId, gameId });
-    return signals.get(key)!;
-  };
-  for (const tierLists of Object.values(lists)) {
-    for (const [userId, ids] of Object.entries(tierLists)) ids.forEach((id, i) => (signal(userId, id).rankPct = rankShare(i, ids.length)));
-  }
-  for (const o of opinions) if (o.sentiment) signal(o.userId, o.gameId).sentiment = o.sentiment;
-  for (const c of collection) if (c.bggUserRating) signal(c.userId, c.gameId).bggRating = c.bggUserRating;
-  return [...signals.values()];
-}
+// ---------------------------------------------------------------------------
+// Group taste
+// ---------------------------------------------------------------------------
 
-/** The group taste statistics alone, for their own page: no candidates to score or chance models to train. */
 /** Group taste for a kind of night's people (getNightPeople): the core group's by default */
 export async function getTasteInsights(night: Night = "core") {
-  const [members, lists, opinions, collection, allGames] = await Promise.all([
-    getNightPeople(night),
-    getTieredRankingLists(night),
-    db.select({ userId: schema.opinion.userId, gameId: schema.opinion.gameId, sentiment: schema.opinion.sentiment }).from(schema.opinion).where(inCrowd(schema.opinion.userId, night)),
-    db
-      .select({ userId: schema.collectionItem.userId, gameId: schema.collectionItem.gameId, bggUserRating: schema.collectionItem.bggUserRating })
-      .from(schema.collectionItem)
-      .where(inCrowd(schema.collectionItem.userId, night)),
-    db
-      .select({
-        id: schema.game.id,
-        name: schema.game.name,
-        thumbnail: schema.game.thumbnail,
-        weight: schema.game.weight,
-        mechanics: schema.game.mechanics,
-        categories: schema.game.categories,
-      })
-      .from(schema.game),
-  ]);
-  const games = new Map(allGames.map((g) => [g.id, g]));
-  const all = collectSignals(lists, opinions, collection);
-  const profiles = members.map((m) => buildProfile(m.id, all, games));
-  return { members, insights: buildInsights(profiles, profiles.filter((p) => p.evidence >= MIN_EVIDENCE), games) };
-}
-
-function buildInsights(profiles: Profile[], scored: Profile[], games: Map<number, { id: number; name: string; thumbnail: string | null }>) {
-  const consensus = featureConsensus(scored);
-  const pairs: { a: string; b: string; r: number; shared: number }[] = [];
-  for (let i = 0; i < scored.length; i++) {
-    for (let j = i + 1; j < scored.length; j++) {
-      const s = similarity(scored[i], scored[j]);
-      if (s) pairs.push({ a: scored[i].userId, b: scored[j].userId, ...s });
-    }
-  }
-
-  // Games where members' (centered) preferences are furthest apart
-  const byGame = new Map<number, Record<string, number>>();
-  for (const p of scored) for (const [id, pref] of p.prefs) byGame.set(id, { ...byGame.get(id), [p.userId]: pref });
-  const gameSpread = [...byGame]
-    .filter(([, v]) => Object.keys(v).length >= 2)
-    .map(([id, v]) => {
-      const vs = Object.values(v);
-      return { game: games.get(id)!, prefs: v, spread: Math.max(...vs) - Math.min(...vs), mean: vs.reduce((a, b) => a + b, 0) / vs.length };
-    })
-    .filter((g) => g.game);
-
+  const members = await getNightPeople(night);
+  const taste = await loadTaste(members, night);
+  const counted = members.map((m) => m.id).filter((id) => (taste.evidence.get(id) ?? 0) >= MIN_EVIDENCE);
+  const people = counted.map((userId) => ({ userId, z: scoresOf(taste, userId) }));
+  const games = taste.games;
+  const pairs = people.flatMap((a, i) => people.slice(i + 1).flatMap((b) => alikeness(a, b) ?? []));
+  const agreed = agreement(people, Math.max(2, people.length - 1));
+  const game = (id: number) => {
+    const g = games.get(id)!;
+    return { id, name: g.name, thumbnail: g.thumbnail };
+  };
   return {
-    sharedLikes: consensus.filter((f) => f.min > 0.04).sort((a, b) => b.min - a.min).slice(0, 12),
-    sharedDislikes: consensus.filter((f) => f.max < -0.04).sort((a, b) => a.max - b.max).slice(0, 8),
-    divisive: consensus.filter((f) => f.min < -0.04 && f.max > 0.04).sort((a, b) => b.max - b.min - (a.max - a.min)).slice(0, 8),
-    weights: profiles.filter((p) => p.weight).map((p) => ({ userId: p.userId, ...p.weight! })),
-    pairs: pairs.sort((x, y) => y.r - x.r),
-    splitGames: gameSpread.filter((g) => g.spread > 0.9).sort((a, b) => b.spread - a.spread).slice(0, 6),
-    agreedGames: gameSpread.filter((g) => Object.keys(g.prefs).length >= Math.max(2, scored.length - 1) && g.spread < 0.6).sort((a, b) => b.mean - a.mean).slice(0, 6),
-    evidence: Object.fromEntries(profiles.map((p) => [p.userId, p.evidence])),
+    members,
+    insights: {
+      evidence: Object.fromEntries(members.map((m) => [m.id, taste.evidence.get(m.id) ?? 0])),
+      people: Object.fromEntries(
+        people.map((p) => [
+          p.userId,
+          { leanings: personLeanings(p, games) as Leaning[], crowd: followsCrowd(p, games), weight: weightCurve(p, games) },
+        ]),
+      ),
+      group: groupLeanings(people, games),
+      pairs: pairs.sort((x, y) => y.r - x.r),
+      agreedGames: agreed.agreed.slice(0, 6).map((r) => ({ game: game(r.gameId), scores: r.scores })),
+      splitGames: agreed.split.slice(0, 6).map((r) => ({ game: game(r.gameId), scores: r.scores })),
+    },
   };
 }
 
 export type Recommendations = Awaited<ReturnType<typeof getRecommendations>>;
-export type TasteInsights = Recommendations["insights"];
+export type TasteInsights = Awaited<ReturnType<typeof getTasteInsights>>["insights"];

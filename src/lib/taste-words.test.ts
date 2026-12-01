@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { describeTaste, saidVerb, sureness } from "./taste-words";
+
+const said = (over: Partial<Parameters<typeof saidVerb>[0]>) => ({ sentiment: null, bgg: null, rank: null, ...over });
+const names = (id: string) => ({ b: "Alex" })[id] ?? "Someone";
+
+describe("describeTaste", () => {
+  it("names the game it's like, and what was said about it", () => {
+    expect(describeTaste({ kind: "similar", gameId: 1, name: "Brass", said: said({ sentiment: "love" }), tone: "good" }, null, names)).toBe("Like Brass, which you love");
+    expect(describeTaste({ kind: "similar", gameId: 1, name: "Brass", said: said({ bgg: 9 }), tone: "good" }, "Sam", names)).toBe("Like Brass, which Sam rates 9 on BGG");
+    expect(describeTaste({ kind: "similar", gameId: 1, name: "Root", said: said({ sentiment: "nope" }), tone: "bad" }, null, names)).toBe("Like Root, which you would rather not play");
+  });
+
+  it("names someone else's take on the game itself", () => {
+    expect(describeTaste({ kind: "theirs", userId: "b", said: said({ sentiment: "love" }), tone: "good" }, null, names)).toBe("Alex loves it");
+    expect(describeTaste({ kind: "theirs", userId: "b", said: said({ bgg: 8.5 }), tone: "good" }, null, names)).toBe("Alex rates it 8.5 on BGG");
+    expect(describeTaste({ kind: "theirs", userId: "b", said: said({ rank: "high" }), tone: "good" }, null, names)).toBe("Alex ranks it high");
+  });
+
+  it("names a designer with how many of their games it rests on", () => {
+    expect(describeTaste({ kind: "designer", designer: "Uwe Rosenberg", games: 3, tone: "good" }, null, names)).toBe("You rate Uwe Rosenberg's games highly (3)");
+    expect(describeTaste({ kind: "designer", designer: "Uwe Rosenberg", games: 2, tone: "bad" }, "Sam", names)).toBe("Sam rates Uwe Rosenberg's games below their usual (2)");
+  });
+
+  it("reads a lukewarm face naturally", () => {
+    expect(describeTaste({ kind: "similar", gameId: 1, name: "Root", said: said({ sentiment: "meh" }), tone: "bad" }, null, names)).toBe("Like Root, which you feel lukewarm about");
+  });
+
+  it("says how sure a guess is", () => {
+    expect([0, 0.2, 0.5].map(sureness)).toEqual(["rough guess", "fair guess", "good guess"]);
+  });
+});

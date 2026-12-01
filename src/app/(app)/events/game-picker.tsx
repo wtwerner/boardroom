@@ -6,7 +6,7 @@ import { Check, Minus, Plus, Search } from "lucide-react";
 import clsx from "clsx";
 import type { MeepleColor, Night } from "@/db/enums";
 import { type ActionResult, addGameToNight, askToBring } from "@/app/actions";
-import { type NightGame, type NightOpinion, scoreNight } from "@/lib/night";
+import { type NightGame, type NightInput, type NightOpinion, scoreNight } from "@/lib/night";
 import { BggMatches } from "@/components/bgg-search";
 import { GameCover, Meeple, buttonClass, playerRange, playtime } from "@/components/ui";
 import { inSentence } from "@/lib/text";
@@ -53,7 +53,7 @@ export function GamePicker(props: {
   games: Game[];
   opinions: NightOpinion[];
   rankings: Record<string, number[]>[];
-  chances: Record<number, Record<string, number>>;
+  taste: NonNullable<NightInput["taste"]>;
   /** People's own BGG ratings, so a guess that comes from one can say so */
   bggRatings: Record<number, Record<string, number>>;
   /** Plays people have logged on BGG, so someone who knows a game from elsewhere counts as able to teach it */
@@ -80,7 +80,7 @@ export function GamePicker(props: {
         games: props.games,
         opinions: props.opinions,
         rankings: props.rankings,
-        chances: props.chances,
+        taste: props.taste,
         bggRatings: props.bggRatings,
         bggPlays: props.bggPlays,
         presentUserIds: [...present],
@@ -95,7 +95,7 @@ export function GamePicker(props: {
         nightName: props.nightName,
         today: props.today,
       }),
-    [props.games, props.opinions, props.rankings, props.chances, props.bggRatings, props.bggPlays, present, names, playerCount, minutes, weight, ownedOnly, newOnly, props.night, props.nightName, props.today],
+    [props.games, props.opinions, props.rankings, props.taste, props.bggRatings, props.bggPlays, present, names, playerCount, minutes, weight, ownedOnly, newOnly, props.night, props.nightName, props.today],
   );
 
   const toggle = (id: string) => {
