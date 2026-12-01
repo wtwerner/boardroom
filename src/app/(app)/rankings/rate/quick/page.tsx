@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PageHeader, Skeleton, TextLink } from "@/components/ui";
 import { getQuickRateQueue } from "@/lib/recommend";
 import { requireUser } from "@/lib/session";
-import { RankingTabs } from "../../tabs";
+import { RankingTabsWithCount } from "../../tabs-count";
 import { QuickRate } from "./quick-rate";
 
 export const metadata: Metadata = { title: "Quick rate" };
@@ -12,7 +12,7 @@ export default function QuickRatePage() {
   return (
     <>
       <PageHeader title="Rankings">
-        <RankingTabs current="rate" />
+        <RankingTabsWithCount current="rate" />
       </PageHeader>
       <div className="max-w-md space-y-4">
         <div className="space-y-1">

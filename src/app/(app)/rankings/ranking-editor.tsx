@@ -16,7 +16,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, X } from "lucide-react";
 import clsx from "clsx";
 import { saveRanking } from "@/app/actions";
-import { GameCover, buttonClass } from "@/components/ui";
+import { GameCover, TextLink, buttonClass } from "@/components/ui";
 import type { Tier } from "@/db/enums";
 import { CLEAR_BGG_GAP, type Placement, type Placing, answer, compareIndex, settleClearCalls, startPlacement } from "@/lib/ranking";
 
@@ -27,7 +27,21 @@ type Game = { id: number; name: string; thumbnail: string | null; image: string 
  * with a few "which would you rather play?" questions (a binary search through the
  * list); drag to fine-tune. Your own BGG ratings can answer the clear calls, once you say so.
  */
-export function RankingEditor({ tier, games, initial }: { tier: Tier; games: Game[]; initial: number[] }) {
+export function RankingEditor({
+  tier,
+  games,
+  initial,
+  groupRank = {},
+  replay = null,
+}: {
+  tier: Tier;
+  games: Game[];
+  initial: number[];
+  /** Where the group's list puts each game, to show beside yours */
+  groupRank?: Record<number, number>;
+  /** Ranking it all again from scratch, once there's enough to rank */
+  replay?: string | null;
+}) {
   const byId = useMemo(() => new Map(games.map((g) => [g.id, g])), [games]);
   const [{ ids, queue, placement }, setPlacing] = useState<Placing>(() => {
     const ids = initial.filter((id) => byId.has(id));
@@ -99,94 +113,126 @@ export function RankingEditor({ tier, games, initial }: { tier: Tier; games: Gam
   // Worth offering when a game waiting has a BGG rating, and the list or the queue has another to compare it with
   const bggCanHelp = !useBgg && queue.some((id) => rating(id) != null) && [...ids, ...queue].filter((id) => rating(id) != null).length >= 2;
 
+  const asking = placing && (seeding || mid !== null);
+
   return (
-    <div className="space-y-6">
-      {placing && (seeding || mid !== null) && (
-        <section aria-labelledby="place-title" className="rounded-xl border border-ink/70 bg-card p-4 shadow-token">
-          <div className="flex items-baseline justify-between gap-3">
-            <h3 id="place-title" className="font-wide text-base">Which would you rather play?</h3>
-            <span className="tabular text-xs text-slate">{queue.length} to place</span>
-          </div>
-          <p className="mt-1 text-sm text-slate">
-            {rival ? (
-              <>
-                Placing <strong className="font-semibold text-ink">{placing.name}</strong>. A few of these and it slots into your list.
-              </>
-            ) : (
-              "Tap it to start your ranking."
-            )}
-          </p>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            {[placing, rival].filter((g) => g !== undefined).map((g, i) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => choose(i === 0)}
-                className="group rounded-xl border border-line p-2 text-left transition-transform hover:border-ink/60 active:translate-y-0.5"
-              >
-                <GameCover src={g.thumbnail} image={g.image} name={g.name} size="fluid" sizes="(min-width: 1024px) 20vw, 45vw" />
-                <span className="mt-2 line-clamp-2 block text-sm font-semibold group-hover:underline">{g.name}</span>
-                <span className="block text-xs text-slate">{i === 0 || seeding ? `played ${g.plays}×` : `your #${mid! + 1}`}</span>
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
+      <div className="space-y-3 lg:sticky lg:top-6">
+        {asking ? (
+          <section aria-labelledby="place-title" className="rounded-xl border border-ink/70 bg-card p-4 shadow-token sm:p-5">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="place-title" className="font-wide text-lg">
+                Which would you rather play?
+              </h2>
+              <span className="tabular shrink-0 text-sm text-slate">{queue.length} to place</span>
+            </div>
+            <p className="mt-1 text-sm text-slate">
+              {rival ? (
+                <>
+                  Placing <strong className="font-semibold text-ink">{placing.name}</strong>. A few of these and it slots into your list.
+                </>
+              ) : (
+                "Tap it to start your ranking."
+              )}
+            </p>
+            <div className="relative mt-4 grid grid-cols-2 gap-3">
+              {[placing, rival].filter((g) => g !== undefined).map((g, i) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => choose(i === 0)}
+                  className="group rounded-xl border border-line p-2 text-left transition hover:border-ink/60 hover:shadow-token active:translate-y-0.5"
+                >
+                  <GameCover src={g.thumbnail} image={g.image} name={g.name} size="fluid" sizes="(min-width: 1024px) 20vw, 45vw" />
+                  <span className="mt-2 line-clamp-2 block font-semibold group-hover:underline">{g.name}</span>
+                  <span className="block text-sm text-slate">{i === 0 || seeding ? `played ${g.plays}×` : `your #${mid! + 1}`}</span>
+                </button>
+              ))}
+              {rival && (
+                <span aria-hidden className="font-display absolute top-[38%] left-1/2 grid size-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-ink/70 bg-card text-sm shadow-token">
+                  or
+                </span>
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={() => choose("same")} className={buttonClass("secondary", "py-1.5")}>
+                About the same
               </button>
-            ))}
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => choose("same")} className={buttonClass("secondary", "px-3 py-1.5 text-xs")}>
-              About the same
-            </button>
-            <button type="button" onClick={skip} className={buttonClass("ghost", "px-3 py-1.5 text-xs")}>
-              Skip for now
-            </button>
+              <button type="button" onClick={skip} className={buttonClass("ghost", "py-1.5")}>
+                Skip for now
+              </button>
+            </div>
             {bggCanHelp && (
-              <button type="button" onClick={turnOnBgg} className={buttonClass("ghost", "px-3 py-1.5 text-xs")}>
+              <button type="button" onClick={turnOnBgg} className="mt-3 text-sm font-medium text-accent underline-offset-4 hover:underline">
                 Let my BGG ratings answer the clear ones
               </button>
             )}
-          </div>
-          {useBgg && (
-            <p className="mt-3 text-xs text-slate">
-              Games {CLEAR_BGG_GAP} or more points apart in your BGG ratings are placed without asking.{" "}
-              <button type="button" onClick={() => setUseBgg(false)} className="text-accent underline-offset-4 hover:underline">
-                Ask me every one
-              </button>
-            </p>
-          )}
-        </section>
-      )}
-      {settled > 0 && (
-        <p className="text-xs text-slate" role="status">
-          Your BGG ratings answered {settled === 1 ? "1 question" : `${settled} questions`}. Drag anything that landed wrong.
-        </p>
-      )}
+            {useBgg && (
+              <p className="mt-3 text-sm text-slate">
+                Games {CLEAR_BGG_GAP} or more points apart in your BGG ratings are placed without asking.{" "}
+                <button type="button" onClick={() => setUseBgg(false)} className="text-accent underline-offset-4 hover:underline">
+                  Ask me every one
+                </button>
+              </p>
+            )}
+          </section>
+        ) : (
+          ids.length > 0 && (
+            <section className="rounded-xl border border-line bg-card p-4 text-sm sm:p-5">
+              <h2 className="font-wide text-lg">Everything&apos;s placed</h2>
+              <p className="mt-1 text-slate">Every game you&apos;ve played with the group is in your list. Drag to fine-tune it, or take one out with its ×.</p>
+              {replay && (
+                <p className="mt-3">
+                  Tastes moved on? <TextLink href={replay}>Replay this or that</TextLink> ranks them all again from scratch, and nothing changes until you save.
+                </p>
+              )}
+            </section>
+          )
+        )}
+        {settled > 0 && (
+          <p className="text-sm text-slate" role="status">
+            Your BGG ratings answered {settled === 1 ? "1 question" : `${settled} questions`}. Drag anything that landed wrong.
+          </p>
+        )}
+      </div>
 
-      {ids.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-slate">
-          Games you play with the group show up here to rank.
-        </p>
-      ) : (
-        <DndContext id={`ranking-${tier}`} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-            <ol className="space-y-1.5" aria-label="Your ranking">
-              {ids.map((id, i) => (
-                <Fragment key={id}>
-                  {i === 10 && (
-                    <li aria-hidden className="flex items-center gap-2 py-1 text-xs text-slate">
-                      <span className="h-px flex-1 bg-line" /> Your top 10 is above <span className="h-px flex-1 bg-line" />
-                    </li>
-                  )}
-                  <RankedItem game={byId.get(id)!} position={i + 1} onRemove={() => remove(id)} />
-                </Fragment>
-              ))}
-            </ol>
-          </SortableContext>
-        </DndContext>
-      )}
-      <p className="h-4 text-xs text-slate" role="status">{saving ? "Saving…" : ids.length ? "Saved" : ""}</p>
+      <section aria-labelledby="your-list" className="min-w-0">
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h2 id="your-list" className="font-wide text-lg">
+            Your list
+          </h2>
+          <span className="text-sm text-slate" role="status">
+            {saving ? "Saving…" : ids.length ? "Saved" : ""}
+          </span>
+        </div>
+        {ids.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-slate">
+            {asking ? "Answer the question and your list starts here." : "Games you play with the group show up here to rank."}
+          </p>
+        ) : (
+          <DndContext id={`ranking-${tier}`} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+              <ol className="space-y-1.5" aria-label="Your ranking">
+                {ids.map((id, i) => (
+                  <Fragment key={id}>
+                    {i === 10 && (
+                      <li aria-hidden className="flex items-center gap-2 py-1 text-xs text-slate">
+                        <span className="h-px flex-1 bg-line" /> Your top 10 is above <span className="h-px flex-1 bg-line" />
+                      </li>
+                    )}
+                    <RankedItem game={byId.get(id)!} position={i + 1} group={groupRank[id]} onRemove={() => remove(id)} />
+                  </Fragment>
+                ))}
+              </ol>
+            </SortableContext>
+          </DndContext>
+        )}
+      </section>
     </div>
   );
 }
 
-function RankedItem({ game, position, onRemove }: { game: Game; position: number; onRemove: () => void }) {
+function RankedItem({ game, position, group, onRemove }: { game: Game; position: number; group: number | undefined; onRemove: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: game.id });
   return (
     <li
@@ -208,7 +254,16 @@ function RankedItem({ game, position, onRemove }: { game: Game; position: number
       </button>
       <span className="font-display tabular w-7 text-right text-lg text-accent">{position}</span>
       <GameCover src={game.thumbnail} name={game.name} size="sm" />
-      <span className="min-w-0 flex-1 truncate font-medium">{game.name}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{game.name}</span>
+        {/* Phones: under the name, which needs the width */}
+        {group !== undefined && <span className="tabular block text-xs text-slate sm:hidden">Group #{group}</span>}
+      </span>
+      {group !== undefined && (
+        <span className="tabular shrink-0 rounded-full bg-felt-soft px-2 py-0.5 text-xs text-slate max-sm:hidden" title={`The group's list has it at #${group}`}>
+          Group #{group}
+        </span>
+      )}
       <button type="button" onClick={onRemove} aria-label={`Take ${game.name} out of your ranking`} className="rounded p-1.5 text-slate hover:text-meeple-red">
         <X className="size-4" />
       </button>

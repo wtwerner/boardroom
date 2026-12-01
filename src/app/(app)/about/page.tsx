@@ -67,7 +67,7 @@ async function About() {
 
         <div className="max-w-2xl space-y-12 text-sm leading-relaxed">
           <Part id="votes" title="Ratings and votes">
-            <p>Each game has three things you can set, from its page or from Rankings → Rate games. They answer different questions.</p>
+            <p>Each game has three things you can set, from its page or from Rankings → Rate. They answer different questions.</p>
             <Facts
               rows={[
                 [
@@ -353,7 +353,7 @@ function CasualAbout({ casual }: { casual: string }) {
       <PageHeader title="How it works" />
       <div className="max-w-2xl space-y-12 text-sm leading-relaxed">
         <Part id="votes" title="Ratings and votes">
-          <p>Each game has three things you can set, from its page or from Rankings → Rate games.</p>
+          <p>Each game has three things you can set, from its page or from Rankings → Rate.</p>
           <Facts
             rows={[
               ["Rating", <>How much you like it: {SENTIMENTS.map((s) => `${SENTIMENT_LABEL[s].emoji} ${SENTIMENT_LABEL[s].label}`).join(", ")}.</>],

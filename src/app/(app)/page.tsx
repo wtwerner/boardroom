@@ -250,7 +250,7 @@ function setupTodos(status: SetupStatus, toRank: Awaited<ReturnType<typeof getNe
       icon: ListOrdered,
       title: `New to rank: ${toRank.length > 3 ? `${shown.join(", ")} and ${toRank.length - 3} more` : listNames(shown)}`,
       detail: `You played ${one ? "it" : "the last one"} ${formatDate(latest.lastPlayed, { weekday: "long", month: "short", day: "numeric" })}. A few “this or that?” questions place ${one ? "it" : "them"}.`,
-      action: <Link href={tierHref("/rankings", latest.tier)} className={buttonClass("primary", "py-1.5")}>Rank {one ? "it" : "them"}</Link>,
+      action: <Link href={tierHref("/rankings/mine", latest.tier)} className={buttonClass("primary", "py-1.5")}>Rank {one ? "it" : "them"}</Link>,
     },
   ];
 }

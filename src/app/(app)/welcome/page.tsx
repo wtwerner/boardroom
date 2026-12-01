@@ -101,7 +101,7 @@ async function Welcome() {
         {status.lists.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {status.lists.map((l) => (
-              <Link key={l.tier} href={tierHref("/rankings", l.tier)} className={buttonClass(l.done ? "secondary" : "primary", "gap-2")}>
+              <Link key={l.tier} href={tierHref("/rankings/mine", l.tier)} className={buttonClass(l.done ? "secondary" : "primary", "gap-2")}>
                 {l.done && <Check className="size-4" strokeWidth={3} aria-hidden />}
                 Rank {inSentence(TIER_LABEL[l.tier])}
                 <span className="tabular text-xs font-normal opacity-80">

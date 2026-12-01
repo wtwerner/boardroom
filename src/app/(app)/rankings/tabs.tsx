@@ -3,20 +3,29 @@ import clsx from "clsx";
 import { TIERS, type Night, type Tier } from "@/db/enums";
 import { TIER_LABEL } from "@/lib/tier";
 
-/** Rating every game and ranking a top 10 are the two halves of "what do you think?". */
-export function RankingTabs({ current }: { current: "rank" | "rate" }) {
+/**
+ * Rankings' three views: the group's lists, your own (where new games are placed), and rating
+ * games with a face. `waiting` is how many games you've played that aren't in your ranking yet.
+ */
+export function RankingTabs({ current, waiting = 0 }: { current: "group" | "mine" | "rate"; waiting?: number }) {
   const tab = (active: boolean) =>
-    clsx(
-      "rounded-md px-3 py-1.5 text-sm font-medium",
-      active ? "bg-card text-ink shadow-token" : "text-slate hover:text-ink",
-    );
+    clsx("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium", active ? "bg-card text-ink shadow-token" : "text-slate hover:text-ink");
   return (
     <nav aria-label="Rankings views" className="flex gap-1 rounded-lg border border-line bg-table p-1">
-      <Link href="/rankings/rate" aria-current={current === "rate" ? "page" : undefined} className={tab(current === "rate")}>
-        Rate games
+      <Link href="/rankings" aria-current={current === "group" ? "page" : undefined} className={tab(current === "group")}>
+        Group
       </Link>
-      <Link href="/rankings" aria-current={current === "rank" ? "page" : undefined} className={tab(current === "rank")}>
-        Rank games
+      <Link href="/rankings/mine" aria-current={current === "mine" ? "page" : undefined} className={tab(current === "mine")}>
+        Yours
+        {waiting > 0 && (
+          <span className="tabular rounded-full bg-meeple-yellow px-1.5 text-xs font-semibold text-ink">
+            {waiting}
+            <span className="sr-only"> to place</span>
+          </span>
+        )}
+      </Link>
+      <Link href="/rankings/rate" aria-current={current === "rate" ? "page" : undefined} className={tab(current === "rate")}>
+        Rate
       </Link>
     </nav>
   );
@@ -41,7 +50,7 @@ export function TierSwitch({ current, path, waiting, night }: { current: Tier; p
         <Link key={t} href={tierHref(path, t, night)} aria-current={current === t ? "page" : undefined} className={tab(current === t)}>
           {TIER_LABEL[t]}
           {!!waiting?.[t] && (
-            <span className="tabular rounded-full bg-meeple-yellow px-1.5 text-[0.7rem] font-semibold text-ink">
+            <span className="tabular rounded-full bg-meeple-yellow px-1.5 text-xs font-semibold text-ink">
               {waiting[t]}
               <span className="sr-only"> new</span>
             </span>

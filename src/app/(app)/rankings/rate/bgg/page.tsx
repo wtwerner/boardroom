@@ -5,7 +5,7 @@ import { BANDS, formatBggRating, ratingBaseline } from "@/lib/bgg-ratings";
 import { getMyBggRatings, getRateableGames } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
-import { RankingTabs } from "../../tabs";
+import { RankingTabsWithCount } from "../../tabs-count";
 import { BggReview, type ReviewRow } from "./bgg-review";
 
 export const metadata: Metadata = { title: "Review BGG suggestions" };
@@ -14,7 +14,7 @@ export default function ReviewBggPage() {
   return (
     <>
       <PageHeader title="Rankings">
-        <RankingTabs current="rate" />
+        <RankingTabsWithCount current="rate" />
       </PageHeader>
       <Suspense fallback={<Skeleton className="h-96" />}>
         <Review />
@@ -39,7 +39,7 @@ async function Review() {
       : [],
   );
   const baseline = ratingBaseline([...bgg.values()]);
-  // "😍 from 8.5, 🙂 from 6.5, 😐 from 5, 🙅 below 5" for their own average
+  // "😍 from 8.5, 🙂 from 6.5, 😐 from 5, 🙁 below 5" for their own average
   const cutoffs = BANDS.filter((b) => Number.isFinite(b.from))
     .map((b) => `${SENTIMENT_LABEL[b.sentiment].emoji} from ${formatBggRating(baseline + b.from)}`)
     .join(", ");
