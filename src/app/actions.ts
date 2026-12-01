@@ -1153,7 +1153,7 @@ export async function deleteNight(id: number): Promise<ActionResult> {
   } catch (err) {
     return fail(err);
   }
-  redirect("/plan");
+  redirect("/events");
 }
 
 /** Called off for everyone. Its answers stay, so it can be reopened as it was. A night finding its date calls off its poll instead */

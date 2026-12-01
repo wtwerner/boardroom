@@ -25,7 +25,7 @@ export async function usualTimes(): Promise<Record<Night, string>> {
   return { core, casual };
 }
 
-/** A night finding its date as Plan and its page show it, with the dates written out in the group's time zone */
+/** A night finding its date as Events and its page show it, with the dates written out in the group's time zone */
 export async function pollView(poll: PollDetail, n: NightDetail): Promise<PollView> {
   const voter = (v: { playerId: number; name: string; userId: string | null }) => ({ playerId: v.playerId, name: v.name, userId: v.userId });
   return {

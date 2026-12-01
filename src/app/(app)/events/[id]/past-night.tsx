@@ -93,7 +93,7 @@ export function PlayedSection({ n, log, title = "What was played" }: { n: NightD
           </ul>
         ) : (
           <Empty>
-            Nothing logged for this event. <TextLink href="/plays">Log it on Plays</TextLink> and it shows up here.
+            Nothing logged for this event. <TextLink href="/events">Log it on Events</TextLink> and it shows up here.
           </Empty>
         ))}
     </Section>

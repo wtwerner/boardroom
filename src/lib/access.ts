@@ -120,7 +120,7 @@ export function capabilities(names: { core: string; casual: string }, { discord 
       actions: ["renamePlayer", "setMyColor", "openCalendarSync", "newCalendarLink", "saveBggUsername", "importCsv", "saveBgaProfile", "saveEmail", "sendConfirmation", "setEmailChoice", "setMyPassword"],
     },
     { area: "Their own", what: "Saved searches of the Shelf", admin: "yes", member: "yes", casual: "yes", actions: ["saveShelfFilter", "deleteShelfFilter"] },
-    { area: "Seeing", what: "Every page: Home, Plan, Plays, Shelf, Rankings, People, Discover, Online", admin: "yes", member: "yes", casual: "yes", actions: [] },
+    { area: "Seeing", what: "Every page: Home, Events, Shelf, Rankings, Discover, Online, People", admin: "yes", member: "yes", casual: "yes", actions: [] },
     { area: "Seeing", what: `The ${names.core}'s events, plays and group list`, admin: "yes", member: "yes", casual: "no", actions: [] },
     { area: "Seeing", what: `Counted in the ${names.casual}'s list, planner and date polls`, admin: "yes", member: "yes", casual: "yes", actions: [], aboutCasual: true },
     {

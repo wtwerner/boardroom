@@ -193,22 +193,22 @@ async function Welcome() {
                   in Discord, with a thread.{" "}
                   {limited ? (
                     <>
-                      Tap <strong>Going</strong> on a post, or answer on <TextLink href="/plan">Plan</TextLink>.
+                      Tap <strong>Going</strong> on a post, or answer on <TextLink href="/events">Events</TextLink>.
                     </>
                   ) : (
                     <>
-                      Tap <strong>Going</strong> on a post (or answer on <TextLink href="/plan">Plan</TextLink>), and make one with{" "}
+                      Tap <strong>Going</strong> on a post (or answer on <TextLink href="/events">Events</TextLink>), and make one with{" "}
                       <code className="text-xs">/{commandName()} new</code>.
                     </>
                   )}
                 </>
               ) : limited ? (
                 <>
-                  They&apos;re on <TextLink href="/plan">Plan</TextLink>: say whether you&apos;re going, and what you&apos;ll bring.
+                  They&apos;re on <TextLink href="/events">Events</TextLink>: say whether you&apos;re going, and what you&apos;ll bring.
                 </>
               ) : (
                 <>
-                  They&apos;re on <TextLink href="/plan">Plan</TextLink>: say whether you&apos;re going, and help pick what to play.
+                  They&apos;re on <TextLink href="/events">Events</TextLink>: say whether you&apos;re going, and help pick what to play.
                 </>
               )}
             </p>

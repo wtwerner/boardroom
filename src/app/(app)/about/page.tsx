@@ -208,7 +208,7 @@ async function About() {
 
           <Part id="plan" title="The planner">
             <p>
-              An event&apos;s recommendations (Plan, then the event) score the shelf from what the people coming have said, after leaving out games that don&apos;t fit the player
+              An event&apos;s recommendations (on its page) score the shelf from what the people coming have said, after leaving out games that don&apos;t fit the player
               count, time or weight (and, if ticked, that nobody coming owns). Points for each person coming:
             </p>
             <Facts
@@ -300,7 +300,7 @@ async function About() {
                   ["Home", `Its numbers and charts count both kinds, split by color: green for ${core}, gold for ${casual}. Last event is the latest of either kind.`],
                   [
                     "Switches between them",
-                    `Plays, Plan, and Discover's group picks. Each Discover tab shows the games for its kind of event, at its usual table size: ${heavy} (weight ${HEAVY_WEIGHT} and up) for ${core}, ${light} for ${casual}, no heavier than 4 in 5 of the games it has played.`,
+                    `Past events and Discover's group picks. Each Discover tab shows the games for its kind of event, at its usual table size: ${heavy} (weight ${HEAVY_WEIGHT} and up) for ${core}, ${light} for ${casual}, no heavier than 4 in 5 of the games it has played.`,
                   ],
                 ]}
               />
@@ -329,7 +329,7 @@ async function About() {
               rows={[
                 [
                   "Plays",
-                  !DISCORD_BOT ? "Logged on the event's page once it starts, or on Plays." : `Logged on the event's page once it starts, or on Plays (and posted to that kind's Discord channel), or written by hand in ${CASUAL_NIGHT ? "either channel" : "the channel"}. The sync reads hand-written posts every night and when anyone taps Sync from Discord, and picks up edits to posts for two weeks. A play logged both here and in Discord is only counted once.`,
+                  !DISCORD_BOT ? "Logged on the event's page once it starts, or with Log a play on Events." : `Logged on the event's page once it starts, or with Log a play on Events (and posted to that kind's Discord channel), or written by hand in ${CASUAL_NIGHT ? "either channel" : "the channel"}. The sync reads hand-written posts every night and when anyone taps Sync from Discord, and picks up edits to posts for two weeks. A play logged both here and in Discord is only counted once.`,
                 ],
                 ["Shelf", "Everyone's BGG collection: from the BGG username in Settings, refreshed nightly, or a CSV export uploaded there. It brings your own BGG ratings and logged plays too. Editions of one game are one game on it, with everyone's copies and every play: ones BGG links with the same name (Citadels from 2000 and 2016), and a big box or special edition named for the game inside (The Castles of Burgundy: Special Edition). Its filters go by BGG's details: the player count poll, the longest time on the box, and weight from 1 to 5. Sorting by Must play first puts the games people marked 🔥 at the top. A search is kept in its link, to share, and can be saved under a name."],
                 ["Game details", "Player counts, the counts BGG's voters call best or advise against, weight, mechanics and ratings come from BGG."],

@@ -72,7 +72,7 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
         <Section title="On the shelf">
           <p className="mb-4 max-w-2xl text-sm text-slate">
             Games someone owns now that suit {table}, best bets first.{" "}
-            <TextLink href="/plan">Plan</TextLink> picks for a particular event.
+            A night&apos;s page picks for who&apos;s coming to it.
           </p>
           {n.shelf.length ? (
             <PickGrid picks={n.shelf} list={`shelf-${night}`} {...cardProps} mode="group" owned />

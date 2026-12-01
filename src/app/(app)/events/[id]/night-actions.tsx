@@ -6,7 +6,7 @@ import type { Night } from "@/db/enums";
 import { type ActionResult, cancelEvent, deleteNight, findNewDate, reopenEvent, updateNightDetails } from "@/app/actions";
 import { buttonClass } from "@/components/ui";
 import { DateInput } from "@/components/date-input";
-import { type CalendarSetup, DatePicker, readDates } from "../../plan/date-picker";
+import { type CalendarSetup, DatePicker, readDates } from "../date-picker";
 import { NightForm, type NightSetup } from "../night-form";
 
 /**

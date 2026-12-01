@@ -9,7 +9,7 @@ type Target = EditingPlay & { name: string };
 const OpenEditor = createContext<((play: Target) => void) | null>(null);
 
 /**
- * One edit dialog for the whole Plays page, so the game and player lists are sent
+ * One edit dialog for a whole page of plays, so the game and player lists are sent
  * once rather than with every play.
  */
 export function PlayEditorProvider({

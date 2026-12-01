@@ -17,7 +17,7 @@ import { type CalendarSetup, DatePicker, readDates } from "./date-picker";
 
 type Voter = { playerId: number; name: string; userId: string | null };
 
-/** A night finding its date, as Plan and its page show it, with its dates already written out in the group's time zone */
+/** A night finding its date, as Events and its page show it, with its dates already written out in the group's time zone */
 export type PollView = {
   id: number;
   nightId: number;
