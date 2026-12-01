@@ -7,7 +7,6 @@ import { requireUser } from "@/lib/session";
 import { MIN_EVIDENCE, type TasteInsights, getTasteInsights } from "@/lib/recommend";
 import { AlikeGrid, LeaningChips, WeightChart, crowdWords } from "@/components/taste";
 import { MIN_GAMES, leaningPhrase } from "@/lib/taste-insights";
-import { PeopleTabs } from "../tabs";
 
 export const metadata: Metadata = { title: "Group taste" };
 
@@ -16,9 +15,7 @@ type Member = { id: string; name: string; image: string | null; color: MeepleCol
 export default function GroupTastePage() {
   return (
     <>
-      <PageHeader title="People">
-        <PeopleTabs current="taste" />
-      </PageHeader>
+      <PageHeader title="Group taste" back={{ href: "/people", label: "People" }} />
       <Suspense fallback={<Skeleton className="h-96" />}>
         <GroupTaste />
       </Suspense>
@@ -48,10 +45,7 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
 
   return (
     <div className="space-y-10">
-      <p className="max-w-2xl text-sm text-slate">
-        What everyone&apos;s faces, rankings and BGG ratings say, each read against how that person usually rates. Only what the numbers back up
-        is said plainly; an early sign says &ldquo;maybe&rdquo;.
-      </p>
+      <p className="max-w-2xl text-slate">What everyone&apos;s ratings say about the group. An early sign says &ldquo;maybe&rdquo;.</p>
 
       <div className="grid gap-8 lg:grid-cols-2">
         <Section title="How alike you are">
@@ -124,7 +118,7 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
             </div>
           </div>
         ) : (
-          <Empty>No mechanic, designer or theme is clearly liked or disliked by everyone yet, or splits you beyond what chance would.</Empty>
+          <Empty>No mechanic, designer or theme clearly unites or splits you yet.</Empty>
         )}
       </Section>
 
