@@ -11,16 +11,13 @@ import { Sparkles, Zap } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { getMustPlayLeft, getRateableGames } from "@/lib/queries";
 import { RateBrowser, type RateRow } from "./rate-browser";
-import { RankingTabsWithCount } from "../tabs-count";
 
 export const metadata: Metadata = { title: "Rate games" };
 
 export default function RatePage() {
   return (
     <>
-      <PageHeader title="Rankings">
-        <RankingTabsWithCount current="rate" />
-      </PageHeader>
+      <PageHeader title="Rate games" back={{ href: "/rankings", label: "Rankings" }} />
       <Suspense fallback={<Skeleton className="h-96" />}>
         <Rate />
       </Suspense>
@@ -44,8 +41,10 @@ async function Rate() {
   }).join(", ");
   const onBgg = (g: { bggRating: number | null }) => (g.bggRating !== null ? `, ${formatBggRating(g.bggRating)} on BGG` : "");
 
-  const total = played.length + unplayed.length;
-  const done = [...played, ...unplayed].filter((g) => g.sentiment).length;
+  // The games you've played are the ones that count, as Rankings says; the shelf is extra
+  const total = played.length;
+  const done = played.filter((g) => g.sentiment).length;
+  const shelfDone = unplayed.filter((g) => g.sentiment).length;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
@@ -53,12 +52,17 @@ async function Rate() {
       <aside className="space-y-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">
         <div className="rounded-xl border border-line bg-card p-4">
           <p className="flex items-baseline justify-between gap-3">
-            <span className="font-semibold">Rated</span>
+            <span className="font-semibold">Games you&apos;ve played</span>
             <span className="tabular text-sm text-slate">
               {done} of {total}
             </span>
           </p>
           <ProgressBar done={done} total={total} label={`${done} of ${total} rated`} className="mt-2" />
+          {unplayed.length > 0 && (
+            <p className="tabular mt-1.5 text-sm text-slate">
+              And {shelfDone} of {unplayed.length} on the shelf you haven&apos;t played
+            </p>
+          )}
           <p className="mt-3 text-sm text-slate">
             A face for each game you&apos;ve played, {member ? "for the group's picks and Discover" : `to help pick what to play at the ${inSentence(NIGHT_NAMES.casual)}`}.
           </p>

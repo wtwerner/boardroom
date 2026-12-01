@@ -118,7 +118,7 @@ export function ReplayChallenge({ userId, tier, games, current }: { userId: stri
         try {
           await saveRanking(tier, result.order);
           writeSaved(storageKey, null);
-          router.push(tier === "light" ? "/rankings/mine?tier=light" : "/rankings/mine");
+          router.push(`/rankings/mine?tier=${tier}#${tier}`);
         } catch {
           setError("That didn't save. Try again in a minute; your answers are still here.");
         }

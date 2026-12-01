@@ -40,7 +40,7 @@ export function TierControl({
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-slate">
       <span>
-        <Link href={current === "light" ? "/rankings?tier=light" : "/rankings"} className="underline-offset-4 hover:underline">
+        <Link href={`/rankings#${current}`} className="underline-offset-4 hover:underline">
           Ranked with
         </Link>
       </span>

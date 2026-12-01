@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import {
   DndContext,
   type DragEndEvent,
@@ -33,6 +33,9 @@ export function RankingEditor({
   initial,
   groupRank = {},
   replay = null,
+  active = true,
+  onActivate,
+  onEmpty,
 }: {
   tier: Tier;
   games: Game[];
@@ -41,6 +44,12 @@ export function RankingEditor({
   groupRank?: Record<number, number>;
   /** Ranking it all again from scratch, once there's enough to rank */
   replay?: string | null;
+  /** This list asks its questions now; another list's turn otherwise (MyRankings) */
+  active?: boolean;
+  /** Asks for this list's turn */
+  onActivate?: () => void;
+  /** Its last new game is placed */
+  onEmpty?: () => void;
 }) {
   const byId = useMemo(() => new Map(games.map((g) => [g.id, g])), [games]);
   const [{ ids, queue, placement }, setPlacing] = useState<Placing>(() => {
@@ -113,15 +122,20 @@ export function RankingEditor({
   // Worth offering when a game waiting has a BGG rating, and the list or the queue has another to compare it with
   const bggCanHelp = !useBgg && queue.some((id) => rating(id) != null) && [...ids, ...queue].filter((id) => rating(id) != null).length >= 2;
 
-  const asking = placing && (seeding || mid !== null);
+  const asking = active && placing && (seeding || mid !== null);
+  // Once this list's new games are all placed, the next list can take its turn
+  const left = queue.length;
+  useEffect(() => {
+    if (left === 0) onEmpty?.();
+  }, [left, onEmpty]);
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
       <div className="space-y-3 lg:sticky lg:top-6">
         {asking ? (
-          <section aria-labelledby="place-title" className="rounded-xl border border-ink/70 bg-card p-4 shadow-token sm:p-5">
+          <section aria-labelledby={`place-title-${tier}`} className="rounded-xl border border-ink/70 bg-card p-4 shadow-token sm:p-5">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 id="place-title" className="font-wide text-lg">
+              <h2 id={`place-title-${tier}`} className="font-wide text-lg">
                 Which would you rather play?
               </h2>
               <span className="tabular shrink-0 text-sm text-slate">{queue.length} to place</span>
@@ -176,11 +190,23 @@ export function RankingEditor({
               </p>
             )}
           </section>
+        ) : placing ? (
+          <section className="rounded-xl border border-dashed border-line bg-card p-4 text-sm sm:p-5">
+            <h2 className="font-semibold">
+              {queue.length} new to place here, next
+            </h2>
+            <p className="mt-1 text-slate">One list at a time, so the questions compare like with like.</p>
+            {onActivate && (
+              <button type="button" onClick={onActivate} className={buttonClass("secondary", "mt-3 py-1.5")}>
+                Place them now
+              </button>
+            )}
+          </section>
         ) : (
           ids.length > 0 && (
             <section className="rounded-xl border border-line bg-card p-4 text-sm sm:p-5">
-              <h2 className="font-wide text-lg">Everything&apos;s placed</h2>
-              <p className="mt-1 text-slate">Every game you&apos;ve played with the group is in your list. Drag to fine-tune it, or take one out with its ×.</p>
+              <h2 className="font-semibold">Everything&apos;s placed</h2>
+              <p className="mt-1 text-slate">Every one you&apos;ve played with the group is in this list. Drag to fine-tune it, or take one out with its ×.</p>
               {replay && (
                 <p className="mt-3">
                   Tastes moved on? <TextLink href={replay}>Replay this or that</TextLink> ranks them all again from scratch, and nothing changes until you save.
@@ -196,11 +222,11 @@ export function RankingEditor({
         )}
       </div>
 
-      <section aria-labelledby="your-list" className="min-w-0">
+      <section aria-labelledby={`your-list-${tier}`} className="min-w-0">
         <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 id="your-list" className="font-wide text-lg">
-            Your list
-          </h2>
+          <h3 id={`your-list-${tier}`} className="text-sm font-semibold text-slate">
+            Your order
+          </h3>
           <span className="text-sm text-slate" role="status">
             {saving ? "Saving…" : ids.length ? "Saved" : ""}
           </span>
@@ -268,5 +294,46 @@ function RankedItem({ game, position, group, onRemove }: { game: Game; position:
         <X className="size-4" />
       </button>
     </li>
+  );
+}
+
+type List = { tier: Tier; label: string; caption: string; games: Game[]; initial: number[]; groupRank: Record<number, number>; replay: string | null };
+
+/**
+ * Both of your lists on one page, heavy and light. Only one asks its "this or that?" questions at
+ * a time: the one you came for (`first`), then the other once it's done; either can take its turn.
+ */
+export function MyRankings({ lists, first }: { lists: List[]; first: Tier }) {
+  const waiting = (l: List) => l.games.some((g) => !l.initial.includes(g.id));
+  const [active, setActive] = useState<Tier | null>(() => lists.find((l) => l.tier === first && waiting(l))?.tier ?? lists.find(waiting)?.tier ?? null);
+  const next = useCallback(
+    (done: Tier) => setActive((now) => (now === done ? (lists.find((l) => l.tier !== done && waiting(l))?.tier ?? null) : now)),
+    // The lists are fixed for the page; only the turn moves
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  return (
+    <div className="space-y-12">
+      {lists.map((l) => (
+        <section key={l.tier} id={l.tier} aria-labelledby={`${l.tier}-title`} className="scroll-mt-6">
+          <div className="mb-4 flex flex-wrap items-baseline gap-x-3">
+            <h2 id={`${l.tier}-title`} className="font-display text-2xl">
+              {l.label}
+            </h2>
+            <span className="text-sm text-slate">{l.caption}</span>
+          </div>
+          <RankingEditor
+            tier={l.tier}
+            games={l.games}
+            initial={l.initial}
+            groupRank={l.groupRank}
+            replay={l.replay}
+            active={active === l.tier}
+            onActivate={() => setActive(l.tier)}
+            onEmpty={() => next(l.tier)}
+          />
+        </section>
+      ))}
+    </div>
   );
 }

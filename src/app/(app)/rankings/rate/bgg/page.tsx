@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PageHeader, Skeleton, TextLink } from "@/components/ui";
+import { PageHeader, Skeleton } from "@/components/ui";
 import { BANDS, formatBggRating, ratingBaseline } from "@/lib/bgg-ratings";
 import { getMyBggRatings, getRateableGames } from "@/lib/queries";
 import { requireUser } from "@/lib/session";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
-import { RankingTabsWithCount } from "../../tabs-count";
 import { BggReview, type ReviewRow } from "./bgg-review";
 
 export const metadata: Metadata = { title: "Review BGG suggestions" };
@@ -13,9 +12,7 @@ export const metadata: Metadata = { title: "Review BGG suggestions" };
 export default function ReviewBggPage() {
   return (
     <>
-      <PageHeader title="Rankings">
-        <RankingTabsWithCount current="rate" />
-      </PageHeader>
+      <PageHeader title="Your BGG ratings" back={{ href: "/rankings/rate", label: "Rate games" }} />
       <Suspense fallback={<Skeleton className="h-96" />}>
         <Review />
       </Suspense>
@@ -48,10 +45,6 @@ async function Review() {
   return (
     <div className="max-w-3xl space-y-6">
       <div className="space-y-2">
-        <p className="text-sm">
-          <TextLink href="/rankings/rate">← Rate games</TextLink>
-        </p>
-        <h2 className="font-wide text-xl">Review your BGG suggestions</h2>
         <p className="text-sm text-slate">
           Faces for the games you&apos;ve rated on BGG but not here, read against your own BGG average of {formatBggRating(baseline)}:{" "}
           {cutoffs}, {SENTIMENT_LABEL.nope.emoji} below {lowest}. Change any that are off, or skip ones you&apos;d rather rate later. Nothing is

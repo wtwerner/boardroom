@@ -34,7 +34,7 @@ import { TIER_LABEL, TIER_TAG } from "@/lib/tier";
 import { listNames } from "@/lib/discord-components";
 import { setupProgress, setupSteps } from "@/lib/setup";
 import { getSiteSetup } from "@/lib/site-setup-store";
-import { tierHref } from "./rankings/tabs";
+import { rankingsHref, tierHref } from "./rankings/tabs";
 import { EmailPrompt } from "./email-prompt";
 import { inSentence } from "@/lib/text";
 
@@ -491,7 +491,7 @@ function ThisYear({ stats, months }: { stats: Awaited<ReturnType<typeof getHeadl
 /** The top of each of the group's ranking lists */
 function Favorites({ lists, crowd }: { lists: [Tier, Awaited<ReturnType<typeof getGroupRanking>>][]; crowd?: "casual" }) {
   return (
-    <Section title="Group favorites" action={<TextLink href={tierHref("/rankings", lists[0][0])}>Rankings</TextLink>}>
+    <Section title="Group favorites" action={<TextLink href={rankingsHref(lists[0][0], crowd)}>Rankings</TextLink>}>
       {lists.some(([, list]) => list.length) ? (
         <div className="space-y-4">
           {lists.map(([tier, list]) =>

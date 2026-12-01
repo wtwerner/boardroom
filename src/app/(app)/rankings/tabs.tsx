@@ -3,36 +3,13 @@ import clsx from "clsx";
 import { TIERS, type Night, type Tier } from "@/db/enums";
 import { TIER_LABEL } from "@/lib/tier";
 
-/**
- * Rankings' three views: the group's lists, your own (where new games are placed), and rating
- * games with a face. `waiting` is how many games you've played that aren't in your ranking yet.
- */
-export function RankingTabs({ current, waiting = 0 }: { current: "group" | "mine" | "rate"; waiting?: number }) {
-  const tab = (active: boolean) =>
-    clsx("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium", active ? "bg-card text-ink shadow-token" : "text-slate hover:text-ink");
-  return (
-    <nav aria-label="Rankings views" className="flex gap-1 rounded-lg border border-line bg-table p-1">
-      <Link href="/rankings" aria-current={current === "group" ? "page" : undefined} className={tab(current === "group")}>
-        Group
-      </Link>
-      <Link href="/rankings/mine" aria-current={current === "mine" ? "page" : undefined} className={tab(current === "mine")}>
-        Yours
-        {waiting > 0 && (
-          <span className="tabular rounded-full bg-meeple-yellow px-1.5 text-xs font-semibold text-ink">
-            {waiting}
-            <span className="sr-only"> to place</span>
-          </span>
-        )}
-      </Link>
-      <Link href="/rankings/rate" aria-current={current === "rate" ? "page" : undefined} className={tab(current === "rate")}>
-        Rate
-      </Link>
-    </nav>
-  );
-}
-
 /** Reads `?tier=` from search params: the heavy games unless it says casual. */
 export const tierParam = (value: string | string[] | undefined): Tier => (value === "light" ? "light" : "heavy");
+
+/** The group's lists for a kind of night, scrolled to one weight's */
+export function rankingsHref(tier: Tier, night?: Night) {
+  return `/rankings${night === "casual" ? "?night=casual" : ""}#${tier}`;
+}
 
 /** A page in one tier, and on Rankings, one night's group list (the core group's unless it says casual) */
 export function tierHref(path: string, tier: Tier, night?: Night) {
