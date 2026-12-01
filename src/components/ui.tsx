@@ -222,7 +222,7 @@ export function NewBadge() {
 }
 
 /** A page's title, with what it does beside it, and for a page under another, the way back above it */
-export function PageHeader({ title, back, children }: { title: string; back?: { href: string; label: string }; children?: ReactNode }) {
+export function PageHeader({ title, back, lede, children }: { title: string; back?: { href: string; label: string }; /** A line under the title */ lede?: ReactNode; children?: ReactNode }) {
   return (
     <header className="mb-6 space-y-2">
       {back && (
@@ -234,6 +234,7 @@ export function PageHeader({ title, back, children }: { title: string; back?: { 
         <h1 className="font-display text-3xl sm:text-4xl">{title}</h1>
         {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
       </div>
+      {lede}
     </header>
   );
 }

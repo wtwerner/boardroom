@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { NIGHT_NAMES } from "@/config";
-import { inSentence } from "@/lib/text";
 import { MUST_PLAY_LIMIT, SENTIMENTS } from "@/db/enums";
 import { formatBggRating } from "@/lib/bgg-ratings";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
+import { TasteLede } from "../uses";
 import { PageHeader, ProgressBar, Skeleton, formatDate } from "@/components/ui";
 import { Sparkles, Zap } from "lucide-react";
 import { requireUser } from "@/lib/session";
@@ -17,7 +16,7 @@ export const metadata: Metadata = { title: "Rate games" };
 export default function RatePage() {
   return (
     <>
-      <PageHeader title="Rate games" back={{ href: "/rankings", label: "Rankings" }} />
+      <PageHeader title="Rate games" back={{ href: "/rankings", label: "Rankings" }} lede={<TasteLede kind="rate" />} />
       <Suspense fallback={<Skeleton className="h-96" />}>
         <Rate />
       </Suspense>
@@ -63,10 +62,7 @@ async function Rate() {
               And {shelfDone} of {unplayed.length} on the shelf you haven&apos;t played
             </p>
           )}
-          <p className="mt-3 text-sm text-slate">
-            A face for each game you&apos;ve played, {member ? "for the group's picks and Discover" : `to help pick what to play at the ${inSentence(NIGHT_NAMES.casual)}`}.
-          </p>
-          <p className="mt-2 text-sm text-slate" title="One comes back each time you play its game">
+          <p className="mt-3 text-sm text-slate" title="One comes back each time you play its game">
             🔥 <strong className="font-semibold text-ink">Must play</strong> is for the few you most want on the table:{" "}
             <span className="tabular">
               {mustPlayLeft} of {MUST_PLAY_LIMIT}

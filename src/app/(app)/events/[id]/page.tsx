@@ -352,7 +352,7 @@ function RulesAndTeach({ n }: { n: NightDetail }) {
   const games = n.night === "core" ? n.games.filter((g) => g.chosen) : n.games.filter((g) => !played.has(g.game.id));
   if (games.length === 0) return null;
   return (
-    <Section title="Rules and teach">
+    <Section title="Rules and how-to-play videos">
       <ul className="space-y-3">
         {games.map((g) => {
           const links = [...bggPrepLinks(g.game.id, g.game.name), ...g.links];

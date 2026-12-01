@@ -8,13 +8,14 @@ import { CASUAL_NIGHT } from "@/config";
 import { TIERS } from "@/db/enums";
 import { MyRankings } from "../ranking-editor";
 import { tierHref, tierParam } from "../tabs";
+import { TasteLede } from "../uses";
 
 export const metadata: Metadata = { title: "Your ranking" };
 
 export default function MyRankingPage(props: PageProps<"/rankings/mine">) {
   return (
     <>
-      <PageHeader title="Your ranking" back={{ href: "/rankings", label: "Rankings" }} />
+      <PageHeader title="Your ranking" back={{ href: "/rankings", label: "Rankings" }} lede={<TasteLede kind="rank" />} />
       <Suspense fallback={<Skeleton className="h-96" />}>
         <Mine searchParams={props.searchParams} />
       </Suspense>
@@ -49,8 +50,7 @@ async function Mine({ searchParams }: { searchParams: PageProps<"/rankings/mine"
   return (
     <div className="space-y-8">
       <p className="max-w-2xl text-sm text-slate">
-        Every game you&apos;ve played with the group, best first. Drag one to move it.
-        {me.access === "member" && " To move a game to the other list, open its page."}
+        Drag a game to move it.{me.access === "member" && " To move one to the other list, open its page."}
       </p>
       <MyRankings lists={lists} first={first} />
     </div>

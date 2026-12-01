@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import clsx from "clsx";
-import { Check, ListOrdered, Smile } from "lucide-react";
+import { Check } from "lucide-react";
 import { Empty, Face, GameCover, PageHeader, Panel, ProgressBar, Skeleton, TextLink, buttonClass } from "@/components/ui";
 import { requireUser } from "@/lib/session";
 import { getGroupRanking, getMembers, getMyRanking, getNewToRank, getNightRankingLists, getRateableGames } from "@/lib/queries";
@@ -13,6 +13,7 @@ import { HEAVY_WEIGHT, TIER_LABEL } from "@/lib/tier";
 import { CASUAL_NIGHT, NIGHT_NAMES } from "@/config";
 import { TIERS, type Night, type Tier } from "@/db/enums";
 import { tierHref } from "./tabs";
+import { TASTE, UsedFor } from "./uses";
 
 export const metadata: Metadata = { title: "Rankings" };
 
@@ -22,7 +23,7 @@ export default function RankingsPage(props: PageProps<"/rankings">) {
       <PageHeader title="Rankings" />
       <div className="space-y-10">
         <Suspense fallback={<Skeleton className="h-28" />}>
-          <YourPart />
+          <RateAndRank />
         </Suspense>
         <Suspense fallback={<Skeleton className="h-96" />}>
           <GroupLists searchParams={props.searchParams} />
@@ -33,10 +34,11 @@ export default function RankingsPage(props: PageProps<"/rankings">) {
 }
 
 /**
- * What's yours to do, in plain words: a face for each game you've played (Rate games), and your
- * favorites in order (Your ranking). Each says how far along you are; once both are done it's a line.
+ * Your two ways of saying what you like, side by side: a face for each game ("Do you like it?") and
+ * your favorites in order ("Which do you like more?"), each with what it's used for and how far
+ * along you are. Once both are done it's a line.
  */
-async function YourPart() {
+async function RateAndRank() {
   const me = await requireUser();
   const [{ played }, toRank, heavy, light] = await Promise.all([
     getRateableGames(me.id, me.playerId, me.access === "member" ? "core" : "casual"),
@@ -60,72 +62,84 @@ async function YourPart() {
     );
   }
   return (
-    <section aria-labelledby="your-part">
-      <h2 id="your-part" className="font-wide mb-3 text-lg">
-        Your ratings and ranking
-      </h2>
-      <Panel className="divide-y divide-line">
-        <Step
-          icon={Smile}
-          title="Rate what you've played"
-          detail="A face for each game: 😍 🙂 😐 🙁. The planner and Discover use them."
-          done={rated}
-          total={played.length}
-          unit="rated"
-          action={
-            <Link href="/rankings/rate" className={buttonClass(rated < played.length ? "primary" : "secondary", "py-1.5")}>
-              Rate games
-            </Link>
-          }
-        />
-        <Step
-          icon={ListOrdered}
-          title="Put your favorites in order"
-          detail={`A few "this or that?" questions place each game. Everyone's lists make the group's below.`}
-          done={ranked}
-          total={ranked + toRank.length}
-          unit="placed"
-          action={
-            <Link href={toRank.length ? tierHref("/rankings/mine", toRank[0].tier) : "/rankings/mine"} className={buttonClass(toRank.length ? "primary" : "secondary", "py-1.5")}>
-              {toRank.length ? `Rank ${toRank.length} new` : "Your ranking"}
-            </Link>
-          }
-        />
-      </Panel>
+    <section aria-label="Rate and rank your games" className="grid gap-3 sm:grid-cols-2">
+      <TasteCard
+        kind="rate"
+        title="Rate"
+        art={
+          <span className="text-xl tracking-tight" aria-hidden>
+            😍🙂😐🙁
+          </span>
+        }
+        done={rated}
+        total={played.length}
+        unit="rated"
+        action={
+          <Link href="/rankings/rate" className={buttonClass(rated < played.length ? "primary" : "secondary", "py-1.5")}>
+            Rate games
+          </Link>
+        }
+      />
+      <TasteCard
+        kind="rank"
+        title="Rank"
+        art={
+          <span className="flex items-center gap-1.5 text-xs font-semibold" aria-hidden>
+            <span className="grid h-7 w-6 place-items-center rounded border border-line bg-table">A</span>
+            <span className="font-display text-slate">or</span>
+            <span className="grid h-7 w-6 place-items-center rounded border border-line bg-table">B</span>
+          </span>
+        }
+        done={ranked}
+        total={ranked + toRank.length}
+        unit="placed"
+        action={
+          <Link href={toRank.length ? tierHref("/rankings/mine", toRank[0].tier) : "/rankings/mine"} className={buttonClass(toRank.length ? "primary" : "secondary", "py-1.5")}>
+            {toRank.length ? `Rank ${toRank.length} new` : "Your ranking"}
+          </Link>
+        }
+      />
     </section>
   );
 }
 
-function Step({ icon: Icon, title, detail, done, total, unit, action }: { icon: typeof Smile; title: string; detail: string; done: number; total: number; unit: string; action: ReactNode }) {
+function TasteCard({
+  kind,
+  title,
+  art,
+  done,
+  total,
+  unit,
+  action,
+}: {
+  kind: keyof typeof TASTE;
+  title: string;
+  art: ReactNode;
+  done: number;
+  total: number;
+  unit: string;
+  action: ReactNode;
+}) {
   return (
-    <div className="flex gap-4 px-4 py-3.5">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-felt-soft text-accent" aria-hidden>
-        <Icon className="size-4.5" />
-      </span>
-      <div className="min-w-0 flex-1 gap-4 sm:flex sm:items-center">
-        <div className="min-w-0 flex-1">
-          <p className="flex items-baseline justify-between gap-3">
-            <span className="font-semibold">{title}</span>
-            {/* Phones: the count beside the title, for the bar's room */}
-            {total > 0 && (
-              <span className="tabular shrink-0 text-sm text-slate sm:hidden">
-                {done} of {total} {unit}
-              </span>
-            )}
-          </p>
-          <p className="text-sm text-slate">{detail}</p>
+    <Panel className="flex flex-col gap-3 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-wide text-lg leading-tight">{title}</h2>
+          <p className="text-slate">{TASTE[kind].question}</p>
         </div>
-        {total > 0 && (
-          <span className="flex w-40 shrink-0 items-center gap-2 max-sm:hidden">
-            <ProgressBar done={done} total={total} label={`${done} of ${total} ${unit}`} className="h-1.5" />
-            <span className="tabular shrink-0 text-sm text-slate">
-              {done}/{total}
-            </span>
-          </span>
-        )}
-        <div className="mt-2.5 shrink-0 sm:mt-0">{action}</div>
+        {art}
       </div>
-    </div>
+      {total > 0 && (
+        <span className="flex items-center gap-2">
+          <ProgressBar done={done} total={total} label={`${done} of ${total} ${unit}`} className="h-1.5" />
+          <span className="tabular shrink-0 text-sm text-slate">
+            {done} of {total} {unit}
+          </span>
+        </span>
+      )}
+      <UsedFor kind={kind} />
+      <div className="mt-auto pt-1">{action}</div>
+    </Panel>
   );
 }
 
