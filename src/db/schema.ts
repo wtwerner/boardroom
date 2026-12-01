@@ -8,7 +8,7 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/sqlite-core";
-import { ACCESS, DATE_ANSWERS, LINK_KINDS, type MeepleColor, NIGHTS, RSVP_STATUSES, SENTIMENTS, TIERS } from "./enums";
+import { ACCESS, DATE_ANSWERS, LINK_KINDS, type MeepleColor, NIGHTS, OUTCOMES, RSVP_STATUSES, SENTIMENTS, TIERS } from "./enums";
 
 const timestamps = {
   createdAt: integer("created_at", { mode: "timestamp_ms" })
@@ -250,6 +250,8 @@ export const play = sqliteTable(
      * else their id, so it's one of the night's play ids and a new play goes last.
      */
     position: integer("position"),
+    /** How it ended, when the group tracks who won; null until someone says */
+    outcome: text("outcome", { enum: OUTCOMES }),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     ...timestamps,
   },
@@ -270,6 +272,8 @@ export const playPlayer = sqliteTable(
      * seated as the likeliest until someone says which; null once that's settled.
      */
     ambiguousName: text("ambiguous_name"),
+    /** They won it (with play.outcome "won"; everyone, for a co-op win) */
+    won: integer("won", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.playId, t.playerId] })],
 );

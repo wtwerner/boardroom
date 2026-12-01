@@ -19,6 +19,7 @@ const ICONS = {
   cancelled: "🚫",
   players: "🤼",
   first: "🎉",
+  won: "🏆",
   notes: "📝",
 } as const;
 

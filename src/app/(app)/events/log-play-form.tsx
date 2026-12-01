@@ -6,8 +6,9 @@ import { type ActionResult, logPlay, updatePlay } from "@/app/actions";
 import type { BggPick } from "@/components/bgg-search";
 import { GameField, RemoveGame } from "./game-field";
 import { DateInput } from "@/components/date-input";
-import type { Night } from "@/db/enums";
+import type { Night, Outcome } from "@/db/enums";
 import { Meeple, buttonClass } from "@/components/ui";
+import { type Result, ResultChoice, type Seat } from "@/components/who-won";
 import { formatPlayMessage } from "@/lib/play-parser";
 import { inSentence } from "@/lib/text";
 import type { Person } from "@/lib/queries";
@@ -22,6 +23,9 @@ export type EditingPlay = {
   location: string | null;
   notes: string | null;
   playerIds: number[];
+  /** How it ended, and who won it */
+  outcome: Outcome | null;
+  winnerIds: number[];
   night: Night;
   discord: "app-post" | "hand-post" | "none";
 };
@@ -35,6 +39,7 @@ export function LogPlayForm({
   onDone,
   canSearchBgg = false,
   gameId,
+  trackWins = false,
 }: {
   games: { id: number; name: string; year: number | null }[];
   players: PlayerOption[];
@@ -48,9 +53,12 @@ export function LogPlayForm({
   canSearchBgg?: boolean;
   /** A new play's game, picked already (from the game's page) */
   gameId?: number;
+  /** The group says who won each game (TRACK_WINS) */
+  trackWins?: boolean;
 }) {
   const [seated, setSeated] = useState<Set<number>>(() => new Set(editing?.playerIds));
   const [guests, setGuests] = useState<Guest[]>([]);
+  const [result, setResult] = useState<Result>(() => ({ outcome: editing?.outcome ?? null, winners: (editing?.winnerIds ?? []).map((id) => `p:${id}`) }));
   const [draft, setDraft] = useState(() =>
     editing
       ? { ...emptyDraft(), games: [{ gameId: editing.gameId ? String(editing.gameId) : "" }], playedOn: editing.playedOn, location: editing.location ?? "", notes: editing.notes ?? "" }
@@ -77,6 +85,7 @@ export function LogPlayForm({
     // A game forgotten from the night can still be added: keep the date, place and people
     if (res.ok) {
       setDraft((d) => ({ ...emptyDraft(), playedOn: d.playedOn, location: d.location }));
+      setResult({ outcome: null, winners: [] });
       // Someone new is a player now: seat them as one, so the next game doesn't make them again
       if (res.playerIds?.length) {
         setSeated((s) => new Set([...s, ...res.playerIds!]));
@@ -95,11 +104,24 @@ export function LogPlayForm({
     [draft.games, games],
   );
 
+  // Who won, for one game: picked from whoever's playing, so someone taken off the list isn't a winner
+  const seats: Seat[] = [
+    ...players.filter((p) => seated.has(p.id)).map((p) => ({ key: `p:${p.id}`, name: p.label, color: p.color })),
+    ...guests.map((g) => ({ key: `g:${g.name.toLowerCase()}`, name: g.name, color: null })),
+  ];
+  const askResult = trackWins && draft.games.length === 1 && seats.length > 0;
+  const { winners, outcome } = seatedResult(result, seats);
+
   const preview = useMemo(() => {
     const picked = chosen.filter((g) => g !== null);
     if (picked.length === 0 || seated.size + guests.length === 0) return null;
+    const winner = (key: string) => {
+      const p = key.startsWith("p:") ? players.find((x) => `p:${x.id}` === key) : null;
+      return p ? { name: p.name, discordId: p.discordId } : { name: guests.find((g) => `g:${g.name.toLowerCase()}` === key)?.name ?? key };
+    };
+    const said = seatedResult(result, [...[...seated].map((id) => ({ key: `p:${id}` })), ...guests.map((g) => ({ key: `g:${g.name.toLowerCase()}` }))]);
     const text = formatPlayMessage({
-      games: picked.map((g) => ({ gameName: g.name, bggId: g.id })),
+      games: picked.map((g) => ({ gameName: g.name, bggId: g.id, result: askResult && said.outcome ? { outcome: said.outcome, winners: said.winners.map(winner) } : null })),
       playedOn: draft.playedOn,
       location: draft.location,
       notes: draft.notes,
@@ -110,7 +132,7 @@ export function LogPlayForm({
     });
     // Show mentions the way Discord renders them
     return text.replace(/<@(\d+)>/g, (_, id) => `@${players.find((p) => p.discordId === id)?.name ?? id}`);
-  }, [chosen, players, draft, seated, guests]);
+  }, [chosen, players, draft, seated, guests, askResult, result]);
 
   // 16px on phones: iOS zooms the page into any smaller field it focuses
   const field = "rounded-lg border border-line bg-table px-3 py-2 text-base sm:text-sm";
@@ -187,6 +209,17 @@ export function LogPlayForm({
         {guests.map(({ name, isNew }) => <input key={name} type="hidden" name={isNew ? "newGuests" : "guests"} value={name} />)}
       </fieldset>
 
+      {askResult && (
+        <fieldset className="sm:col-span-2">
+          <legend className="mb-1.5 text-sm">
+            Who won? <span className="text-slate">Optional</span>
+          </legend>
+          <ResultChoice seats={seats} value={{ outcome, winners }} onChange={setResult} />
+          <input type="hidden" name="outcome" value={outcome ?? "unknown"} />
+          {winners.map((k) => <input key={k} type="hidden" name="winner" value={k} />)}
+        </fieldset>
+      )}
+
       <label className="grid gap-1 text-sm">
         Where
         <input name="location" value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} placeholder="Optional" className={field} />
@@ -233,6 +266,12 @@ export function LogPlayForm({
       {state?.ok && !editing && <p className="-mt-2 text-xs text-slate sm:col-span-2">Forgot one? The date, place and players are kept for it.</p>}
     </form>
   );
+}
+
+/** The result picked, for whoever's still playing: a winner taken off the list isn't one, and a win with none left isn't said */
+function seatedResult(result: Result, seats: { key: string }[]): Result {
+  const winners = result.outcome === "won" ? result.winners.filter((k) => seats.some((s) => s.key === k)) : [];
+  return { winners, outcome: result.outcome === "won" && !winners.length ? null : result.outcome };
 }
 
 /** Someone typed in: matched by name, or `isNew` when they're someone new with a listed player's name */

@@ -7,7 +7,7 @@ import { DEMO_PEOPLE, demoCalendar, demoRefusal } from "./demo";
 import { nightTitle, zonedToUtc } from "./nights";
 import { parsePlayMessage } from "./play-parser";
 import { loadSettings } from "./settings-store";
-import { savePlay } from "./sync";
+import { savePlay, setResult } from "./sync";
 
 // [bggId, name, year, min, max, best, minTime, maxTime, weight, rating, owners]
 const GAMES: [number, string, number, number, number, number[], number, number, number, number, string[]][] = [
@@ -276,6 +276,22 @@ export async function seedGroup(now = new Date()) {
         saved++;
       }
     }
+  }
+
+  // Who won each, for a group that turns on Track who won: a co-op game won or lost together, now
+  // and then a teach game with no winner, and otherwise one winner, the first seat a little more often
+  const coop = new Set(Object.entries(FEATURES).flatMap(([name, [mechanics]]) => (mechanics.includes("Cooperative Game") ? [name] : [])));
+  const seeded = await db
+    .select({ id: schema.play.id, gameName: schema.game.name })
+    .from(schema.play)
+    .innerJoin(schema.game, eq(schema.game.id, schema.play.gameId))
+    .orderBy(schema.play.id);
+  for (const [k, p] of seeded.entries()) {
+    const seats = (await db.select({ playerId: schema.playPlayer.playerId }).from(schema.playPlayer).where(eq(schema.playPlayer.playId, p.id))).map((s) => s.playerId).sort((a, b) => a - b);
+    if (seats.length === 0) continue;
+    if (k % 11 === 5) await setResult(p.id, "none", []);
+    else if (coop.has(p.gameName)) await setResult(p.id, k % 3 === 0 ? "lost" : "won", seats);
+    else await setResult(p.id, "won", [seats[k % 3 === 0 ? 0 : (k * 7 + p.gameName.length) % seats.length]]);
   }
 
   const ids = Object.fromEntries(GAMES.map((g) => [g[1], g[0]]));

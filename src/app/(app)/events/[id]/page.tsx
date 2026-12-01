@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import clsx from "clsx";
 import { ArrowLeft, CalendarPlus, Clock, ExternalLink, MapPin } from "lucide-react";
-import { DEMO, GROUP_NIGHTS, NIGHT_NAMES, NIGHT_TITLES, TIME_ZONE } from "@/config";
+import { DEMO, GROUP_NIGHTS, NIGHT_NAMES, NIGHT_TITLES, TIME_ZONE, TRACK_WINS } from "@/config";
 import { db, schema } from "@/db";
 import { DateBadge, NightTag, NightWhen, OnNow, isOn, nightName } from "@/components/night-row";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -338,6 +338,7 @@ async function nightLog(n: NightDetail, limited: boolean, me: CurrentUser) {
       myPlayerId={me.playerId}
       myFaces={Object.fromEntries(faces.map((f) => [f.gameId, f.sentiment]))}
       canSearchBgg={hasBggToken()}
+      trackWins={TRACK_WINS}
     />
   );
 }

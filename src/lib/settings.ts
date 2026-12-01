@@ -87,6 +87,8 @@ const SETTINGS = {
   nightHours: { schema: number(0.5, 24, 3), env: () => null },
   coreMinPeople: { schema: number(1, 50, 2, "int"), env: () => null },
   casualMinPeople: { schema: number(1, 50, 3, "int"), env: () => null },
+  // Newer than the settings page: off until an admin turns it on
+  trackWins: { schema: flag, env: () => null },
   playsChannel: { schema: discordId("channel"), env: "DISCORD_PLAYS_CHANNEL_ID" },
   casualChannel: { schema: discordId("channel"), env: "DISCORD_CASUAL_CHANNEL_ID" },
   coreEventsChannel: { schema: discordId("channel"), env: "DISCORD_CORE_EVENTS_CHANNEL_ID" },

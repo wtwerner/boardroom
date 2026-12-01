@@ -7,9 +7,11 @@ import { localDate } from "@/lib/nights";
 import { TIERS } from "@/db/enums";
 import { TIER_LABEL } from "@/lib/tier";
 import { requireUser } from "@/lib/session";
-import { NIGHT_NAMES } from "@/config";
+import { NIGHT_NAMES, TRACK_WINS } from "@/config";
 import { inSentence } from "@/lib/text";
-import { getPerson, isNewMember } from "@/lib/queries";
+import { getPerson, getStatPlays, isNewMember } from "@/lib/queries";
+import { nightsFor } from "@/lib/session";
+import { bestGames, winRecords } from "@/lib/wins";
 
 export const metadata: Metadata = { title: "Person" };
 
@@ -87,6 +89,12 @@ async function Person({ params }: { params: PageProps<"/people/[id]">["params"] 
         </Section>
       </div>
 
+      {TRACK_WINS && m.playerId !== null && (
+        <Suspense fallback={<Skeleton className="h-24" />}>
+          <Wins playerId={m.playerId} name={isMe ? "You" : m.name} nights={nightsFor(me)} />
+        </Suspense>
+      )}
+
       {wishlist.length > 0 && (
         <Section title="BGG wishlist">
           <GameList games={wishlist} className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3" />
@@ -118,6 +126,35 @@ async function Person({ params }: { params: PageProps<"/people/[id]">["params"] 
         )}
       </Section>
     </div>
+  );
+}
+
+/**
+ * Who wins, for a group that tracks that: their wins in games with a winner, against a fair share
+ * (wins.ts), and the games they win most. Nothing until they've played one with a winner.
+ */
+async function Wins({ playerId, name, nights }: { playerId: number; name: string; nights: ReturnType<typeof nightsFor> }) {
+  const { plays, games } = await getStatPlays(nights);
+  const record = winRecords(plays).get(playerId);
+  if (!record) return null;
+  const best = bestGames(plays, playerId).slice(0, 6);
+  const fair = Math.round(record.fair * 10) / 10;
+  return (
+    <Section title="Wins">
+      <p className="mb-3 text-sm">
+        {name} won <strong className="tabular font-semibold">{record.wins}</strong> of {record.contests} {record.contests === 1 ? "game" : "games"} with a winner.{" "}
+        <span className="text-slate">A fair share, if everyone at the table had the same chance, is {fair}.</span>
+      </p>
+      {best.length > 0 && (
+        <GameList
+          className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3"
+          games={best.flatMap((b) => {
+            const g = games.get(b.game);
+            return g?.id ? [{ id: g.id, name: g.name, thumbnail: g.thumbnail, meta: `won ${b.wins} of ${b.contests}` }] : [];
+          })}
+        />
+      )}
+    </Section>
   );
 }
 

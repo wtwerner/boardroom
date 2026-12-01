@@ -127,7 +127,7 @@ export function EventsForm({
   discord: boolean;
   readOnly: boolean;
 }) {
-  const saved = [s.coreNightName, s.coreNightTitle, s.coreMinPeople, s.reminderHours, s.nightHours, s.casualNight, s.casualNightName, s.casualNightTitle, s.casualMinPeople];
+  const saved = [s.coreNightName, s.coreNightTitle, s.coreMinPeople, s.reminderHours, s.nightHours, s.trackWins, s.casualNight, s.casualNightName, s.casualNightTitle, s.casualMinPeople];
   return (
     <SettingsForm saved={saved} readOnly={readOnly}>
       <EventsFields settings={s} sampleDate={sampleDate} reminder={reminder} discord={discord} />
@@ -137,6 +137,7 @@ export function EventsForm({
 
 function EventsFields({ settings: s, sampleDate, reminder, discord }: { settings: GroupSettings; sampleDate: string; reminder: { how: string; warning: string | null; href: string }; discord: boolean }) {
   const [casual, setCasual] = useState(s.casualNight);
+  const [wins, setWins] = useState(s.trackWins);
   const [names, setNames] = useState<Names>({ core: s.coreNightName, casual: s.casualNightName });
   return (
     <>
@@ -167,6 +168,13 @@ function EventsFields({ settings: s, sampleDate, reminder, discord }: { settings
         <Field label="Event length (hours)" id="nightHours" hint="Sets the end time in people's calendars.">
           <Input id="nightHours" type="number" inputMode="decimal" min={0.5} max={24} step={0.5} defaultValue={s.nightHours} className={short} />
         </Field>
+      </Group>
+
+      <Group title="Plays">
+        <Toggle name="trackWins" checked={wins} onChange={setWins} label="Track who won">
+          Each game logged gets a Who won? button{discord ? " and a line in its Discord post" : ""}, and Stats, games and people&apos;s pages show who wins
+          most. Off, nothing about winning shows anywhere.
+        </Toggle>
       </Group>
 
       <Group title="A second night">

@@ -1,4 +1,4 @@
-import type { Night } from "@/db/enums";
+import type { Night, Outcome } from "@/db/enums";
 
 /**
  * The numbers on Stats, worked out from the plays alone. An event here is a day something was
@@ -14,6 +14,9 @@ export type StatPlay = {
   heavy: boolean;
   /** Player ids */
   players: number[];
+  /** How it ended and who won it (wins.ts), when the group tracks that */
+  outcome: Outcome | null;
+  winners: number[];
 };
 
 export type StatEvent = { night: Night; date: string; plays: number; games: number; people: number };

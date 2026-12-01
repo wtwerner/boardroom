@@ -1,16 +1,20 @@
 /**
  * Turns a play-log message into structured plays. Understands the group's
  * emoji template (📅 date / 📍 place / 🤼 @mentions / 🎲 [Game](bgg link), or 🎲: with
- * one "- [Game](bgg link)" per line below it, or the bot's own symbols in their place) as
+ * one "- [Game](bgg link)" per line below it, 🏆 who won, or the bot's own symbols in their place) as
  * well as plain "Game: Cascadia / Players: Sam, Alex" lines. Pure and synchronous so it's easy to test; messages it
  * can't make sense of aren't imported.
  */
+
+import type { Outcome } from "@/db/enums";
 
 export type ParsedPlayer = {
   name: string;
   discordId?: string;
   /** Who it is, when the site already knows (picked on the log form): never matched by name */
   playerId?: number;
+  /** They won (with the play's outcome "won") */
+  won?: boolean;
 };
 
 export type ParsedPlay = {
@@ -21,6 +25,8 @@ export type ParsedPlay = {
   location?: string;
   notes?: string;
   players: ParsedPlayer[];
+  /** How it ended, when the message (or the log form) says; null is "not recorded" from the form, and left out it isn't said */
+  outcome?: Outcome | null;
 };
 
 export type MessageInput = {
@@ -31,9 +37,9 @@ export type MessageInput = {
   timeZone?: string;
 };
 
-// Winners and scores are deliberately not tracked. Old posts with 🏆 / "Winner:"
-// lines still parse; those lines are just ignored.
-type Field = "game" | "games" | "players" | "date" | "location" | "scores" | "notes";
+// Scores aren't tracked: a scores line only says who was there. Who won is, for a group that
+// tracks it (TRACK_WINS); the sync leaves it out for one that doesn't.
+type Field = "game" | "games" | "players" | "date" | "location" | "winner" | "scores" | "notes";
 
 const KEY_SYNONYMS: Record<string, Field> = {
   game: "game",
@@ -60,6 +66,10 @@ const KEY_SYNONYMS: Record<string, Field> = {
   hosted: "location",
   "hosted by": "location",
   at: "location",
+  winner: "winner",
+  winners: "winner",
+  won: "winner",
+  "who won": "winner",
   score: "scores",
   scores: "scores",
   "final score": "scores",
@@ -81,6 +91,8 @@ const EMOJI_KEYS: Record<string, Field> = {
   "🧑‍🤝‍🧑": "players",
   "🎲": "game",
   "♟": "game",
+  "🏆": "winner",
+  "🥇": "winner",
   "💯": "scores",
   "📝": "notes",
 };
@@ -91,6 +103,7 @@ const APP_EMOJI_KEYS: Record<string, Field> = {
   place: "location",
   players: "players",
   playing: "game",
+  won: "winner",
   notes: "notes",
 };
 
@@ -146,22 +159,24 @@ export function parsePlayMessage(msg: MessageInput): ParsedPlay[] | null {
   if (games.length === 0) return null;
 
   const players = new Map<string, ParsedPlayer>();
-  /** `literal` names (from mentions) are used as-is rather than having a trailing "score" stripped */
+  /** `literal` names (from mentions) are used as-is rather than having a trailing "score" stripped. The player's key, or nothing for no name. */
   const addPlayer = (raw: string, discordId?: string, literal = false) => {
     const name = literal ? raw : stripScore(raw);
-    if (!name) return;
+    if (!name) return null;
     const key = discordId ?? norm(name);
     if (!players.has(key)) players.set(key, { name, discordId });
+    return key;
   };
-  const addPeople = (raw: string) => {
+  /** Everyone a line names, as their keys */
+  const addPeople = (raw: string): string[] => {
     // "🤼 <@1> <@2> <@3>" — space-separated mentions, each one a person
     if (MENTIONS_ONLY_RE.test(raw)) {
-      for (const [, id] of raw.matchAll(MENTION_RE)) {
+      return [...raw.matchAll(MENTION_RE)].flatMap(([, id]) => {
         const u = mentions.find((x) => x.id === id);
-        addPlayer(u ? u.global_name || u.username : `Discord user ${id}`, id, true);
-      }
-      return;
+        return addPlayer(u ? u.global_name || u.username : `Discord user ${id}`, id, true) ?? [];
+      });
     }
+    const keys: string[] = [];
     // "<@1> <@2> +Chad": mentions and +guests only separated by spaces are still one person each
     for (const part of splitList(raw.replace(/\s+(?=<@|\+\S)/g, ", "))) {
       // "+ his fam" says who else came, not who
@@ -170,29 +185,74 @@ export function parsePlayMessage(msg: MessageInput): ParsedPlay[] | null {
       const id = /^<@!?(\d+)>$/.exec(part)?.[1];
       if (id) {
         const u = mentions.find((x) => x.id === id);
-        addPlayer(u ? u.global_name || u.username : `Discord user ${id}`, id, true);
+        const key = addPlayer(u ? u.global_name || u.username : `Discord user ${id}`, id, true);
+        if (key) keys.push(key);
         continue;
       }
       const text = resolveMentions(part, mentions);
+      // Someone on the players line by name, mentioned on the winner's line (or the other way round)
       const u = mentions.find((x) => norm(x.global_name || x.username) === norm(stripScore(text)));
-      addPlayer(text, u?.id);
+      const known = !u && [...players.entries()].find(([, p]) => norm(p.name) === norm(stripScore(text)))?.[0];
+      const key = known || addPlayer(text, u?.id);
+      if (key) keys.push(key);
     }
+    return keys;
   };
 
   if (fields.players) addPeople(fields.players);
   // A scores line still says who was there
   if (fields.scores) addPeople(fields.scores);
+  // Who won each game; a winner nobody listed played too
+  const results = fields.winner ? readResults(fields.winner, games.map((g) => g.name)).map((r) => r && { outcome: r.outcome, winners: new Set(r.winners.flatMap(addPeople)) }) : [];
 
   const playedOn = parseDate(fields.date, msg.timestamp, msg.timeZone) ?? toLocalDate(msg.timestamp, msg.timeZone);
 
-  return games.map(({ name, bggId }) => ({
-    gameName: name,
-    ...(bggId ? { bggId } : {}),
-    playedOn,
-    location: fields.location?.trim() || undefined,
-    notes: fields.notes?.trim() || undefined,
-    players: [...players.values()].map((p) => ({ ...p })),
-  }));
+  return games.map(({ name, bggId }, i) => {
+    const result = results[i];
+    // Winners nobody could be matched to say nothing
+    const outcome = result && (result.outcome !== "won" || result.winners.size ? result.outcome : undefined);
+    return {
+      gameName: name,
+      ...(bggId ? { bggId } : {}),
+      playedOn,
+      location: fields.location?.trim() || undefined,
+      notes: fields.notes?.trim() || undefined,
+      players: [...players.entries()].map(([key, p]) => (outcome === "won" && result!.winners.has(key) ? { ...p, won: true } : { ...p })),
+      ...(outcome ? { outcome } : {}),
+    };
+  });
+}
+
+const LOST_RE = /^(?:(?:every(?:one|body)|we all|all of us|the table)\s+lost|we lost|lost|the game won)\b/i;
+const NO_WINNER_RE = /^(?:no ?one|nobody|none|no winner|n\/?a|-+)\W*$/i;
+
+type ReadResult = { outcome: Outcome; winners: string[] };
+
+/**
+ * What a winner's line says about each game: who won ("Sam, Alex"), "Everyone lost" or "No winner".
+ * With several games, each is named before its result ("Azul: Sam · Root: Everyone lost"), and a
+ * game that isn't named has none. Names are left as written, for the players to be matched from.
+ */
+export function readResults(value: string, games: string[]): (ReadResult | null)[] {
+  const one = (text: string): ReadResult | null => {
+    const t = text.trim();
+    if (!t) return null;
+    if (LOST_RE.test(t)) return { outcome: "lost", winners: [] };
+    if (NO_WINNER_RE.test(t)) return { outcome: "none", winners: [] };
+    return { outcome: "won", winners: [t] };
+  };
+  if (games.length === 1) return [one(value.replace(/\n/g, ", "))];
+  const out: (ReadResult | null)[] = games.map(() => null);
+  for (const part of value.split(/\n|\s·\s|;/)) {
+    const p = part.trim().replace(/^[-*•]\s+/, "");
+    // The longest name first, so "Catan: Seafarers" isn't read as Catan
+    const i = games
+      .map((name, j) => ({ name, j }))
+      .sort((a, b) => b.name.length - a.name.length)
+      .find(({ name }) => p.toLowerCase().startsWith(`${name.toLowerCase()}:`))?.j;
+    if (i !== undefined) out[i] = one(p.slice(games[i].length + 1));
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -335,9 +395,12 @@ function addDays(date: string, days: number) {
 // Writing the group's template (for plays logged in the app)
 // ---------------------------------------------------------------------------
 
+/** Who won a game, for its 🏆 line */
+export type GameResult = { outcome: Outcome; winners: { name: string; discordId?: string | null }[] };
+
 export type FormattablePlay = {
-  /** One or more games played together, written as "🎲: A + B" */
-  games: { gameName: string; bggId?: number | null }[];
+  /** One or more games played together, written as "🎲: A + B", with who won each when it's known */
+  games: { gameName: string; bggId?: number | null; result?: GameResult | null }[];
   playedOn: string;
   location?: string | null;
   notes?: string | null;
@@ -353,8 +416,24 @@ export function formatPlayMessage(p: FormattablePlay): string {
     p.location && `📍 ${p.location}`,
     `🤼 ${p.players.map(tag).join(", ")}`,
     `🎲: ${p.games.map((g) => (g.bggId ? `[${g.gameName}](https://boardgamegeek.com/boardgame/${g.bggId})` : g.gameName)).join(" + ")}`,
+    resultsText(p.games, tag) && `🏆 ${resultsText(p.games, tag)}`,
     p.notes && `📝 ${p.notes}`,
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/**
+ * What goes after a 🏆: who won ("Sam, Alex"), "Everyone lost" or "No winner", and with several
+ * games each one's name first ("Azul: Sam · Root: Everyone lost"). Null when none is known.
+ */
+export function resultsText(
+  games: { gameName: string; result?: GameResult | null }[],
+  tag: (p: GameResult["winners"][number]) => string,
+  name: (gameName: string) => string = (n) => n,
+): string | null {
+  const said = (r: GameResult) => (r.outcome === "lost" ? "Everyone lost" : r.outcome === "none" ? "No winner" : r.winners.length ? r.winners.map(tag).join(", ") : null);
+  const known = games.flatMap((g) => (g.result && said(g.result) ? [{ g, text: said(g.result)! }] : []));
+  if (!known.length) return null;
+  return games.length === 1 ? known[0].text : known.map(({ g, text }) => `${name(g.gameName)}: ${text}`).join(" · ");
 }
