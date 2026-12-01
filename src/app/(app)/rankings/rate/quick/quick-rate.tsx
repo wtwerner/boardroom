@@ -63,7 +63,7 @@ export function QuickRate({ games }: { games: Game[] }) {
       <div className="max-w-md space-y-3 rounded-xl border border-line bg-card p-6 text-sm">
         <p className="font-semibold">Nothing to ask right now.</p>
         <p className="text-slate">You&apos;ve rated or skipped every game worth asking about. New ones come up as the group&apos;s shelf and BGG&apos;s sample grow.</p>
-        <Link href="/discover?view=you" className={buttonClass("primary")}>
+        <Link href="/discover#you" className={buttonClass("primary")}>
           See your picks
         </Link>
       </div>
@@ -134,7 +134,7 @@ export function QuickRate({ games }: { games: Game[] }) {
           </p>
           <p className="text-slate">Each rating counts for Discover, the planner and Group taste straight away.</p>
           <div className="flex flex-wrap gap-2">
-            <Link href="/discover?view=you" className={buttonClass("primary")}>
+            <Link href="/discover#you" className={buttonClass("primary")}>
               See your picks
             </Link>
             <button
