@@ -44,7 +44,7 @@ export default function EventsPage(props: PageProps<"/events">) {
         <form action={openCalendarSync}>
           <input type="hidden" name="from" value="events" />
           <button className={buttonClass("secondary")} title="Put the events you're going to in your calendar">
-            <CalendarSync className="size-4 shrink-0" /> Sync my calendar
+            <CalendarSync className="size-4 shrink-0" /> Sync my events
           </button>
         </form>
       </PageHeader>
