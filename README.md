@@ -6,7 +6,7 @@ A private site for a board game group that plays together regularly. It keeps th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/home-dark.jpg">
-  <img alt="Home: the events coming up, the last one, plays and who shows up on each kind of night, the most played games, the group's favorites and what people want to play" src="docs/assets/screenshots/home.jpg">
+  <img alt="Home: what's waiting on you, the event happening now and the two after it, last time's games, the year so far, what people want to play, the group's favorites and the most played games" src="docs/assets/screenshots/home.jpg">
 </picture>
 
 Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) · Better Auth (invites and passwords, or Discord)
@@ -24,27 +24,28 @@ Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) �
 - **Discover.** Games nobody owns, scored against everyone's taste with a calibrated "chance you'd like it", for the group or just for you.
 - **A casual night too, if you have one.** A second, lighter night with guests, with its own recommendations (and channels). Instead of voting on a game, people say what they're bringing, or ask whoever owns a game to bring it, who gets an email or a DM to answer. Casual regulars can have accounts of their own for that night, and when one wants in on the core group's nights, an admin moves them up.
 - **Online.** Which of your games are on Board Game Arena, and who's up for playing them there.
+- **Stats.** The group's numbers for all time or any year: plays by month, records like the most weeks in a row and the biggest event, the games played most, and who comes.
 
 [docs/how-it-works.md](docs/how-it-works.md) covers all of it in detail, and the site's own *How it works* page explains every number to members.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/clips/ranking-dark.gif">
-  <img alt="Ranking: answering 'Which would you rather play?' a few times, each game slotting into your list while the group's list re-sorts beside it" src="docs/assets/clips/ranking-light.gif">
+  <img alt="Ranking: answering 'Which would you rather play?' a few times, each game slotting into your list with its place in the group's list beside it" src="docs/assets/clips/ranking-light.gif">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/clips/plan-dark.gif">
-  <img alt="Planning a night: adding someone to who's coming re-scores the recommendations, switching to light games puts a new one on top, and proposing it adds it to the night" src="docs/assets/clips/plan-light.gif">
+  <img alt="Planning an event: adding someone to who's coming re-scores the recommendations, switching to light games puts a new one on top, and proposing it marks it proposed" src="docs/assets/clips/plan-light.gif">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/event-dark.png">
-  <img alt="An event's page: who's coming, the game the group locked in with its prep links, and the other games proposed" src="docs/assets/screenshots/event.png">
+  <img alt="An event's page: the game the group locked in with its rules and videos, the other games proposed, and who's coming" src="docs/assets/screenshots/event.png">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/casual-event-dark.png">
-  <img alt="A casual night's page: who's coming, and the games people are bringing, with one owner asked to bring theirs" src="docs/assets/screenshots/casual-event.png">
+  <img alt="A casual night's page: the games people are bringing, with one owner asked to bring theirs, and who's coming" src="docs/assets/screenshots/casual-event.png">
 </picture>
 
 ## What you need
