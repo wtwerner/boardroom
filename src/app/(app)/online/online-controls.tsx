@@ -7,7 +7,7 @@ import { type ActionResult, loadBgaGames, setOpinion } from "@/app/actions";
 import { buttonClass } from "@/components/ui";
 
 /** "Up for it on BGA": used on the Online page and on game pages. */
-export function OnlineToggle({ gameId, on: initial, label = "I'm up for it" }: { gameId: number; on: boolean; label?: string }) {
+export function OnlineToggle({ gameId, on: initial, label = "I'm up for it", size = "sm" }: { gameId: number; on: boolean; label?: string; /** `md` matches the game page's other toggles */ size?: "sm" | "md" }) {
   const [on, setOn] = useOptimistic(initial);
   const [error, setError] = useState<string | null>(null);
   const [, start] = useTransition();
@@ -25,7 +25,8 @@ export function OnlineToggle({ gameId, on: initial, label = "I'm up for it" }: {
         title="You'd play this on Board Game Arena with the group"
         onClick={toggle}
         className={clsx(
-          "rounded-full border px-2.5 py-1 text-xs transition-transform active:translate-y-0.5",
+          "rounded-full border transition-transform active:translate-y-0.5",
+          size === "md" ? "px-3 py-1.5 text-sm" : "px-2.5 py-1 text-xs",
           on ? "border-ink/80 bg-felt text-felt-ink shadow-token" : "border-line bg-card text-slate hover:border-ink/40",
         )}
       >

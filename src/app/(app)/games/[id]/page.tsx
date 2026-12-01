@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { CASUAL_NIGHT, DEMO, GROUP_NIGHTS, NIGHT_NAMES, SHOW_BGG_RATINGS } from "@/config";
 import { NightTag } from "@/components/night-row";
 import { PrepLinks } from "@/components/prep-links";
-import { Empty, Face, GameCover, Panel, PlayerChip, Section, Skeleton, TextLink, formatDate, PLAY_DATE, playerRange, playtime } from "@/components/ui";
+import { Empty, Face, GameCover, Panel, PlayerChip, Section, Skeleton, formatDate, PLAY_DATE, playerRange, playtime } from "@/components/ui";
 import { TasteStrip, percent } from "@/components/taste-strip";
 import { getGameTaste } from "@/lib/recommend";
 import { describeTaste, sureness } from "@/lib/taste-words";
@@ -21,6 +21,7 @@ import { inSentence } from "@/lib/text";
 import { HEAVY_WEIGHT, TIER_LABEL, gameTier } from "@/lib/tier";
 import { OnlineToggle } from "../../online/online-controls";
 import { OpinionControls } from "./opinion-controls";
+import { LogPlay } from "../../events/log-play";
 import { TierControl } from "./tier-control";
 
 export const metadata: Metadata = { title: "Game" };
@@ -55,7 +56,7 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
   // With BGG ratings shown, rating it there counts as having said something
   const said = new Set([
     ...opinions.filter((o) => o.sentiment || o.mustPlay || o.wantToPlay || o.playOnline).map((o) => o.userId),
-    ...owners.filter((o) => o.own || (SHOW_BGG_RATINGS && o.rating !== null)).map((o) => o.userId),
+    ...owners.filter((o) => o.own || o.wishlist || (SHOW_BGG_RATINGS && o.rating !== null)).map((o) => o.userId),
   ]);
   const coreIds = new Set(members.map((m) => m.id));
   const thinkers = everyone.filter((m) => coreIds.has(m.id) || said.has(m.id));
@@ -82,30 +83,39 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
 
   return (
     <div className="space-y-10">
-      <header className="flex flex-col gap-6 sm:flex-row">
-        <GameCover src={g.thumbnail} image={g.image} name={g.name} size="xl" />
-        <div className="min-w-0 flex-1 space-y-4">
-          <div>
-            <h1 className="font-display text-3xl leading-tight sm:text-4xl">
-              {g.name}
-              {g.year && <span className="ml-2 align-middle font-sans text-base font-normal text-slate">{g.year}</span>}
-            </h1>
-            {designers && <p className="mt-1 text-sm text-slate">by {designers.slice(0, 3).join(", ")}</p>}
-          </div>
+      <header className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-8">
+        <Link href="/shelf" className="col-span-2 inline-flex items-center gap-1 text-sm font-medium text-accent underline-offset-4 hover:underline">
+          <span aria-hidden>←</span> Shelf
+        </Link>
+        <GameCover src={g.thumbnail} image={g.image} name={g.name} size="xl" className="max-sm:size-24! sm:row-span-2" />
+        <div className="min-w-0 self-center sm:self-start">
+          <h1 className="font-display text-3xl leading-tight sm:text-4xl">
+            {g.name}
+            {g.year && <span className="ml-2 align-middle font-sans text-base font-normal text-slate">{g.year}</span>}
+          </h1>
+          {designers && <p className="mt-1 text-sm text-slate">by {designers.slice(0, 3).join(", ")}</p>}
+        </div>
+        <div className="col-span-2 min-w-0 space-y-5 sm:col-span-1 sm:col-start-2">
           <dl className="grid max-w-xl grid-cols-2 gap-2 sm:grid-cols-4">
             <Stat label="Players" value={playerRange(g.minPlayers, g.maxPlayers) ?? "–"} note={g.bestPlayers?.length ? `best at ${g.bestPlayers.join(", ")}` : null} />
             <Stat label="Time" value={playtime(g.minPlaytime, g.maxPlaytime) ?? "–"} />
             <Stat label="Weight" value={g.weight ? g.weight.toFixed(1) : "–"} note={g.weight ? "of 5" : null} />
             <Stat label="BGG" value={g.bggRating ? g.bggRating.toFixed(1) : "–"} note={g.bggRank ? `#${g.bggRank}` : null} />
           </dl>
-          {g.notRecommendedPlayers?.length ? <p className="text-xs text-slate">BGG&apos;s voters advise against {g.notRecommendedPlayers.join(" or ")} players.</p> : null}
-          <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+          {g.notRecommendedPlayers?.length ? <p className="-mt-3 text-xs text-slate">BGG&apos;s voters advise against {g.notRecommendedPlayers.join(" or ")} players.</p> : null}
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <a className="text-accent underline-offset-4 hover:underline" href={bggUrl(g.id, g.name)} target="_blank" rel="noreferrer">
               BoardGameGeek
             </a>
             {bga && (
-              <a className="text-accent underline-offset-4 hover:underline" href={bgaGameUrl(bga.slug)} target="_blank" rel="noreferrer">
-                Play on Board Game Arena
+              <a
+                className="text-accent underline-offset-4 hover:underline"
+                href={bgaGameUrl(bga.slug)}
+                target="_blank"
+                rel="noreferrer"
+                title={[...bgaFacts(bga), bga.premium && "Premium"].filter(Boolean).join(", ")}
+              >
+                Play on Board Game Arena{bga.premium && <span className="text-slate"> (Premium)</span>}
               </a>
             )}
             {places.map((p, i) => (
@@ -116,28 +126,32 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
               </Link>
             ))}
           </p>
-          <OpinionControls
-            gameId={g.id}
-            sentiment={mine?.sentiment ?? null}
-            wantToPlay={mine?.wantToPlay ?? false}
-            mustPlay={mine?.mustPlay ?? false}
-            mustPlayLeft={mustPlayLeft}
-            bggRating={myBgg.get(g.id) ?? null}
-            suggested={myBgg.has(g.id) ? (suggestSentiments(myBgg).get(g.id) ?? null) : null}
-          />
-          {bga && (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate">
-              <OnlineToggle gameId={g.id} on={mine?.playOnline ?? false} label="Up for it on BGA" />
-              <span>On BGA: {[...bgaFacts(bga), bga.premium && "Premium"].filter(Boolean).join(", ")}</span>
-            </div>
-          )}
+          <div className="max-w-xl rounded-xl border border-line bg-card p-4">
+            <OpinionControls
+              gameId={g.id}
+              sentiment={mine?.sentiment ?? null}
+              wantToPlay={mine?.wantToPlay ?? false}
+              mustPlay={mine?.mustPlay ?? false}
+              mustPlayLeft={mustPlayLeft}
+              bggRating={myBgg.get(g.id) ?? null}
+              suggested={myBgg.has(g.id) ? (suggestSentiments(myBgg).get(g.id) ?? null) : null}
+              extra={bga && <OnlineToggle gameId={g.id} on={mine?.playOnline ?? false} label="Up for it on BGA" size="md" />}
+            />
+          </div>
         </div>
       </header>
 
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Section
           title="Who'd enjoy it"
-          action={taste && taste.group.of > 0 ? <span className="font-display tabular text-xl">{percent(taste.group.chance)}</span> : undefined}
+          action={
+            taste && taste.group.of > 0 ? (
+              <span className="text-right" title="The average of everyone's chances of enjoying it more than their usual game">
+                <span className="font-display tabular block text-xl leading-none">{percent(taste.group.chance)}</span>
+                <span className="text-xs text-slate">likely to enjoy it</span>
+              </span>
+            ) : undefined
+          }
         >
           {taste && taste.people.length > 1 && <TasteStrip people={taste.people} fits={taste.fits} meId={me.id} className="mb-3 max-w-md" />}
           <Panel className="divide-y divide-line">
@@ -147,7 +161,8 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
               const bgg = SHOW_BGG_RATINGS ? owners.find((x) => x.userId === m.id)?.rating : null;
               const f = tasteFor(m.id);
               const why = f && !f.said ? f.reasons.find((r) => r.tone === (f.chance >= 0.5 ? "good" : "bad")) : null;
-              const tags = [o?.mustPlay && "🔥 must play", o?.wantToPlay && "wants to play", o?.playOnline && "up for it on BGA", owned && "owns it"].filter(Boolean);
+              const wishes = owners.some((x) => x.userId === m.id && x.wishlist);
+              const tags = [o?.mustPlay && "🔥 must play", o?.wantToPlay && "wants to play", o?.playOnline && "up for it on BGA", owned && "owns it", wishes && "on their wishlist"].filter(Boolean);
               return (
                 <div key={m.id} className="flex items-start gap-2.5 px-3 py-2.5 text-sm">
                   <Face src={m.image} name={m.name} color={m.color} className="mt-0.5 size-6" />
@@ -174,13 +189,10 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
               );
             })}
           </Panel>
-          <p className="mt-2 text-xs text-slate">
-            A percentage is the model&apos;s guess for someone who hasn&apos;t rated it. <TextLink href="/about#discover">How it works</TextLink>
-          </p>
         </Section>
 
         <div className="space-y-10">
-          <Section title={`Plays (${plays.length})`}>
+          <Section title={`Plays (${plays.length})`} action={<LogPlay gameId={g.id} variant="secondary" />}>
             {record.size ? (
               <>
                 <ul className="mb-3 flex flex-wrap gap-1.5">
@@ -226,7 +238,7 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
             )}
           </Section>
 
-          <Section title="Rules and teach">
+          <Section title="Rules and how-to-play videos">
             <Panel className="px-3 py-2.5">
               <PrepLinks game={g} links={g.prepLinks} lockLinks={DEMO} canRemove={!limited} />
             </Panel>
@@ -266,12 +278,6 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
         <TierControl gameId={g.id} weight={g.weight} override={g.tier} byWeight={gameTier({ weight: g.weight, tier: null })} cutoff={HEAVY_WEIGHT} labels={TIER_LABEL} />
       )}
 
-      {owners.some((o) => o.wishlist) && (
-        <p className="text-sm text-slate">
-          On the wishlist of {owners.filter((o) => o.wishlist).map((o) => memberById.get(o.userId)?.name).join(", ")}.
-        </p>
-      )}
-      <Link href="/shelf" className="text-sm text-accent">Back to the shelf</Link>
     </div>
   );
 }

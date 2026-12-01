@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useOptimistic, useState, useTransition } from "react";
+import { type ReactNode, useOptimistic, useState, useTransition } from "react";
+import { Check, Plus } from "lucide-react";
 import clsx from "clsx";
 import { MUST_PLAY_LIMIT, SENTIMENTS, type Sentiment } from "@/db/enums";
 import { setOpinion } from "@/app/actions";
@@ -22,8 +23,18 @@ export function OpinionControls({
   explain = true,
   suggested = null,
   bggRating = null,
+  extra,
   ...initial
-}: State & { gameId: number; mustPlayLeft: number; compact?: boolean; explain?: boolean; suggested?: Sentiment | null; bggRating?: number | null }) {
+}: State & {
+  gameId: number;
+  mustPlayLeft: number;
+  compact?: boolean;
+  explain?: boolean;
+  suggested?: Sentiment | null;
+  bggRating?: number | null;
+  /** More toggles for the same row (the game's page: up for it on BGA) */
+  extra?: ReactNode;
+}) {
   const [state, setState] = useOptimistic<State, Partial<State>>(initial, (s, patch) => ({ ...s, ...patch }));
   const [error, setError] = useState<string | null>(null);
   const [, start] = useTransition();
@@ -39,9 +50,9 @@ export function OpinionControls({
     ? "Take back your must-play vote"
     : outOfVotes
       ? `All ${MUST_PLAY_LIMIT} must-play votes are in use`
-      : `Use one of your must-play votes (${mustPlayLeft} of ${MUST_PLAY_LIMIT} left). It's freed once you play it.`;
+      : `For the few games you really want on the table: ${mustPlayLeft} of your ${MUST_PLAY_LIMIT} left. It comes back once you play it.`;
   const toggleMustPlay = () => (outOfVotes ? setError(`${mustPlayTitle}. Take one back first.`) : update({ mustPlay: !state.mustPlay }));
-  const wantTitle = "You'd like it on the table soon. Clears once you've played it.";
+  const wantTitle = "You'd like it on the table soon. It clears once you've played it, so tap it again if you still do.";
   // Only while nothing's picked: once you choose, the outline goes
   const hint = state.sentiment ? null : suggested;
   const hintTitle = bggRating !== null ? ` (suggested by your ${formatBggRating(bggRating)} on BGG)` : "";
@@ -99,55 +110,64 @@ export function OpinionControls({
 
   return (
     <div className="space-y-3">
-      <div role="group" aria-label="How do you feel about it?" className="flex flex-wrap gap-1.5">
-        {SENTIMENTS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={state.sentiment === s}
-            onClick={() => update({ sentiment: state.sentiment === s ? null : s })}
-            className={clsx(
-              "rounded-full border px-3 py-1.5 text-sm transition-transform active:translate-y-0.5",
-              state.sentiment === s
-                ? "border-ink/80 bg-felt text-felt-ink shadow-token"
-                : hint === s
-                  ? "border-dashed border-ink/60 bg-card"
-                  : "border-line bg-card hover:border-ink/40",
-            )}
-          >
-            <span aria-hidden>{SENTIMENT_LABEL[s].emoji}</span> {SENTIMENT_LABEL[s].label}
-          </button>
-        ))}
-      </div>
-      {hint && bggRating !== null && (
-        <p className="-mt-1 text-xs text-slate">
-          You gave it {formatBggRating(bggRating)} on BGG, so {SENTIMENT_LABEL[hint].label} is outlined. Tap it to keep it, or pick another.
+      <div>
+        <p id={`feel-${gameId}`} className="mb-1.5 text-sm font-medium">
+          Do you like it?
         </p>
-      )}
-      <div className="flex flex-wrap items-center gap-4 text-sm">
-        <label className="flex items-center gap-2" title={wantTitle}>
-          <input type="checkbox" checked={state.wantToPlay} onChange={(e) => update({ wantToPlay: e.target.checked })} className="size-4 accent-[var(--felt)]" />
-          Want to play
-        </label>
-        <MustPlayButton on={state.mustPlay} disabled={outOfVotes} title={mustPlayTitle} onClick={toggleMustPlay} />
+        <div role="group" aria-labelledby={`feel-${gameId}`} className="flex flex-wrap gap-1.5">
+          {SENTIMENTS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={state.sentiment === s}
+              onClick={() => update({ sentiment: state.sentiment === s ? null : s })}
+              className={clsx(
+                "rounded-full border px-3 py-1.5 text-sm transition-transform active:translate-y-0.5",
+                state.sentiment === s
+                  ? "border-ink/80 bg-felt text-felt-ink shadow-token"
+                  : hint === s
+                    ? "border-dashed border-ink/60 bg-card"
+                    : "border-line bg-card hover:border-ink/40",
+              )}
+            >
+              <span aria-hidden>{SENTIMENT_LABEL[s].emoji}</span> {SENTIMENT_LABEL[s].label}
+            </button>
+          ))}
+        </div>
+        {hint && bggRating !== null && (
+          <p className="mt-1.5 text-xs text-slate">
+            Outlined from your {formatBggRating(bggRating)} on BGG. Tap it to keep it, or pick another.
+          </p>
+        )}
       </div>
-      <p className="text-xs text-slate">
-        {state.mustPlay
-          ? "You've put a must-play vote on this. It comes back to you once you've played it."
-          : `Must play: you get ${MUST_PLAY_LIMIT} at a time for the games you really want on the table. ${mustPlayLeft} left.`}{" "}
-        Want to play clears once you&apos;ve played it, so tick it again if you still want to.{" "}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          aria-pressed={state.wantToPlay}
+          title={wantTitle}
+          onClick={() => update({ wantToPlay: !state.wantToPlay })}
+          className={clsx(
+            "inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-sm transition-transform active:translate-y-0.5",
+            state.wantToPlay ? "border-ink/80 bg-felt text-felt-ink shadow-token" : "border-line bg-card hover:border-ink/40",
+          )}
+        >
+          {state.wantToPlay ? <Check className="size-3.5" strokeWidth={3} aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
+          Want to play
+        </button>
+        <MustPlayButton on={state.mustPlay} disabled={outOfVotes} title={mustPlayTitle} onClick={toggleMustPlay} left={mustPlayLeft} />
+        {extra}
         {explain && (
-          <Link href="/about#votes" className="text-accent underline-offset-4 hover:underline">
+          <Link href="/about#votes" className="ml-1 text-xs text-accent underline-offset-4 hover:underline">
             How votes work
           </Link>
         )}
-      </p>
+      </div>
       {error && <p role="status" className="text-sm text-meeple-red">{error}</p>}
     </div>
   );
 }
 
-function MustPlayButton({ on, disabled, title, onClick, small }: { on: boolean; disabled: boolean; title: string; onClick: () => void; small?: boolean }) {
+function MustPlayButton({ on, disabled, title, onClick, small, left }: { on: boolean; disabled: boolean; title: string; onClick: () => void; small?: boolean; /** Votes free, said on the button when it's off */ left?: number }) {
   return (
     <button
       type="button"
@@ -164,6 +184,7 @@ function MustPlayButton({ on, disabled, title, onClick, small }: { on: boolean; 
     >
       🔥{" "}
       <span className={small ? "max-sm:sr-only" : undefined}>Must play</span>
+      {left !== undefined && !on && <span className="tabular text-xs text-slate"> · {left ? `${left} left` : "none left"}</span>}
     </button>
   );
 }
