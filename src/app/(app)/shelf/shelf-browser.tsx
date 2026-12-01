@@ -63,6 +63,7 @@ const FIT_LABEL: Record<Fit, { label: string; hint: string }> = {
 };
 const SORT_LABEL: Record<Sort, string> = {
   name: "A–Z",
+  must: "Must play first",
   loved: "Group's favorites",
   plays: "Most played",
   recent: "Played lately",
@@ -376,10 +377,20 @@ export function ShelfBrowser({
           <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 xl:grid-cols-4">
             {shown.map((g) => {
               const sentiments = playing ? g.sentiments.filter((s) => playing.has(s.userId)) : g.sentiments;
+              const mustPlay = playing ? g.mustPlay.filter((id) => playing.has(id)) : g.mustPlay;
+              const mustNames = mustPlay.map((id) => memberById.get(id)?.name).filter(Boolean).join(", ");
               return (
                 <li key={g.id}>
                   <Link href={`/games/${g.id}`} className="group block">
-                    <GameCover src={g.thumbnail} image={g.image} name={g.name} size="fluid" sizes="(min-width: 1280px) 16vw, (min-width: 640px) 30vw, 45vw" />
+                    <div className="relative">
+                      <GameCover src={g.thumbnail} image={g.image} name={g.name} size="fluid" sizes="(min-width: 1280px) 16vw, (min-width: 640px) 30vw, 45vw" />
+                      {mustPlay.length > 0 && (
+                        <span title={`Must play: ${mustNames}`} className="tabular absolute top-1.5 left-1.5 rounded-full border border-line bg-card/95 px-2 py-0.5 text-xs font-semibold text-ink shadow-sm">
+                          <span aria-hidden>🔥 {mustPlay.length}</span>
+                          <span className="sr-only">Must play for {mustNames}</span>
+                        </span>
+                      )}
+                    </div>
                     <div className="mt-2 flex items-start justify-between gap-2">
                       <span className="line-clamp-2 text-sm font-semibold group-hover:underline">{g.name}</span>
                       <span className="pt-0.5">
@@ -512,8 +523,11 @@ function FilterPanel({
         <Radios name="mine" options={[{ value: null, label: "Anything" }, ...MINE.map((m) => ({ value: m, label: MINE_LABEL[m] }))]} value={f.mine} onChange={(mine: Mine | null) => update({ mine })} />
       </Facet>
 
-      <Facet title="Votes" on={f.wanted || f.noNopes || f.shame || f.bga}>
+      <Facet title="Votes" on={f.mustPlay || f.wanted || f.noNopes || f.shame || f.bga}>
         <div className="space-y-2 text-sm">
+          <Toggle checked={f.mustPlay} onChange={(mustPlay) => update({ mustPlay })} hint="On a 🔥 must-play, the few games each person wants most">
+            {f.with.length ? "One of them must play it" : "Someone must play it"}
+          </Toggle>
           <Toggle checked={f.wanted} onChange={(wanted) => update({ wanted })} hint="On a want-to-play or must-play">
             {f.with.length ? "One of them wants to play it" : "Someone wants to play it"}
           </Toggle>
@@ -904,7 +918,9 @@ function ShelfTable({
             <th className={clsx(th, "text-right")} title="BGG's average rating">BGG</th>
             <th className={clsx(th, "pl-4")}>Last played</th>
             <th className={th}>Owners</th>
-            <th className={clsx(th, "pr-3")}>{playing ? "Them" : "The group"}</th>
+            <th className={clsx(th, "pr-3")} title={playing ? "What the people playing think and want to play" : "What everyone thinks and wants to play"}>
+              Votes
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">

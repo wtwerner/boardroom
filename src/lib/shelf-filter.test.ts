@@ -30,7 +30,7 @@ const parse = (q: string) => parseFilter(new URLSearchParams(q));
 
 describe("parseFilter and filterQuery", () => {
   it("round-trips a full filter", () => {
-    const q = "q=root&players=4&fit=best&weight=1.5-2.75&time=90&owners=u-sam,@casual&with=u-alex,u-jordan&played=new-casual&mine=unrated&tag=Deck%2C%20Bag%2C%20and%20Pool%20Building&rating=7.5&wanted=1&nonope=1&bga=1&sort=light";
+    const q = "q=root&players=4&fit=best&weight=1.5-2.75&time=90&owners=u-sam,@casual&with=u-alex,u-jordan&played=new-casual&mine=unrated&tag=Deck%2C%20Bag%2C%20and%20Pool%20Building&rating=7.5&must=1&wanted=1&nonope=1&bga=1&sort=light";
     const f = parse(q);
     expect(f).toMatchObject({ q: "root", players: 4, fit: "best", weightMin: 1.5, weightMax: 2.75, time: 90, owners: ["u-sam", "@casual"], with: ["u-alex", "u-jordan"], tags: ["Deck, Bag, and Pool Building"], rating: 7.5, sort: "light" });
     expect(parse(filterQuery(f))).toEqual(f);
@@ -140,6 +140,22 @@ describe("applyFilter", () => {
     expect(names(applyFilter(shelf, parse("wanted=1&with=u-sam"), ctx))).toEqual([]);
     expect(names(applyFilter(shelf, parse("sort=loved&with=@casual"), ctx))[0]).toBe("Azul");
     expect(names(applyFilter(shelf, parse("sort=loved&with=@casual"), ctx)).at(-1)).toBe("Brass");
+  });
+
+  it("narrows to must-plays and puts them first, going by the people playing", () => {
+    const votes = [
+      game(1, "Azul", { wantToPlay: ["u-sam", "u-alex"] }),
+      game(2, "Brass", { mustPlay: ["u-jordan"] }),
+      game(3, "Cascadia", { mustPlay: ["u-alex", "u-casey"] }),
+      game(4, "Dune", { mustPlay: ["u-sam"], wantToPlay: ["u-alex"] }),
+      game(5, "Everdell"),
+    ];
+    expect(names(applyFilter(votes, parse("must=1"), ctx))).toEqual(["Brass", "Cascadia", "Dune"]);
+    expect(names(applyFilter(votes, parse("must=1&with=@core"), ctx))).toEqual(["Cascadia", "Dune"]);
+    // Most must-plays, then most want-to-plays, then A–Z
+    expect(names(applyFilter(votes, parse("sort=must"), ctx))).toEqual(["Cascadia", "Dune", "Brass", "Azul", "Everdell"]);
+    expect(names(applyFilter(votes, parse("sort=must&with=@core"), ctx))).toEqual(["Dune", "Cascadia", "Azul", "Brass", "Everdell"]);
+    expect(filterChips(parse("must=1&with=u-sam"), new Map(), { core: "", casual: "" })[1].label).toBe("One of them must play it");
   });
 
   it("sorts with missing numbers last either way", () => {

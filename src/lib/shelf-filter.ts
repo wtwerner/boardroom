@@ -18,7 +18,7 @@ export type Played = (typeof PLAYED)[number];
 export const MINE = ["unrated", "liked", "want"] as const;
 export type Mine = (typeof MINE)[number];
 
-export const SORTS = ["name", "loved", "plays", "stale", "recent", "rating", "weight", "light", "short", "bet"] as const;
+export const SORTS = ["name", "must", "loved", "plays", "stale", "recent", "rating", "weight", "light", "short", "bet"] as const;
 export type Sort = (typeof SORTS)[number];
 
 /** The most a link keeps: longer searches and more tags than this aren't offered */
@@ -50,6 +50,8 @@ export type ShelfFilter = {
   tags: string[];
   /** BGG's average rating, at least */
   rating: number | null;
+  /** Someone (of the people playing, when they're picked) has it on their must-play */
+  mustPlay: boolean;
   /** Someone (of the people playing, when they're picked) wants to play it */
   wanted: boolean;
   /** Nobody (of the people playing) said it's not for them */
@@ -72,6 +74,7 @@ export const EMPTY_FILTER: ShelfFilter = {
   mine: null,
   tags: [],
   rating: null,
+  mustPlay: false,
   wanted: false,
   noNopes: false,
   bga: false,
@@ -123,6 +126,7 @@ export function parseFilter(params: Params): ShelfFilter {
     mine: oneOf(MINE, read(params, "mine")),
     tags: [...new Set(readAll(params, "tag").map((t) => t.trim().slice(0, 100)).filter(Boolean))].slice(0, MAX_TAGS),
     rating: num(read(params, "rating"), 1, 10),
+    mustPlay: read(params, "must") === "1",
     wanted: read(params, "wanted") === "1",
     noNopes: read(params, "nonope") === "1",
     bga: read(params, "bga") === "1",
@@ -148,6 +152,7 @@ export function filterQuery(f: ShelfFilter): string {
     ["mine", f.mine],
     ...f.tags.map((t): [string, string] => ["tag", t]),
     ["rating", f.rating?.toString() ?? null],
+    ["must", f.mustPlay ? "1" : null],
     ["wanted", f.wanted ? "1" : null],
     ["nonope", f.noNopes ? "1" : null],
     ["bga", f.bga ? "1" : null],
@@ -237,6 +242,7 @@ export function filterGames<T extends FilterableGame>(games: T[], f: ShelfFilter
         (f.mine === "unrated" ? !mine : f.mine === "liked" ? mine === "love" || mine === "like" : g.wantToPlay.includes(ctx.myId) || g.mustPlay.includes(ctx.myId))) &&
       f.tags.every((t) => (g.categories ?? []).includes(t) || (g.mechanics ?? []).includes(t)) &&
       (f.rating === null || (g.bggRating !== null && g.bggRating >= f.rating)) &&
+      (!f.mustPlay || g.mustPlay.some(counts)) &&
       (!f.wanted || [...g.wantToPlay, ...g.mustPlay].some(counts)) &&
       (!f.noNopes || !g.sentiments.some((s) => s.sentiment === "nope" && counts(s.userId))) &&
       (!f.bga || ctx.onBga.has(g.id)) &&
@@ -250,6 +256,7 @@ export function applyFilter<T extends FilterableGame>(games: T[], f: ShelfFilter
   const out = filterGames(games, f, ctx);
   const counts = whoCounts(f, ctx);
   const loved = (g: T) => g.sentiments.reduce((n, s) => n + (counts(s.userId) ? SENTIMENT_SCORE[s.sentiment] : 0), 0);
+  const votes = (ids: string[]) => ids.filter(counts).length;
   // Games missing the number sorted on go last, whichever way it sorts
   const by = (pick: (g: T) => number | null, dir: 1 | -1) => (a: T, b: T) => {
     const [x, y] = [pick(a), pick(b)];
@@ -257,6 +264,8 @@ export function applyFilter<T extends FilterableGame>(games: T[], f: ShelfFilter
   };
   const cmp: Record<Sort, (a: T, b: T) => number> = {
     name: () => 0,
+    // Most must-plays first, then most want-to-plays
+    must: (a, b) => votes(b.mustPlay) - votes(a.mustPlay) || votes(b.wantToPlay) - votes(a.wantToPlay),
     loved: (a, b) => loved(b) - loved(a),
     plays: (a, b) => b.plays - a.plays,
     // Never played first: the longest since of all
@@ -374,6 +383,7 @@ export function filterChips(f: ShelfFilter, names: Map<string, string>, nightNam
     f.mine !== null && { key: "mine", label: MINE_LABEL[f.mine], clear: { mine: null } },
     ...f.tags.map((t) => ({ key: `tag:${t}`, label: t, clear: { tags: f.tags.filter((x) => x !== t) } })),
     f.rating !== null && { key: "rating", label: `BGG ${f.rating}+`, clear: { rating: null } },
+    f.mustPlay && { key: "must", label: f.with.length ? "One of them must play it" : "Someone must play it", clear: { mustPlay: false } },
     f.wanted && { key: "wanted", label: f.with.length ? "One of them wants it" : "Someone wants it", clear: { wanted: false } },
     f.noNopes && { key: "nonope", label: f.with.length ? "None of them said no" : "Nobody said no", clear: { noNopes: false } },
     f.bga && { key: "bga", label: "On BGA", clear: { bga: false } },
