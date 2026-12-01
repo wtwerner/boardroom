@@ -86,7 +86,7 @@ export async function getHeadlineStats() {
   };
   const [[all], [thisYear]] = await Promise.all([
     db.select({ ...counts, games: countDistinct(play.gameName) }).from(play),
-    db.select(counts).from(play).where(sql`substr(${play.playedOn}, 1, 4) = ${year}`),
+    db.select({ ...counts, games: countDistinct(play.gameName) }).from(play).where(sql`substr(${play.playedOn}, 1, 4) = ${year}`),
   ]);
   return { all, thisYear, year };
 }
