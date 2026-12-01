@@ -234,6 +234,26 @@ export function scoreNight(input: NightInput): ScoredGame[] {
   return out.sort((a, b) => b.score - a.score || a.game.name.localeCompare(b.game.name));
 }
 
+/**
+ * The labels a list of games shares, like "Best at 4" when the filters already keep to games that
+ * play well at 4. `every` is on all of them (three or more), so it can be said once over the list;
+ * `most` is on more than half but not all, so it stays on each card, quieter, and the exceptions show.
+ */
+export function sharedReasons(lists: Reason[][]): { every: Reason[]; most: Set<string> } {
+  const seen = new Map<string, { reason: Reason; n: number }>();
+  for (const reasons of lists)
+    for (const r of new Map(reasons.map((r) => [r.text, r])).values()) {
+      const s = seen.get(r.text) ?? { reason: r, n: 0 };
+      s.n++;
+      seen.set(r.text, s);
+    }
+  const shared = [...seen.values()].filter((s) => s.n >= 3);
+  return {
+    every: shared.filter((s) => s.n === lists.length).map((s) => s.reason),
+    most: new Set(shared.filter((s) => s.n < lists.length && s.n > lists.length / 2).map((s) => s.reason.text)),
+  };
+}
+
 /** Someone the taste input doesn't cover: their face and their ranking, on the same scale, as the model reads them */
 function fallbackTaste(userId: string, ops: NightOpinion[], rank: number | undefined) {
   const face = ops.find((o) => o.userId === userId)?.sentiment;
