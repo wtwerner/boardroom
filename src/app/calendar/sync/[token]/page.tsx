@@ -30,7 +30,7 @@ export default function SyncCalendarPage(props: PageProps<"/calendar/sync/[token
 
 /** Back to wherever they came here from. An event's page keeps this link, so it can offer it again signed out. */
 function backFrom(from: unknown, token: string, signedIn: boolean): BackLink | null {
-  if (from === "plan") return { href: "/plan", label: "All events" };
+  if (from === "events") return { href: "/events", label: "All events" };
   if (isSyncOrigin(from)) return { href: `/calendar/${from}?sync=${token}`, label: "Back to event" };
   return signedIn ? { href: "/settings", label: "Settings" } : null;
 }

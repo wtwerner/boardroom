@@ -152,7 +152,7 @@ async function Home() {
       )}
 
       {reviewCount > 0 && (
-        <Link href="/plays#review" className="flex items-center justify-between rounded-xl border border-meeple-yellow/60 bg-meeple-yellow/10 px-4 py-3 text-sm">
+        <Link href="/events#review" className="flex items-center justify-between rounded-xl border border-meeple-yellow/60 bg-meeple-yellow/10 px-4 py-3 text-sm">
           <span>
             <strong>{reviewCount}</strong> logged {reviewCount === 1 ? "play needs" : "plays need"} a game match
           </span>
@@ -185,7 +185,7 @@ async function Home() {
         </Section>
       </div>
 
-      <Section title="Most played" action={<TextLink href="/plays">All plays</TextLink>}>
+      <Section title="Most played" action={<TextLink href="/events#past">Past events</TextLink>}>
         <ul className="grid grid-cols-4 gap-x-3 gap-y-4 sm:grid-cols-8">
           {mostPlayed.map((g) => (
             <li key={g.id}>
@@ -482,7 +482,7 @@ function UpNext({ nights, members, plan = true }: { nights: NightDetail[]; membe
   const colors = Object.fromEntries(members.map((m) => [m.id, m.color]));
   const names = Object.fromEntries(members.map((m) => [m.id, m.name]));
   return (
-    <Section title="Coming up" action={plan && <TextLink href="/plan">All events</TextLink>}>
+    <Section title="Coming up" action={plan && <TextLink href="/events">All events</TextLink>}>
       <ul className="grid gap-3 lg:grid-cols-2">
         {nights.map((n) => (
           <li key={n.id}>
@@ -718,12 +718,12 @@ function FirstRun({ name, canInvite, site, prompt }: { name: string; canInvite: 
           </Link>
         )}
         {canPostToDiscord() ? (
-          <Link href="/plays" className="block p-4 hover:bg-felt-soft">
+          <Link href="/events" className="block p-4 hover:bg-felt-soft">
             <span className="font-semibold">Import plays from Discord</span>
             <span className="block text-sm text-slate">Reads the plays channel and fills in your history.</span>
           </Link>
         ) : (
-          <Link href="/plays" className="block p-4 hover:bg-felt-soft">
+          <Link href="/events" className="block p-4 hover:bg-felt-soft">
             <span className="font-semibold">Log a play</span>
             <span className="block text-sm text-slate">The last game you played together is a good start.</span>
           </Link>

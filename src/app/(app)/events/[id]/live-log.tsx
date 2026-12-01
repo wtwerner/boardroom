@@ -8,9 +8,9 @@ import type { MeepleColor, Night } from "@/db/enums";
 import { type ActionResult, endNight, logPlay, movePlay } from "@/app/actions";
 import { BggSearch } from "@/components/bgg-search";
 import { GameCover, PlayerChip, buttonClass } from "@/components/ui";
-import { DeletePlayButton } from "../../plays/delete-play-button";
-import { type Guest, type PlayerOption, WhoPlayed } from "../../plays/log-play-form";
-import { EditPlayButton, PlayEditorProvider } from "../../plays/play-editor";
+import { DeletePlayButton } from "../delete-play-button";
+import { type Guest, type PlayerOption, WhoPlayed } from "../log-play-form";
+import { EditPlayButton, PlayEditorProvider } from "../play-editor";
 import { withYear } from "@/lib/text";
 
 export type LoggedPlay = {

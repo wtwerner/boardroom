@@ -11,7 +11,7 @@ import type { LogPostState } from "./refresh-plan";
 /**
  * A night's log post: the one message in its plays channel listing what was played, with box
  * art, who played and links. Games logged later the same night (on the night's page as they're
- * played, or on Plays) are added to it rather than posted again. It links to the night's thread,
+ * played, or on Events) are added to it rather than posted again. It links to the night's thread,
  * and the thread gets a copy of it, kept in step.
  */
 

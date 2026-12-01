@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { ArrowLeft, CalendarPlus, ExternalLink } from "lucide-react";
 import { DEMO, GROUP_NIGHTS, NIGHT_NAMES, NIGHT_TITLES, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
-import { DateBadge, NightTag, NightWhen, OnNow, isOn } from "@/components/night-row";
+import { DateBadge, NightTag, NightWhen, OnNow, isOn, nightName } from "@/components/night-row";
 import { LiveRefresh } from "@/components/live-refresh";
 import { discordAppUrl, listNames } from "@/lib/discord-components";
 import { bggPrepLinks } from "@/lib/bgg-links";
@@ -19,9 +19,9 @@ import { getPlannerTaste } from "@/lib/recommend";
 import { type NightDetail, loadNight } from "@/lib/events";
 import { datesStaying, pollForNight } from "@/lib/poll-store";
 import { dateChoiceLabel } from "@/lib/poll-message";
-import { PollCard } from "../../plan/polls";
-import type { CalendarSetup } from "../../plan/date-picker";
-import { calendarSetup, pollView } from "../../plan/poll-view";
+import { PollCard } from "../polls";
+import type { CalendarSetup } from "../date-picker";
+import { calendarSetup, pollView } from "../poll-view";
 import { localDate, nightWhen, soonLabel, tableFor } from "@/lib/nights";
 import { GamePicker, GameSearch } from "../game-picker";
 import { CasualGames } from "./casual-games";
@@ -337,10 +337,10 @@ function RulesAndTeach({ n }: { n: NightDetail }) {
   );
 }
 
-/** Back to Plan, or for a casual account, who has no Plan, to Home */
+/** Back to every night */
 function BackLink() {
   return (
-    <TextLink href="/plan" className="inline-flex items-center gap-1 text-sm">
+    <TextLink href="/events" className="inline-flex items-center gap-1 text-sm">
       <ArrowLeft className="size-3.5" /> All events
     </TextLink>
   );
@@ -387,8 +387,8 @@ function NightHeader({
       {n.findingDate ? <TbdBadge night={n.night} /> : <DateBadge iso={n.startsAt} night={n.night} size="lg" />}
       <div className="min-w-48 flex-1 basis-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-display text-2xl leading-tight sm:text-3xl">{n.title}</h1>
-          <NightTag night={n.night} />
+          <h1 className="font-display text-2xl leading-tight sm:text-3xl">{nightName(n)}</h1>
+          {nightName(n) !== NIGHT_NAMES[n.night] && <NightTag night={n.night} />}
           {n.cancelled && <span className="rounded-full bg-meeple-red/12 px-2 py-0.5 text-xs font-medium">Canceled</span>}
         </div>
         <p className="text-slate">

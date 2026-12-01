@@ -190,7 +190,7 @@ async function getNightPlays(nights: { night: Night; date: string | null }[]) {
  * (with answers or games on them). A night made from plays that later moved to another
  * date has nothing to show, so it's left out.
  */
-export async function getPastNights(limit: number) {
+export async function getPastNights(limit: number, kind?: Night) {
   const n = schema.gameNight;
   const rows = await db
     .select()
@@ -199,6 +199,7 @@ export async function getPastNights(limit: number) {
       and(
         eq(n.cancelled, false),
         eq(n.findingDate, false),
+        kind ? eq(n.night, kind) : undefined,
         or(isNotNull(n.endedAt), lt(n.startsAt, new Date(Date.now() - nightGraceMs()))),
         or(
           exists(db.select({ x: sql`1` }).from(schema.nightRsvp).where(eq(schema.nightRsvp.gameNightId, n.id))),
@@ -225,9 +226,9 @@ export async function getNightsByDate(keys: { night: Night; date: string }[]) {
 }
 
 /**
- * A fingerprint of everything a night's page (or Plan, with no id) shows that can change
+ * A fingerprint of everything a night's page (or Events, with no id) shows that can change
  * elsewhere: the night, answers, games, votes and prep, what's been played on a night's page (so
- * a game ticked off at the table shows for everyone), and on Plan the polls to find a date.
+ * a game ticked off at the table shows for everyone), and on Events the polls to find a date.
  * Open pages compare it every few seconds and refresh when it moves, so a change made in
  * Discord shows up without a reload.
  */

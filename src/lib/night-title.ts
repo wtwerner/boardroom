@@ -52,3 +52,18 @@ export function retitle(title: string, template: string, date: string, game: str
 export function handTitle(title: string, template: string, date: string) {
   return titleGame(title, template, date) === null ? title : null;
 }
+
+/**
+ * What a night is called beyond its date and kind, for showing beside a date badge that already
+ * says both: the name someone gave it ("Brass all-nighter"), with a date it starts with left off.
+ * Null for a title that says no more ("10/29/26 Game Night", or with its game in: the plan shows
+ * that), so the page can call it by its kind of night. `date` is null while it's finding one.
+ */
+export function ownName(title: string, template: string, date: string | null, nightName: string): string | null {
+  if (date && titleGame(title, template, date) !== null) return null;
+  let rest = title.trim();
+  const shown = date ? [titleDate(date), oldTitleDate(date)].find((d) => rest.startsWith(`${d} `)) : undefined;
+  if (shown) rest = rest.slice(shown.length);
+  rest = rest.replace(/^[\s\-–—·:,]+/, "").trim();
+  return rest && rest.toLowerCase() !== nightName.toLowerCase() ? rest : null;
+}

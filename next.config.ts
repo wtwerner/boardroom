@@ -12,6 +12,11 @@ const nextConfig: NextConfig = {
     // The restored build cache served a stale globals.css (new @theme colors never compiled), so builds start clean
     turbopackFileSystemCacheForBuild: false,
   },
+  // Plan and Plays became Events: links in old posts, emails and bookmarks still land there
+  redirects: async () => [
+    { source: "/plan", destination: "/events", permanent: false },
+    { source: "/plays", destination: "/events", permanent: false },
+  ],
   images: {
     // Large box art is resized from BGG's full images; small icons use BGG's own thumbnails directly
     remotePatterns: [{ protocol: "https", hostname: "cf.geekdo-images.com" }],
