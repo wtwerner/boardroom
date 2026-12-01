@@ -3,9 +3,9 @@ import Link from "next/link";
 import clsx from "clsx";
 import type { MeepleColor } from "@/db/enums";
 import type { NightDetail } from "@/lib/events";
-import { Empty, GameCover, Panel, PlayerChip, Section, TextLink } from "@/components/ui";
+import { Empty, Face, GameCover, Panel, Section, TextLink } from "@/components/ui";
 
-type Member = { id: string; name: string; color: MeepleColor | null };
+type Member = { id: string; name: string; color: MeepleColor | null; image?: string | null; playerId?: number | null };
 
 /**
  * A night that's happened: who came, what was played, and how that compares with the plan.
@@ -20,14 +20,26 @@ export function PastNight({ n, members, log }: { n: NightDetail; members: Member
 
   return (
     <>
-      <Panel className="space-y-3 p-4 text-sm">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 font-semibold">Came ({came.length})</span>
-          {came.length ? came.map((s) => <PlayerChip key={s.playerId} name={s.name} color={s.color} />) : <span className="text-slate">Nobody logged yet</span>}
-        </div>
-        {n.plays.length > 0 && noShows.length > 0 && (
-          <p className="text-slate">Said they were going but not in the logs: {noShows.map((a) => a.name).join(", ")}</p>
+      <Panel className="p-4">
+        <h2 className="mb-2.5 text-sm font-semibold">
+          Came <span className="font-normal text-slate">· {came.length}</span>
+        </h2>
+        {came.length ? (
+          <ul className="flex flex-wrap gap-x-4 gap-y-2">
+            {came.map((s) => {
+              const m = members.find((x) => x.playerId === s.playerId);
+              return (
+                <li key={s.playerId} className="flex items-center gap-1.5 text-sm">
+                  <Face src={m?.image ?? null} name={s.name} color={s.color} className="size-7" />
+                  {s.name}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-sm text-slate">Nobody logged yet</p>
         )}
+        {n.plays.length > 0 && noShows.length > 0 && <p className="mt-3 text-sm text-slate">Said they were going but not in the logs: {noShows.map((a) => a.name).join(", ")}</p>}
       </Panel>
 
       <PlayedSection n={n} log={log} />

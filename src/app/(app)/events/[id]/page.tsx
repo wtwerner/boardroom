@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import clsx from "clsx";
-import { ArrowLeft, CalendarPlus, ExternalLink } from "lucide-react";
+import { ArrowLeft, CalendarPlus, Clock, ExternalLink, MapPin } from "lucide-react";
 import { DEMO, GROUP_NIGHTS, NIGHT_NAMES, NIGHT_TITLES, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import { DateBadge, NightTag, NightWhen, OnNow, isOn, nightName } from "@/components/night-row";
@@ -10,8 +10,9 @@ import { LiveRefresh } from "@/components/live-refresh";
 import { discordAppUrl, listNames } from "@/lib/discord-components";
 import { bggPrepLinks } from "@/lib/bgg-links";
 import { nightKey } from "@/lib/calendar-store";
-import { Empty, Panel, Section, Skeleton, TextLink } from "@/components/ui";
-import { requireUser, seesNight } from "@/lib/session";
+import { Empty, GameCover, Panel, Section, Skeleton, TextLink, buttonClass } from "@/components/ui";
+import { type CurrentUser, requireUser, seesNight } from "@/lib/session";
+import { and, eq, inArray } from "drizzle-orm";
 import { getAllGamesForPicker, getBggFacts, getMembers, getPlayedBy, getPlayers, getShelf, getTieredRankingLists } from "@/lib/queries";
 import { canListServer, canPostToDiscord, postsNights } from "@/lib/discord";
 import { isLegacy } from "@/lib/night";
@@ -52,7 +53,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
   if (!n || !seesNight(me, n.night)) notFound();
 
   if (n.past) {
-    const [members, log] = await Promise.all([getMembers(n.night), nightLog(n, limited, me.id)]);
+    const [members, log] = await Promise.all([getMembers(n.night), nightLog(n, limited, me)]);
     return (
       <div className="space-y-10">
         <div className="space-y-4">
@@ -60,14 +61,14 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
           <NightHeader n={n} limited={limited} />
         </div>
         <LiveRefresh nightId={n.id} />
-        <PastNight n={n} members={members.map((m) => ({ id: m.id, name: m.name, color: m.color }))} log={log} />
+        <PastNight n={n} members={members.map((m) => ({ id: m.id, name: m.name, color: m.color, image: m.image, playerId: m.playerId }))} log={log} />
       </div>
     );
   }
 
   // On now: answering, planning and the recommendations are behind it, so it's only what's played
   if (n.started) {
-    const log = await nightLog(n, limited, me.id);
+    const log = await nightLog(n, limited, me);
     return (
       <div className="space-y-10">
         <LiveRefresh nightId={n.id} />
@@ -75,8 +76,14 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
           <BackLink />
           <NightHeader n={n} limited={limited} />
         </div>
-        <PlayedSection n={n} log={log} title="What's been played" />
-        <RulesAndTeach n={n} />
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+          <div className="min-w-0">
+            <PlayedSection n={n} log={log} title="What's been played" />
+          </div>
+          <aside className="lg:sticky lg:top-6">
+            <RulesAndTeach n={n} />
+          </aside>
+        </div>
       </div>
     );
   }
@@ -123,6 +130,55 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
   };
   const onNight = Object.fromEntries(n.games.map((g) => [g.game.id, n.night === "core" ? (g.chosen ? "Locked in" : "Proposed") : bringStatus(g)]));
 
+  const gameSection = (
+    <Section title={n.night === "core" ? "The game" : "What's coming"}>
+      {n.night === "core" ? (
+        <CoreGames games={n.games} going={going.length ? going : people} meId={me.id} lockLinks={DEMO} />
+      ) : (
+        <CasualGames
+          nightId={n.id}
+          limited={limited}
+          games={n.games}
+          members={people}
+          meId={me.id}
+          headcount={headcount}
+          owners={Object.fromEntries(
+            n.games.map((g) => [
+              g.game.id,
+              (everything.find((s) => s.id === g.game.id)?.ownerIds ?? []).flatMap((uid) => {
+                const p = byId.get(uid);
+                return p ? [{ id: p.id, name: p.name, coming: table.memberIds.includes(uid) }] : [];
+              }),
+            ]),
+          )}
+        />
+      )}
+      {everything.length > 0 && (
+        <div className="mt-4">
+          <GameSearch
+            night={n.night}
+            nightId={n.id}
+            onNight={onNight}
+            members={people}
+            comingIds={table.memberIds}
+            meId={me.id}
+            canSearchBgg={hasBggToken()}
+            games={everything.map((g) => ({
+              id: g.id,
+              name: g.name,
+              thumbnail: g.thumbnail,
+              minPlayers: g.minPlayers,
+              maxPlayers: g.maxPlayers,
+              minPlaytime: g.minPlaytime,
+              maxPlaytime: g.maxPlaytime,
+              ownerIds: g.ownerIds,
+            }))}
+          />
+        </div>
+      )}
+    </Section>
+  );
+
   return (
     <div className="space-y-10">
       <LiveRefresh nightId={n.id} />
@@ -132,7 +188,8 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
         {poll ? (
           // Finding its date: everyone says which dates work, and their answers are who's coming once one's set
           <PollCard poll={await pollView(poll, n)} myPlayerId={me.playerId} colors={Object.fromEntries(members.map((m) => [m.id, m.color]))} calendar={calendar} limited={limited} />
-        ) : n.cancelled ? (
+        ) : (
+          n.cancelled && (
           // Nothing to answer or plan: setRsvp and the rest refuse a canceled event
           <Panel className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
             <div className="min-w-0 space-y-1">
@@ -142,75 +199,40 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
             {/* Back on with everyone's answers as they were; everyone who'd answered is told */}
             {!limited && !n.past && <ReopenEvent id={n.id} />}
           </Panel>
-        ) : (
-          <Panel className="p-4">
-            <People
-              nightId={n.id}
-              going={n.going}
-              maybe={n.maybe}
-              declined={n.declined}
-              waitlist={n.waitlist}
-              guests={n.guests}
-              othersComing={n.othersComing}
-              capacity={n.capacity}
-              myPlayerId={me.playerId}
-              members={members.map((m) => ({ id: m.id, name: m.name, color: m.color, playerName: players.find((p) => p.id === m.playerId)?.name ?? null }))}
-              players={players}
-              inDiscord={canListServer()}
-            />
-          </Panel>
+          )
         )}
       </div>
 
+      {!n.cancelled &&
+        (poll ? (
+          gameSection
+        ) : (
+          // Wide screens: the game beside who's coming, which stays in view; phones: your answer first
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+            <aside className="lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">
+              <Panel className="p-4 sm:p-5">
+                <People
+                  nightId={n.id}
+                  going={n.going}
+                  maybe={n.maybe}
+                  declined={n.declined}
+                  waitlist={n.waitlist}
+                  guests={n.guests}
+                  othersComing={n.othersComing}
+                  capacity={n.capacity}
+                  myPlayerId={me.playerId}
+                  members={members.map((m) => ({ id: m.id, name: m.name, image: m.image, color: m.color, playerName: players.find((p) => p.id === m.playerId)?.name ?? null }))}
+                  players={players}
+                  inDiscord={canListServer()}
+                />
+              </Panel>
+            </aside>
+            <div className="min-w-0 lg:col-start-1 lg:row-start-1">{gameSection}</div>
+          </div>
+        ))}
+
       {!n.cancelled && (
         <>
-          <Section title={n.night === "core" ? "The game" : "What's coming"}>
-            {n.night === "core" ? (
-              <CoreGames games={n.games} going={going.length ? going : people} meId={me.id} lockLinks={DEMO} />
-            ) : (
-              <CasualGames
-                nightId={n.id}
-                limited={limited}
-                games={n.games}
-                members={people}
-                meId={me.id}
-                headcount={headcount}
-                owners={Object.fromEntries(
-                  n.games.map((g) => [
-                    g.game.id,
-                    (everything.find((s) => s.id === g.game.id)?.ownerIds ?? []).flatMap((uid) => {
-                      const p = byId.get(uid);
-                      return p ? [{ id: p.id, name: p.name, coming: table.memberIds.includes(uid) }] : [];
-                    }),
-                  ]),
-                )}
-              />
-            )}
-            {everything.length > 0 && (
-              <div className="mt-4">
-                <GameSearch
-                  night={n.night}
-                  nightId={n.id}
-                  onNight={onNight}
-                  members={people}
-                  comingIds={table.memberIds}
-                  meId={me.id}
-                  canSearchBgg={hasBggToken()}
-                  games={everything.map((g) => ({
-                    id: g.id,
-                    name: g.name,
-                    thumbnail: g.thumbnail,
-                    minPlayers: g.minPlayers,
-                    maxPlayers: g.maxPlayers,
-                    minPlaytime: g.minPlaytime,
-                    maxPlaytime: g.maxPlaytime,
-                    ownerIds: g.ownerIds,
-                  }))}
-                />
-              </div>
-            )}
-          </Section>
-
           <Section title={n.night === "core" ? "Recommendations to propose" : "Recommendations to bring"}>
             {shelf.length === 0 ? (
               <Empty>
@@ -269,9 +291,21 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
  * tap, with whoever's playing (the last game's table, or before anything is logged, who said
  * they were going)
  */
-async function nightLog(n: NightDetail, limited: boolean, meId: string) {
+async function nightLog(n: NightDetail, limited: boolean, me: CurrentUser) {
   if (!n.date || n.cancelled) return null;
-  const [games, players, members] = await Promise.all([getAllGamesForPicker(), getPlayers(), n.night === "casual" ? getMembers("casual") : []]);
+  const playedIds = [...new Set(n.plays.flatMap((p) => (p.gameId ? [p.gameId] : [])))];
+  const [games, players, members, faces] = await Promise.all([
+    getAllGamesForPicker(),
+    getPlayers(),
+    n.night === "casual" ? getMembers("casual") : [],
+    // My face for each game played, so the ones I played ask how they were
+    playedIds.length
+      ? db
+          .select({ gameId: schema.opinion.gameId, sentiment: schema.opinion.sentiment })
+          .from(schema.opinion)
+          .where(and(eq(schema.opinion.userId, me.id), inArray(schema.opinion.gameId, playedIds)))
+      : [],
+  ]);
   const bringers = new Map(members.map((m) => [m.id, m.name]));
   const played = new Set(n.plays.flatMap((p) => (p.gameId ? [p.gameId] : [])));
   const last = n.plays.at(-1);
@@ -287,7 +321,7 @@ async function nightLog(n: NightDetail, limited: boolean, meId: string) {
         .filter((g) => !played.has(g.game.id))
         // The game locked in first, then the most wanted
         .sort((a, b) => Number(b.chosen) - Number(a.chosen) || b.votes.length - a.votes.length)
-        .map((g) => ({ id: g.game.id, name: g.game.name, note: n.night === "core" ? (g.chosen ? "Locked in" : "Proposed") : g.bringerId ? `${bringers.get(g.bringerId) ?? "Someone"}'s bringing it` : null }))}
+        .map((g) => ({ id: g.game.id, name: g.game.name, thumbnail: g.game.thumbnail, note: n.night === "core" ? (g.chosen ? "Locked in" : "Proposed") : g.bringerId ? `${bringers.get(g.bringerId) ?? "Someone"}'s bringing it` : null }))}
       games={games}
       players={players}
       seated={seated}
@@ -300,7 +334,9 @@ async function nightLog(n: NightDetail, limited: boolean, meId: string) {
       demo={DEMO}
       collapsed={n.past && n.plays.length > 0}
       limited={limited}
-      meId={meId}
+      meId={me.id}
+      myPlayerId={me.playerId}
+      myFaces={Object.fromEntries(faces.map((f) => [f.gameId, f.sentiment]))}
       canSearchBgg={hasBggToken()}
     />
   );
@@ -317,18 +353,25 @@ function RulesAndTeach({ n }: { n: NightDetail }) {
   if (games.length === 0) return null;
   return (
     <Section title="Rules and teach">
-      <ul className="space-y-2">
+      <ul className="space-y-3">
         {games.map((g) => {
           const links = [...bggPrepLinks(g.game.id, g.game.name), ...g.links];
           return (
-            <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <span className="font-semibold">{g.game.name}</span>
-              {links.map((l) => (
-                <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent underline-offset-4 hover:underline">
-                  <ExternalLink className="size-3.5 shrink-0" />
-                  {l.label}
-                </a>
-              ))}
+            <li key={g.id} className="rounded-xl border border-line bg-card p-3">
+              <div className="mb-2 flex items-center gap-3">
+                <GameCover src={g.game.thumbnail} name={g.game.name} size="sm" />
+                <span className="font-semibold">{g.game.name}</span>
+              </div>
+              <ul className="space-y-1 text-sm">
+                {links.map((l) => (
+                  <li key={l.url}>
+                    <a href={l.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-md px-1 py-1 text-accent hover:bg-felt-soft">
+                      <ExternalLink className="size-3.5 shrink-0" />
+                      {l.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </li>
           );
         })}
@@ -382,35 +425,47 @@ function NightHeader({
   addToCalendar?: string | null;
 }) {
   const when = nightWhen(n.startsAt, TIME_ZONE);
+  // How far off it is, past tomorrow: "In 5 days"
+  const days = n.findingDate || n.started ? null : Math.round((Date.parse(when.date) - Date.parse(localDate(new Date()))) / 86_400_000);
   return (
-    <header className="flex flex-wrap items-start gap-4">
+    <header className="flex flex-wrap items-start gap-x-5 gap-y-4">
       {n.findingDate ? <TbdBadge night={n.night} /> : <DateBadge iso={n.startsAt} night={n.night} size="lg" />}
-      <div className="min-w-48 flex-1 basis-0 space-y-1">
+      <div className="min-w-48 flex-1 basis-0 space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-display text-2xl leading-tight sm:text-3xl">{nightName(n)}</h1>
+          <h1 className="font-display text-3xl leading-tight sm:text-4xl">{nightName(n)}</h1>
           {nightName(n) !== NIGHT_NAMES[n.night] && <NightTag night={n.night} />}
           {n.cancelled && <span className="rounded-full bg-meeple-red/12 px-2 py-0.5 text-xs font-medium">Canceled</span>}
         </div>
-        <p className="text-slate">
-          {n.findingDate ? (
-            "Date TBD"
-          ) : n.fromPlays ? (
-            when.label
-          ) : isOn(n) ? (
-            <>
-              <OnNow className="mr-1.5" />
-              since {when.time}
-            </>
-          ) : (
-            <NightWhen iso={n.startsAt} soon={n.past ? null : soonLabel(n.startsAt, TIME_ZONE)} date={`${when.label},`} keepDate />
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate">
+          <span className="inline-flex items-center gap-1.5">
+            <Clock className="size-4 shrink-0" aria-hidden />
+            {n.findingDate ? (
+              "Date TBD"
+            ) : n.fromPlays ? (
+              when.label
+            ) : isOn(n) ? (
+              <>
+                <OnNow className="mr-0.5" />
+                since {when.time}
+              </>
+            ) : (
+              <NightWhen iso={n.startsAt} soon={n.past ? null : soonLabel(n.startsAt, TIME_ZONE)} date={`${when.label},`} keepDate />
+            )}
+            {days !== null && days > 1 && days <= 60 && <span className="rounded-full bg-felt-soft px-2 py-0.5 text-xs font-medium text-ink">In {days} days</span>}
+          </span>
+          {n.location && (
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="size-4 shrink-0" aria-hidden />
+              {n.location}
+            </span>
           )}
-          {n.location && ` · ${n.location}`}
         </p>
       </div>
-      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-3">
+      {/* Phones: a row of their own under the name when there's more than the ⋯ */}
+      <div className={clsx("flex max-w-full shrink-0 flex-wrap items-center gap-3", (addToCalendar || (n.posted && n.url)) && "max-sm:basis-full")}>
         {addToCalendar && (
-          <a href={addToCalendar} className="inline-flex items-center gap-1.5 text-sm font-medium text-accent underline-offset-4 hover:underline">
-            <CalendarPlus className="size-3.5" /> Add to calendar
+          <a href={addToCalendar} className={buttonClass("secondary", "py-1.5")}>
+            <CalendarPlus className="size-4" /> Add to calendar
           </a>
         )}
         {n.posted && n.url && (

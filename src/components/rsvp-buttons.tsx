@@ -14,11 +14,11 @@ const ANSWERS = [
 
 /**
  * Going, maybe or can't, as one control with the answer lit. Tapping the lit one again takes it
- * back (`onChange(null)`). `wide` fills the width on phones.
+ * back (`onChange(null)`). `wide` fills the width it has.
  */
 export function AnswerChoice({ value, onChange, disabled, wide = false }: { value: RsvpStatus | null; onChange: (status: RsvpStatus | null) => void; disabled?: boolean; wide?: boolean }) {
   return (
-    <div role="group" aria-label="Are you coming?" className={clsx("inline-flex rounded-lg border border-line bg-table p-0.5", wide && "max-sm:flex max-sm:w-full")}>
+    <div role="group" aria-label="Are you coming?" className={clsx("rounded-lg border border-line bg-table p-0.5", wide ? "flex w-full" : "inline-flex")}>
       {ANSWERS.map(({ status, label, icon: Icon }) => (
         <button
           key={status}
@@ -28,7 +28,7 @@ export function AnswerChoice({ value, onChange, disabled, wide = false }: { valu
           onClick={() => onChange(value === status ? null : status)}
           className={clsx(
             "flex items-center justify-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-            wide && "max-sm:flex-1",
+            wide && "flex-1",
             value === status ? "bg-felt text-felt-ink shadow-sm" : "text-slate hover:bg-card hover:text-ink",
           )}
         >

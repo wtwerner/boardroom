@@ -131,7 +131,7 @@ export function PollCard({
 
       {poll.status === "open" && poll.progress && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className={clsx("font-medium", !poll.progress.waiting.length && "text-felt-ink")}>
+          <span className={clsx("font-medium", !poll.progress.waiting.length && "text-accent")}>
             {poll.progress.waiting.length ? `${poll.progress.answered} of ${poll.progress.of} answered` : "Everyone's answered"}
           </span>
           {poll.progress.waiting.length > 0 && <span className="text-slate">Waiting on {andList(poll.progress.waiting)}</span>}
