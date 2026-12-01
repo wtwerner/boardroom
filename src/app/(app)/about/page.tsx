@@ -191,7 +191,7 @@ async function About() {
 
           <Part id="taste" title="Group taste">
             <p>
-              <TextLink href="/people/taste">Group taste</TextLink> (on People) says what the ratings show about each of you and the group, and
+              <TextLink href="/people/taste">Group taste</TextLink> (from People) says what the ratings show about each of you and the group, and
               only what they back up. With a hundred mechanics, designers and themes to check, some would look like a pattern by luck alone, so
               every claim is a test.
             </p>

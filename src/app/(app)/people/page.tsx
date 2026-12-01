@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { CASUAL_NIGHT, DISCORD_SIGN_IN, NIGHT_NAMES, PASSWORD_SIGN_IN, SITE_NAME } from "@/config";
-import { Avatar, Empty, GameCover, Meeple, NewBadge, PageHeader, Panel, Section, Skeleton, TextLink, formatDate } from "@/components/ui";
+import { NIGHT_NAMES, PASSWORD_SIGN_IN, SITE_NAME } from "@/config";
+import { ChartSpline } from "lucide-react";
+import { Avatar, Empty, GameCover, Meeple, NewBadge, PageHeader, Panel, Section, Skeleton, TextLink, buttonClass, formatDate } from "@/components/ui";
 import { TIERS } from "@/db/enums";
 import { hasMemberRole, listGuildMembers } from "@/lib/discord";
 import { localDate } from "@/lib/nights";
@@ -11,7 +12,6 @@ import { TIER_TAG } from "@/lib/tier";
 import { canManageGroup, requireUser } from "@/lib/session";
 import { getPeople, getPlayers, isNewMember, type PersonCard } from "@/lib/queries";
 import { canWelcome, coreNightName, welcomeName } from "@/lib/welcome";
-import { PeopleTabs } from "./tabs";
 import { type Candidate, WelcomeForm } from "./welcome-form";
 
 export const metadata: Metadata = { title: "People" };
@@ -20,7 +20,9 @@ export default function PeoplePage() {
   return (
     <>
       <PageHeader title="People">
-        <PeopleTabs current="members" />
+        <Link href="/people/taste" className={buttonClass("secondary", "py-1.5")}>
+          <ChartSpline className="size-4" aria-hidden /> Group taste
+        </Link>
       </PageHeader>
       <Suspense fallback={<Skeleton className="h-96" />}>
         <People />
@@ -74,20 +76,15 @@ async function People() {
       <Section title="In the play logs, not signed up yet">
         {notSignedUp.length ? (
           <>
-            {member ? (
-              <p className="mb-3 text-sm text-slate">
-                Regulars from past plays{CASUAL_NIGHT && `, ${inSentence(NIGHT_NAMES.casual)} included`}.{" "}
-                {!DISCORD_SIGN_IN
-                  ? "Once someone's invited"
-                  : hasMemberRole()
-                    ? "Anyone given the group’s role in Discord can sign in"
-                    : "Anyone in the Discord server can sign in"}
-                {DISCORD_SIGN_IN ? " and " : ", "}their history comes with them; if it doesn&apos;t, merge the names in{" "}
-                <Link href="/settings#players" className="text-accent underline-offset-4 hover:underline">Players</Link>, in Settings.
-              </p>
-            ) : (
-              <p className="mb-3 text-sm text-slate">Regulars from past {inSentence(NIGHT_NAMES.casual)}s. Once they sign in, their history comes with them.</p>
-            )}
+            <p className="mb-3 text-sm text-slate">
+              Their plays come with them when they sign up.
+              {member && (
+                <>
+                  {" "}
+                  If not, merge the names in <TextLink href="/settings#players">Settings → Players</TextLink>.
+                </>
+              )}
+            </p>
             <Panel className="divide-y divide-line">
               {notSignedUp.map((p) => (
                 <div key={p.id} className="flex items-center gap-2.5 px-3 py-2.5 text-sm">
@@ -115,9 +112,8 @@ async function People() {
       {candidates && (
         <Section title={`Invite someone to ${invitedTo}`}>
           <p className="mb-3 max-w-2xl text-sm text-slate">
-            {coreNightName() ? `For a ${inSentence(NIGHT_NAMES.casual)} regular who wants in on the heavier games. ` : ""}The bot
-            {hasMemberRole() ? " gives them the role in Discord," : ""} says hi and DMs them a link to get set up here. You can also right-click them
-            in Discord and pick <strong className="font-semibold">Apps → {welcomeName()}</strong>. Someone already signed in is moved up on{" "}
+            The bot{hasMemberRole() ? " gives them the role," : ""} says hi and DMs them a link to get set up. In Discord, it&apos;s also{" "}
+            <strong className="font-semibold">Apps → {welcomeName()}</strong> on their name. Someone already signed in moves up on{" "}
             <TextLink href="/settings#people">People and access</TextLink>.
           </p>
           {candidates.length ? (

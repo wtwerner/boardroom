@@ -34,29 +34,34 @@ async function Person({ params }: { params: PageProps<"/people/[id]">["params"] 
 
   return (
     <div className="space-y-10">
-      <header className="flex items-center gap-4">
-        <Avatar src={m.image} name={m.name} color={m.color} className="size-16" />
-        <div className="min-w-0">
-          <h1 className="font-display flex items-center gap-3 text-3xl sm:text-4xl">
-            <span className="truncate">{m.name}</span>
-            {isNewMember(m.joinedAt) && <NewBadge />}
-          </h1>
-          <p className="mt-1 text-sm text-slate">
-            Joined {formatDate(localDate(m.joinedAt), { month: "long", day: "numeric" })}
-            {m.bggUsername && (
-              <>
-                {" · "}
-                <a
-                  href={`https://boardgamegeek.com/collection/user/${encodeURIComponent(m.bggUsername)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-accent underline-offset-4 hover:underline"
-                >
-                  {m.bggUsername} on BGG
-                </a>
-              </>
-            )}
-          </p>
+      <header className="space-y-3">
+        <Link href="/people" className="inline-flex items-center gap-1 text-sm font-medium text-accent underline-offset-4 hover:underline">
+          <span aria-hidden>←</span> People
+        </Link>
+        <div className="flex items-center gap-4">
+          <Avatar src={m.image} name={m.name} color={m.color} className="size-16" />
+          <div className="min-w-0">
+            <h1 className="font-display flex items-center gap-3 text-3xl sm:text-4xl">
+              <span className="truncate">{m.name}</span>
+              {isNewMember(m.joinedAt) && <NewBadge />}
+            </h1>
+            <p className="mt-1 text-sm text-slate">
+              Joined {formatDate(localDate(m.joinedAt), { month: "long", day: "numeric" })}
+              {m.bggUsername && (
+                <>
+                  {" · "}
+                  <a
+                    href={`https://boardgamegeek.com/collection/user/${encodeURIComponent(m.bggUsername)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-accent underline-offset-4 hover:underline"
+                  >
+                    {m.bggUsername} on BGG
+                  </a>
+                </>
+              )}
+            </p>
+          </div>
         </div>
       </header>
 
