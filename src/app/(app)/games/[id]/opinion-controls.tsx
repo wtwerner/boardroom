@@ -84,7 +84,11 @@ export function OpinionControls({
             onClick={() => update({ wantToPlay: !state.wantToPlay })}
             className={chip(state.wantToPlay)}
           >
-            Want to play
+            {/* Short on phones, so a row's controls fit on one line */}
+            <span className="sm:hidden" aria-hidden>
+              Want
+            </span>
+            <span className="max-sm:sr-only">Want to play</span>
           </button>
           <MustPlayButton on={state.mustPlay} disabled={outOfVotes} title={mustPlayTitle} onClick={toggleMustPlay} small />
         </div>
@@ -158,7 +162,8 @@ function MustPlayButton({ on, disabled, title, onClick, small }: { on: boolean; 
         disabled && "opacity-50",
       )}
     >
-      🔥 Must play
+      🔥{" "}
+      <span className={small ? "max-sm:sr-only" : undefined}>Must play</span>
     </button>
   );
 }

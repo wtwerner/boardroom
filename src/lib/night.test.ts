@@ -74,23 +74,38 @@ describe("scoreNight", () => {
     const opinions = [{ userId: "a", gameId: 1, sentiment: "love" as const, wantToPlay: false, mustPlay: false }];
     // Without a guess Sam's love wins; with Sam and Alex likely to enjoy the new one, it leads
     expect(scoreNight({ ...base, games, opinions })[0].game.name).toBe("Old favorite");
-    const result = scoreNight({ ...base, games, opinions, chances: { 2: { a: 0.8, b: 0.7, c: 0.1 } } });
+    const guess = (z: number, chance: number) => ({ z, chance, from: "guess" as const });
+    const result = scoreNight({ ...base, games, opinions, taste: { 2: { a: guess(0.6, 0.8), b: guess(0.4, 0.7), c: guess(-1.5, 0.1) } } });
     expect(result.map((r) => [r.game.name, r.score])).toEqual([
-      ["Unplayed", 4],
-      ["Old favorite", 3],
+      // New to the group (2), plus Sam's and Alex's likely taste (2.5 points a step)
+      ["Unplayed", 4.5],
+      // Sam's love, read as the model reads a love
+      ["Old favorite", 2.3],
     ]);
     // Jordan isn't coming, so their guess doesn't count
     expect(result[0].reasons.map((r) => r.text)).toEqual(["Suits Sam & Alex's taste", "Never played together"]);
-    expect(scoreNight({ ...base, games, chances: { 2: { a: 0.2 } } }).find((r) => r.game.id === 2)!.reasons[0]).toEqual({ text: "Not Sam's usual thing", tone: "bad" });
+    expect(scoreNight({ ...base, games, taste: { 2: { a: guess(-0.5, 0.2) } } }).find((r) => r.game.id === 2)!.reasons[0]).toEqual({ text: "Not Sam's usual thing", tone: "bad", taste: true });
+  });
+
+  it("marks a game down hard when someone coming is very unlikely to enjoy it", () => {
+    const games = [game({ id: 1, name: "Splits us", lastPlayedOn: "2026-08-16" }), game({ id: 2, name: "Fine for all", lastPlayedOn: "2026-08-16" })];
+    const taste = {
+      1: { a: { z: 1.2, chance: 0.9, from: "app" as const }, b: { z: -1.3, chance: 0.05, from: "app" as const } },
+      2: { a: { z: 0.1, chance: 0.55, from: "app" as const }, b: { z: 0.1, chance: 0.55, from: "app" as const } },
+    };
+    // Averaged, they're level; one miserable player sinks the first
+    expect(scoreNight({ ...base, games, taste }).map((r) => r.game.name)).toEqual(["Fine for all", "Splits us"]);
   });
 
   it("names someone's BGG rating when that's where their guess came from", () => {
     const games = [game({ id: 2, name: "Unplayed", playCount: 0, lastPlayedOn: null, playedBy: [] })];
-    const chances = { 2: { a: 0.85, b: 0.7 } };
-    const reasons = (bggRatings: NightInput["bggRatings"]) => scoreNight({ ...base, games, chances, bggRatings })[0].reasons.map((r) => r.text);
-    expect(reasons({ 2: { a: 9 } })).toEqual(["Suits Alex's taste", "Sam rates it 9 on BGG", "Never played together"]);
-    expect(reasons({ 2: { a: 9, b: 8.5 } })).toEqual(["Rated highly on BGG by Sam (9) & Alex (8.5)", "Never played together"]);
-    expect(scoreNight({ ...base, games, chances: { 2: { a: 0.2 } }, bggRatings: { 2: { a: 4 } } })[0].reasons[0]).toEqual({ text: "Sam rates it 4 on BGG", tone: "bad" });
+    const sam = { z: 1.2, chance: 0.85, from: "bgg" as const };
+    const reasons = (alex: "bgg" | "guess", bggRatings: NightInput["bggRatings"]) =>
+      scoreNight({ ...base, games, taste: { 2: { a: sam, b: { z: 0.4, chance: 0.7, from: alex } } }, bggRatings })[0].reasons.map((r) => r.text);
+    expect(reasons("guess", { 2: { a: 9 } })).toEqual(["Suits Alex's taste", "Sam rates it 9 on BGG", "Never played together"]);
+    expect(reasons("bgg", { 2: { a: 9, b: 8.5 } })).toEqual(["Rated highly on BGG by Sam (9) & Alex (8.5)", "Never played together"]);
+    const low = scoreNight({ ...base, games, taste: { 2: { a: { z: -0.8, chance: 0.2, from: "bgg" } } }, bggRatings: { 2: { a: 4 } } });
+    expect(low[0].reasons[0]).toEqual({ text: "Sam rates it 4 on BGG", tone: "bad", taste: true });
   });
 
   it("marks down a game BGG's voters advise against at this player count", () => {
@@ -157,10 +172,11 @@ describe("scoreNight", () => {
       games: [1, 2, 3].map((id) => game({ id, name: ["Sam's top", "Sam's middle", "Sam's bottom"][id - 1], lastPlayedOn: "2026-08-16" })),
       rankings: [{ a: [1, 2, 3], c: [3, 2, 1] }], // Jordan (c) isn't coming
     });
+    // The top of a 3-game list is a step about +0.97 on the model's scale (its normal score)
     expect(result.map((r) => [r.game.name, r.score])).toEqual([
-      ["Sam's top", 1.5], // 75 points: (1 + ½) / 2
+      ["Sam's top", 2.4],
       ["Sam's middle", 0],
-      ["Sam's bottom", -1.5],
+      ["Sam's bottom", -2.4],
     ]);
     expect(result[0].reasons.map((r) => r.text)).toContain("High in your rankings");
   });

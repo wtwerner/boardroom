@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Empty, Face, Faces, GameCover, Meeple, PageHeader, Panel, Skeleton, TextLink, formatDate } from "@/components/ui";
-import { topFew } from "@/lib/meeple";
+import { Empty, Faces, GameCover, Meeple, PageHeader, Panel, Skeleton, TextLink, formatDate } from "@/components/ui";
 import { bgaFacts, bgaGameUrl } from "@/lib/bga";
 import { CASUAL_NIGHT, NIGHT_NAMES } from "@/config";
 import { type BgaListing, type OnlineGame, getBgaByBggId, getBgaCasualPlayers, getBgaMembers, getOnlineGames } from "@/lib/queries";
 import { type Candidate, MIN_EVIDENCE, getRecommendations } from "@/lib/recommend";
 import { requireUser } from "@/lib/session";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
-import { describeReason } from "@/lib/taste";
+import { describeTaste } from "@/lib/taste-words";
+import { TasteStrip, percent } from "@/components/taste-strip";
 import { BGA_SYNC_KEY, lastSyncedAt } from "@/lib/sync";
 import type { Night, Sentiment } from "@/db/enums";
 import { CollapsibleSection, LoadBgaButton, OnlineToggle } from "./online-controls";
@@ -151,8 +151,6 @@ async function Online() {
   );
 }
 
-const percent = (p: number) => `${Math.round(p * 100)}%`;
-
 async function Recommended({ members, meId, playerId, crowd, listed }: { members: Member[]; meId: string; playerId: number | null; crowd: Night; listed: number[] }) {
   const [rec, bga] = await Promise.all([getRecommendations(meId, playerId, { online: true, crowd }), getBgaByBggId()]);
   if (rec.scoredMemberIds.length === 0) {
@@ -174,17 +172,13 @@ function PickRow({ c, bga, members, meId, scoredIds }: { c: Candidate; bga: BgaL
   const g = c.game;
   const name = (id: string) => (id === meId ? "You" : (members.find((m) => m.id === id)?.name ?? "Someone"));
   const hosts = members.filter((m) => m.bgaPremium);
-  // A big crowd shows who it'd suit best, then how many more
-  const fits = topFew(
-    members.filter((m) => scoredIds.includes(m.id)),
-    (m) => c.fits[m.id].chance,
-  );
-  // Why: what the keenest member likes about it, as on Discover
+  const counted = members.filter((m) => scoredIds.includes(m.id));
+  // Why: the keenest person's reasons, as on Discover
   const keenest = scoredIds.map((id) => ({ id, fit: c.fits[id] })).sort((a, b) => b.fit.chance - a.fit.chance)[0];
   const reasons = keenest.fit.reasons
     .filter((r) => r.tone === "good")
     .slice(0, 2)
-    .map((r) => describeReason(r, keenest.id === meId ? null : name(keenest.id)));
+    .map((r) => describeTaste(r, keenest.id === meId ? null : name(keenest.id), name));
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
@@ -201,25 +195,11 @@ function PickRow({ c, bga, members, meId, scoredIds }: { c: Candidate; bga: BgaL
         </span>
       </Link>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-right" title="The average of everyone's chances">
+        <span className="text-right" title="The average of everyone's chances of enjoying it more than their usual game">
           <span className="font-display tabular block text-xl leading-none">{percent(c.group.chance)}</span>
-          <span className="block text-[0.7rem] text-slate">{c.group.of > 1 ? "average chance" : "chance of a hit"}</span>
+          <span className="block text-[0.7rem] text-slate">{c.group.of > 1 ? "likely to enjoy it" : "chance of a hit"}</span>
         </span>
-        {scoredIds.length > 1 && (
-          <ul aria-label="Chance for each member" className="flex flex-wrap gap-2 text-xs">
-            {fits.shown.map((m) => (
-              <li key={m.id} className="inline-flex items-center gap-0.5" title={`${m.name}: ${percent(c.fits[m.id].chance)}`}>
-                <Face src={m.image} name={m.name} color={m.color} className="size-4" />
-                <span className="tabular">{percent(c.fits[m.id].chance)}</span>
-              </li>
-            ))}
-            {fits.rest.length > 0 && (
-              <li className="text-slate" title={fits.rest.map((m) => `${m.name}: ${percent(c.fits[m.id].chance)}`).join(", ")}>
-                +{fits.rest.length} more
-              </li>
-            )}
-          </ul>
-        )}
+        {counted.length > 1 && <TasteStrip people={counted} fits={c.fits} meId={meId} className="w-40" />}
         <OnlineToggle gameId={g.id} on={false} />
         <a
           href={bgaGameUrl(bga.slug)}

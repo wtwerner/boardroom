@@ -15,7 +15,7 @@ import { requireUser, seesNight } from "@/lib/session";
 import { getAllGamesForPicker, getBggFacts, getMembers, getPlayedBy, getPlayers, getShelf, getTieredRankingLists } from "@/lib/queries";
 import { canListServer, canPostToDiscord, postsNights } from "@/lib/discord";
 import { isLegacy } from "@/lib/night";
-import { getTasteChances } from "@/lib/recommend";
+import { getPlannerTaste } from "@/lib/recommend";
 import { type NightDetail, loadNight } from "@/lib/events";
 import { datesStaying, pollForNight } from "@/lib/poll-store";
 import { dateChoiceLabel } from "@/lib/poll-message";
@@ -83,7 +83,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
 
   const addToCalendar = n.findingDate || n.cancelled ? null : `/calendar/${await nightKey(n.id)}`;
   const table = tableFor(n.going, n.guests);
-  const [[everything, shelf, chances, bgg, members], rankings, opinions, playedBy, players, stayingDates, poll, calendar] = await Promise.all([
+  const [[everything, shelf, taste, bgg, members], rankings, opinions, playedBy, players, stayingDates, poll, calendar] = await Promise.all([
     // Every account's games, with recency and "never played" from this kind of night's plays only,
     // kept to the night's people (below): its crowd, and anyone with an account who's coming
     Promise.all([getShelf({ night: n.night, everyone: true }), getMembers(n.night), getMembers("casual")]).then(async ([all, crowd, accounts]) => {
@@ -95,8 +95,8 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
       const s = theirs.filter((g) => !isLegacy(g));
       // Everyone's taste: the planner scores for whoever's coming, whatever their account
       const gameIds = s.map((g) => g.id);
-      const [chances, bgg] = await Promise.all([getTasteChances(gameIds, { night: "casual" }), getBggFacts(gameIds)]);
-      return [theirs, s, chances, bgg, accounts.filter((m) => ids.has(m.id))] as const;
+      const [taste, bgg] = await Promise.all([getPlannerTaste(gameIds, "casual"), getBggFacts(gameIds)]);
+      return [theirs, s, taste, bgg, accounts.filter((m) => ids.has(m.id))] as const;
     }),
     // Whoever's coming counts, whatever their account; the planner keeps to the ones coming
     getTieredRankingLists("casual"),
@@ -250,7 +250,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
                   mustPlay: o.mustPlay,
                 }))}
                 rankings={[rankings.heavy, rankings.light]}
-                chances={chances}
+                taste={taste}
                 bggRatings={bgg.ratings}
                 bggPlays={bgg.plays}
                 today={new Date().toLocaleDateString("en-CA", { timeZone: TIME_ZONE })}

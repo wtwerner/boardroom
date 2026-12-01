@@ -61,6 +61,37 @@ const FEATURES: Record<string, [string[], string[]]> = {
   Skull: [["Bluffing", "Betting and Bidding"], ["Party Game"]],
 };
 
+// Designers as BGG lists them, so the taste model and its reasons have them to go on
+const DESIGNERS: Record<string, string[]> = {
+  Cascadia: ["Randy Flynn"],
+  Wingspan: ["Elizabeth Hargrave"],
+  "Brass: Birmingham": ["Gavan Brown", "Matt Tolman", "Martin Wallace"],
+  "Ark Nova": ["Mathias Wigge"],
+  "Heat: Pedal to the Metal": ["Asger Aleksandrov Granerud", "Daniel Skjold Pedersen"],
+  "Dune: Imperium": ["Paul Dennen"],
+  "The Crew: The Quest for Planet Nine": ["Thomas Sing"],
+  "Spirit Island": ["R. Eric Reuss"],
+  Root: ["Cole Wehrle"],
+  Everdell: ["James A. Wilson"],
+  Azul: ["Michael Kiesling"],
+  "Just One": ["Ludovic Roudy", "Bruno Sautter"],
+  "Lost Ruins of Arnak": ["Elwen", "Mín"],
+  "The Quacks of Quedlinburg": ["Wolfgang Warsch"],
+  Cartographers: ["Jordy Adan"],
+  Wavelength: ["Alex Hague", "Justin Vickers", "Wolfgang Warsch"],
+  "Terraforming Mars": ["Jacob Fryxelius"],
+  Gloomhaven: ["Isaac Childres"],
+  Scythe: ["Jamey Stegmaier"],
+  "7 Wonders Duel": ["Antoine Bauza", "Bruno Cathala"],
+  Splendor: ["Marc André"],
+  Skull: ["Hervé Marly"],
+  Arcs: ["Cole Wehrle"],
+  "Gloomhaven: Jaws of the Lion": ["Isaac Childres"],
+  Frosthaven: ["Isaac Childres"],
+  Faraway: ["Johannes Goupy", "Corentin Lebrat"],
+  Nucleum: ["Dávid Turczi", "Richard Amann", "Viktor Peter"],
+};
+
 // Box art on BGG's image host, so covers show without a BGG token: [thumbnail, image]
 const BOX_ART: Record<number, [string, string]> = {
   92415: [
@@ -216,7 +247,7 @@ export async function seedGroup(now = new Date()) {
       id, name, year, minPlayers: minP, maxPlayers: maxP, bestPlayers: best, minPlaytime: minT, maxPlaytime: maxT,
       weight, bggRating: rating, detailsFetchedAt: new Date(),
       thumbnail: BOX_ART[id]?.[0], image: BOX_ART[id]?.[1],
-      mechanics: FEATURES[name]?.[0] ?? [], categories: FEATURES[name]?.[1] ?? [],
+      mechanics: FEATURES[name]?.[0] ?? [], categories: FEATURES[name]?.[1] ?? [], designers: DESIGNERS[name] ?? [],
     });
     for (const userId of owners) {
       await db.insert(schema.collectionItem).values({ userId, gameId: id, own: true });
@@ -458,7 +489,11 @@ export async function seedGroup(now = new Date()) {
     [396790, "Nucleum", 2023, 4.0, ["Network and Route Building", "Worker Placement", "Market"], ["Economic", "Industry / Manufacturing"], "Brass fans will feel at home"],
     [295770, "Frosthaven", 2023, 4.4, ["Cooperative Game", "Campaign", "Hand Management"], ["Fantasy", "Adventure"], null],
   ] as const) {
-    await db.insert(schema.game).values({ id, name, year, weight, mechanics: [...mechanics], categories: [...categories], detailsFetchedAt: new Date(), thumbnail: BOX_ART[id]?.[0], image: BOX_ART[id]?.[1] }).onConflictDoUpdate({ target: schema.game.id, set: { mechanics: [...mechanics], categories: [...categories], weight } });
+    const designers = DESIGNERS[name] ?? [];
+    await db
+      .insert(schema.game)
+      .values({ id, name, year, weight, mechanics: [...mechanics], categories: [...categories], designers, detailsFetchedAt: new Date(), thumbnail: BOX_ART[id]?.[0], image: BOX_ART[id]?.[1] })
+      .onConflictDoUpdate({ target: schema.game.id, set: { mechanics: [...mechanics], categories: [...categories], designers, weight } });
     if (reason) await db.insert(schema.suggestion).values({ name, year, bggId: id, source: "member", addedBy: "u-jordan", reason }).onConflictDoNothing();
   }
   await db.update(schema.suggestion).set({ bggId: 359871 }).where(eq(schema.suggestion.name, "Arcs"));

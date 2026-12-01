@@ -424,6 +424,7 @@ async function replaceCollection(userId: string, all: BggCollectionEntry[]) {
         prevOwned: e.prevOwned,
         bggUserRating: e.userRating,
         bggPlays: e.plays,
+        wishlistPriority: e.wishlistPriority,
       })),
     );
   });
@@ -431,14 +432,24 @@ async function replaceCollection(userId: string, all: BggCollectionEntry[]) {
 
 /**
  * Pull full /thing details for games we've never detailed, haven't refreshed in 30 days, or detailed
- * before we kept their editions or advised player counts. Games on the shelf (owned or played) go
- * first, so its editions come together before the catalog's games are caught up.
+ * before we kept their editions, advised player counts or designers. Games on the shelf (owned or
+ * played) and games someone has rated or ranked go first, so its editions come together and the
+ * taste model has its features before the catalog's games are caught up.
  */
 export async function refreshStaleGameDetails(limit = 60) {
   if (!hasBggToken()) return 0;
+  // The shelf, and every game someone has rated or ranked: the taste model learns from those
   const onShelf = or(
-    inArray(schema.game.id, db.select({ id: schema.collectionItem.gameId }).from(schema.collectionItem).where(eq(schema.collectionItem.own, true))),
+    inArray(
+      schema.game.id,
+      db
+        .select({ id: schema.collectionItem.gameId })
+        .from(schema.collectionItem)
+        .where(or(eq(schema.collectionItem.own, true), isNotNull(schema.collectionItem.bggUserRating))),
+    ),
     inArray(schema.game.id, db.select({ id: schema.play.gameId }).from(schema.play).where(isNotNull(schema.play.gameId))),
+    inArray(schema.game.id, db.select({ id: schema.opinion.gameId }).from(schema.opinion).where(isNotNull(schema.opinion.sentiment))),
+    inArray(schema.game.id, db.select({ id: schema.ranking.gameId }).from(schema.ranking)),
   );
   const stale = await db
     .select({ id: schema.game.id })
@@ -450,6 +461,8 @@ export async function refreshStaleGameDetails(limit = 60) {
         // Detailed before the site kept which player counts BGG's voters advise against
         isNull(schema.game.notRecommendedPlayers),
         isNull(schema.game.containedIn),
+        // Detailed before the site kept designers and families, which the taste model reads
+        isNull(schema.game.designers),
         lt(schema.game.detailsFetchedAt, new Date(Date.now() - 30 * 86_400_000)),
       ),
     )
@@ -480,6 +493,9 @@ export async function upsertGameDetails(details: BggGameDetails[], { markFetched
       ...(d.implementations ? { implementations: d.implementations } : {}),
       ...(d.notRecommendedPlayers ? { notRecommendedPlayers: d.notRecommendedPlayers } : {}),
       ...(d.containedIn ? { containedIn: d.containedIn } : {}),
+      ...(d.designers ? { designers: d.designers } : {}),
+      ...(d.families ? { families: d.families } : {}),
+      ...(d.bggBayes !== undefined ? { bggBayes: d.bggBayes } : {}),
       ...(markFetched ? { detailsFetchedAt: new Date() } : {}),
     };
     await db

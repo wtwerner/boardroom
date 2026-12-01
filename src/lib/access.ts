@@ -110,7 +110,7 @@ export type Capability = {
  */
 export function capabilities(names: { core: string; casual: string }, { discord = true }: { /** The site has a Discord bot */ discord?: boolean } = {}): Capability[] {
   return [
-    { area: "Their own", what: "Rate and rank games", admin: "yes", member: "yes", casual: "yes", actions: ["setOpinion", "acceptBggSuggestions", "undoBggSuggestions", "saveRanking"] },
+    { area: "Their own", what: "Rate and rank games", admin: "yes", member: "yes", casual: "yes", actions: ["setOpinion", "acceptBggSuggestions", "undoBggSuggestions", "saveRanking", "setNotPlayed"] },
     {
       area: "Their own",
       what: "Name, color, email, password, calendar, BGG collection and Board Game Arena name",

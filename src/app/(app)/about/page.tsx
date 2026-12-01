@@ -5,7 +5,8 @@ import { emailReady } from "@/lib/email";
 import { MUST_PLAY_LIMIT, SENTIMENTS } from "@/db/enums";
 import { PageHeader, Panel, Skeleton, TextLink } from "@/components/ui";
 import { AVERAGE_RANGE, BANDS, OWN_AVERAGE_FROM, TYPICAL_AVERAGE } from "@/lib/bgg-ratings";
-import { MIN_EVIDENCE } from "@/lib/recommend";
+import { MIN_EVIDENCE, MISERY_CHANCE } from "@/lib/recommend";
+import { MIN_GAMES, MIN_SHARED } from "@/lib/taste-insights";
 import { KNOWS_IT_PLAYS } from "@/lib/night";
 import { CLEAR_BGG_GAP } from "@/lib/ranking";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
@@ -25,6 +26,7 @@ const SECTIONS = [
   ["rankings", "Rankings"],
   ["replay", "Replay this or that"],
   ["discover", "Discover's percentages"],
+  ["taste", "Group taste"],
   ["plan", "The planner"],
   ["dates", "Picking a date"],
   ["online", "Playing online"],
@@ -149,23 +151,35 @@ async function About() {
 
           <Part id="discover" title="Discover's percentages">
             <p>
-              A percentage is the chance someone would rank a game above their usual game, meaning in the top half of what they&apos;ve rated.
-              50% means no idea either way.
+              A percentage is the chance someone would enjoy a game more than their usual game: rank it in the top half of what they&apos;ve
+              rated. 50% means no idea either way, and the card says how sure it is: a <em>good</em>, <em>fair</em> or <em>rough guess</em>.
             </p>
             <p>
-              It comes from the mechanics, categories and weight they tend to rate highly (on BGG too: their own BGG ratings count), plus BGG&apos;s rating. It&apos;s checked against games
-              they&apos;ve already rated: each one is predicted as if it were new, and the percentages are tuned so that on those games a 70% came
-              true about 70% of the time. Someone with only a few ratings borrows from the whole group&apos;s, and with little to go on it stays
-              near 50%.
+              Everything people say counts, each read against how that person usually rates, since one person&apos;s 7 is another&apos;s 9:
+              faces, where a game sits in their ranking, and their own BGG ratings. From that, a model (a Gaussian process, the statistics
+              behind many recommenders) guesses each game from four things together: what the whole group tends to like, what that person
+              likes on top of it, what the others think of that very game, and BGG&apos;s rating. Games count as alike by their mechanics,
+              categories, designers, themes and weight. A sample of BGG players, showing which games the same people rate highly together,
+              gives a game&apos;s page its <em>Fans also rate highly</em>; it doesn&apos;t sway the percentages, since on the group&apos;s own
+              ratings it didn&apos;t make them any better. Someone with only a few ratings leans on the group; the more they rate, the more it&apos;s
+              theirs.
+            </p>
+            <p>
+              The reasons on a card are the model&apos;s own, not a story told afterwards: each guess is a sum of what people have said, so
+              &ldquo;Like Brass, which you love&rdquo; is the rating that moved it most. Tested on the games people had already rated, each
+              hidden and guessed as if it were new, it put about 7 in 10 pairs of games in the right order, and a 70% came true about 70% of the
+              time. BGG&apos;s rating alone gets most of the way; what you&apos;ve each said adds the rest.
             </p>
             <Facts
               rows={[
-                ["Who counts", `People who've rated or ranked ${MIN_EVIDENCE} games. With fewer, the guesses were no better than a coin flip.`],
-                ["▲ / ▼", "They've already rated or ranked it, above or below their average. It counts by how far: a love near 90%, a game right on their average 50%."],
-                ["Group number", "The average of everyone's percentages, the numbers along the bottom of each card."],
+                ["Who counts", `People who've rated or ranked ${MIN_EVIDENCE} games. With fewer, a guess is mostly the group's taste, not theirs.`],
+                ["The line of faces", "Where each person sits, from unlikely to likely to enjoy it. Bunched up, you agree; spread out, it splits you. A face with a dot is what they've said; a faint one is a rough guess."],
+                ["Group number", `The average of everyone's chances. Lists put a game lower when someone is unlikely to enjoy it (under ${Math.round(MISERY_CHANCE * 100)}%, and the model fairly sure), so one unhappy player isn't outvoted.`],
+                ["Why?", "Each card's Why? lists everyone: what they've said, or the guess, how sure it is and its main reason."],
+                ["Quick rate", "Asks about one game at a time, the ones you've likely played that the model is least sure of for you first, so a few answers do the most good."],
                 ["2-player games", "Games for 2 players at most are hidden unless you switch on Include 2-player games."],
                 ["Want it / Not for me", "Want it is a vote for the buy list. Not for me stops the game being suggested to you."],
-                ["Wanted", "Every game nobody owns that's on someone's BGG wishlist or the buy list, whatever kind of event it suits. Most wanted first: each wishlist it's on and each Want it vote counts one, then the group number."],
+                ["Wanted", "Every game nobody owns that's on someone's BGG wishlist or the buy list, whatever kind of event it suits. Most wanted first: each wishlist it's on and each Want it vote counts one, then the keenest BGG wishlist priority (must have first), then the group number. A wishlist entry marked \"don't buy this\" doesn't count."],
               ]}
             />
             <p>
@@ -175,6 +189,23 @@ async function About() {
             </p>
           </Part>
 
+          <Part id="taste" title="Group taste">
+            <p>
+              <TextLink href="/people/taste">Group taste</TextLink> (on People) says what the ratings show about each of you and the group, and
+              only what they back up. With a hundred mechanics, designers and themes to check, some would look like a pattern by luck alone, so
+              every claim is a test.
+            </p>
+            <Facts
+              rows={[
+                ["Leans toward", `A mechanic, designer, theme or kind of game someone rates above (↑) or below (↓) their usual, over ${MIN_GAMES} or more games. Clear ones pass a false-discovery check: of everything said this way, about 1 in 10 at most should be luck. A dashed one marked "maybe" is an early sign that could still be chance.`],
+                ["How alike you are", `From the games a pair has both rated (${MIN_SHARED} or more). It's only called alike, different or opposite when the likely range of their agreement says so; otherwise "?".`],
+                ["BGG's crowd", "How closely someone's ratings follow BGG's average rating."],
+                ["Weight", "How each person rates games by BGG weight, smoothed over games near each weight. The dot is where they rate games highest."],
+                ["Agree on / split you", "Games several of you have rated, where your takes are closest, or furthest apart."],
+              ]}
+            />
+          </Part>
+
           <Part id="plan" title="The planner">
             <p>
               An event&apos;s recommendations (Plan, then the event) score the shelf from what the people coming have said, after leaving out games that don&apos;t fit the player
@@ -182,17 +213,18 @@ async function About() {
             </p>
             <Facts
               rows={[
-                [`${SENTIMENT_LABEL.love.emoji} Love it / ${SENTIMENT_LABEL.like.emoji} Like it`, "+3 / +1.5"],
-                [`${SENTIMENT_LABEL.meh.emoji} Meh / ${SENTIMENT_LABEL.nope.emoji} Not for me`, "−1 / −4"],
+                [
+                  "How much they'd enjoy it",
+                  `Up to ±3.75, on the same scale as Discover: what they've said (their face, where it sits in their ranking, their own BGG rating, read against how they usually rate: ${SENTIMENT_LABEL.love.emoji} about +2, ${SENTIMENT_LABEL.like.emoji} about 0, ${SENTIMENT_LABEL.nope.emoji} about −3), or for a game they haven't, the model's guess, which stays near 0 when it's unsure`,
+                ],
+                ["Very unlikely to enjoy it", `−2 more: a ${SENTIMENT_LABEL.nope.emoji}, or a sure guess like one. One unhappy player sours the table`],
                 ["Want to play", "+2"],
                 ["🔥 Must play", "+4"],
-                ["Hasn't rated or ranked it", "−2 to +2: from their own BGG rating if they gave it one, otherwise from their taste (the chance they'd like it, as on Discover)"],
               ]}
             />
             <p>Then, once per game:</p>
             <Facts
               rows={[
-                ["Rankings", "Up to +3 at the top of the lists of the people coming, −3 at the bottom, 0 in the middle or unranked"],
                 ["Best at this player count", "+1.5 (BGG voters)"],
                 ["Not recommended at this player count", "−1.5, when most BGG voters say so"],
                 ["Never played together", `+2 if nobody coming has played it with the group, else +1${CASUAL_NIGHT ? ` (always +1 at ${casual})` : ""}`],
@@ -359,10 +391,11 @@ function CasualAbout({ casual }: { casual: string }) {
 
         <Part id="discover" title="Discover's percentages">
           <p>
-            A percentage on <TextLink href="/discover">Discover</TextLink> is the chance someone would rank a game above their usual game: the top
-            half of what they&apos;ve rated. It comes from the mechanics, categories and weight they tend to rate highly, plus BGG&apos;s rating,
-            and 50% means no idea either way. The big number on a card is the average for {casual}&apos;s people; people count once they&apos;ve
-            rated or ranked {MIN_EVIDENCE} games.
+            A percentage on <TextLink href="/discover">Discover</TextLink> is the chance someone would enjoy a game more than their usual game: rank
+            it in the top half of what they&apos;ve rated. It comes from what everyone has said (faces, rankings and BGG ratings, each read against
+            how that person usually rates), what the others think of that very game, the games they&apos;ve rated that it&apos;s most like, and
+            BGG&apos;s rating; 50% means no idea either way. The big number on a card is the average for {casual}&apos;s people, and the line of
+            faces under it shows where each of them sits. People count once they&apos;ve rated or ranked {MIN_EVIDENCE} games.
           </p>
         </Part>
 

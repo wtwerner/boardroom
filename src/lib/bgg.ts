@@ -21,6 +21,8 @@ export type BggCollectionEntry = {
   userRating: number | null;
   /** Plays they've logged on BGG */
   plays: number | null;
+  /** How much they want a wishlisted game, 1 (must have) to 5 (don't buy this) */
+  wishlistPriority: number | null;
 };
 
 export type BggGameDetails = {
@@ -49,6 +51,12 @@ export type BggGameDetails = {
   implementations?: number[];
   /** BGG compilations this one is in, such as a big box or special edition (editions.ts); left out where BGG wasn't asked */
   containedIn?: number[];
+  /** Who designed it; left out where BGG wasn't asked */
+  designers?: string[];
+  /** BGG's families: its themes, series and the like ("Theme: Trains", "Game: Catan"); left out where BGG wasn't asked */
+  families?: string[];
+  /** BGG's Bayesian average, which pulls a game few have rated toward 5.5; left out where BGG wasn't asked */
+  bggBayes?: number | null;
 };
 
 const xml = new XMLParser({
@@ -140,6 +148,7 @@ export function mergeCollectionEntries(entries: BggCollectionEntry[]): BggCollec
             prevOwned: prev.prevOwned || e.prevOwned,
             userRating: Math.max(prev.userRating ?? 0, e.userRating ?? 0) || null,
             plays: Math.max(prev.plays ?? 0, e.plays ?? 0) || null,
+            wishlistPriority: [prev.wishlistPriority, e.wishlistPriority].filter((p) => p !== null).sort()[0] ?? null,
           }
         : e,
     );
@@ -167,6 +176,7 @@ export async function fetchCollection(username: string): Promise<BggCollectionEn
     prevOwned: it.status?.prevowned === "1",
     userRating: num(it.stats?.rating?.value),
     plays: num(it.numplays),
+    wishlistPriority: it.status?.wishlist === "1" ? num(it.status?.wishlistpriority) : null,
   }));
 }
 
@@ -211,9 +221,46 @@ function toDetails(it: Node): BggGameDetails {
     implementations: links.filter((l) => l.type === "boardgameimplementation").map((l) => Number(l.id)).filter(Boolean),
     // A compilation lists what's in it as inbound links; a game lists the compilations it's in as outbound ones
     containedIn: links.filter((l) => l.type === "boardgamecompilation" && l.inbound !== "true").map((l) => Number(l.id)).filter(Boolean),
+    designers: links.filter((l) => l.type === "boardgamedesigner" && l.value !== "(Uncredited)").map((l) => String(l.value)),
+    families: links.filter((l) => l.type === "boardgamefamily").map((l) => String(l.value)),
+    bggBayes: num(attr(ratings?.bayesaverage)),
     description: typeof it.description === "string" ? bggText(it.description).slice(0, 2000) : null,
     expansion: it.type === "boardgameexpansion",
   };
+}
+
+/** One page (up to 100, lowest rating first) of the people who've rated a game on BGG, and how many there are in all */
+export async function fetchRaterPage(gameId: number, page: number, pageSize = 100): Promise<{ total: number; raters: { username: string; rating: number }[] }> {
+  return parseRaterPage(await bggFetch(`/thing?id=${gameId}&ratingcomments=1&page=${page}&pagesize=${pageSize}`));
+}
+
+export function parseRaterPage(body: string): { total: number; raters: { username: string; rating: number }[] } {
+  const comments = xml.parse(body).items?.item?.[0]?.comments;
+  const list: Node[] = comments?.comment ? (Array.isArray(comments.comment) ? comments.comment : [comments.comment]) : [];
+  return {
+    total: Number(comments?.totalitems) || 0,
+    raters: list.flatMap((c) => {
+      const rating = Number(c.rating);
+      return c.username && rating >= 1 && rating <= 10 ? [{ username: String(c.username), rating }] : [];
+    }),
+  };
+}
+
+/** Every game someone has rated on BGG, with their rating: one request, however many there are */
+export async function fetchUserRatings(username: string): Promise<{ gameId: number; rating: number }[]> {
+  return parseUserRatings(
+    await bggFetch(`/collection?username=${encodeURIComponent(username)}&rated=1&stats=1&brief=1&subtype=boardgame&excludesubtype=boardgameexpansion`),
+  );
+}
+
+export function parseUserRatings(body: string): { gameId: number; rating: number }[] {
+  const items: Node[] = xml.parse(body).items?.item ?? [];
+  const out = new Map<number, number>();
+  for (const it of items) {
+    const rating = Number(it.stats?.rating?.value);
+    if (rating >= 1 && rating <= 10) out.set(Number(it.objectid), rating);
+  }
+  return [...out].map(([gameId, rating]) => ({ gameId, rating }));
 }
 
 /** BGG's "hotness" list: the ~50 games people are looking at right now, hottest first. */
@@ -335,6 +382,7 @@ export function parseCollectionCsv(csv: string): CsvImport {
       prevOwned: row.prevowned === "1",
       userRating: num(row.rating),
       plays: num(row.numplays),
+      wishlistPriority: row.wishlist === "1" ? num(row.wishlistpriority) : null,
     });
     details.push({
       id,

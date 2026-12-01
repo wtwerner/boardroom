@@ -8,7 +8,6 @@ import type { MeepleColor, Tier } from "@/db/enums";
 import { NightRow, isOn } from "@/components/night-row";
 import { type NightDetail, getNightsByDate, getUpcomingNights, loadNight } from "@/lib/events";
 import { findingPolls } from "@/lib/poll-store";
-import { Chips, alike, whoLikes } from "@/components/taste";
 import { Avatar, Empty, GameCover, Meeple, PlayerChip, Panel, ProgressBar, Section, Skeleton, TextLink, buttonClass, formatDate } from "@/components/ui";
 import { dayWord, localDate } from "@/lib/nights";
 import { canManageGroup, type CurrentUser, requireUser } from "@/lib/session";
@@ -251,7 +250,7 @@ async function Home() {
           )}
         </Section>
         <Section title="Shelf of shame" action={<TextLink href="/shelf?shame=1">All of them</TextLink>}>
-          <p className="-mt-1 mb-3 text-xs text-slate">Owned, never played, best bets first.</p>
+          <p className="-mt-1 mb-3 text-xs text-slate">Owned, never played, and how likely the group is to enjoy each.</p>
           {shame.length ? (
             <ul className="space-y-2">
               {shame.map((g) => (
@@ -276,7 +275,7 @@ async function Home() {
   );
 }
 
-/** The headline of Group taste: what everyone likes, what splits you, who's alike. The full page is on People. */
+/** The headline of Group taste: who's alike, everyone's sweet spot, and the games that split you. The full page is on People. */
 function GroupTaste({ insights: i, members }: { insights: TasteInsights; members: Awaited<ReturnType<typeof getMembers>> }) {
   const m = (id: string) => members.find((x) => x.id === id);
   const counted = members.filter((x) => (i.evidence[x.id] ?? 0) >= MIN_EVIDENCE);
@@ -290,49 +289,71 @@ function GroupTaste({ insights: i, members }: { insights: TasteInsights; members
       </Section>
     );
   }
-  // Closest and furthest apart; pairs come sorted most alike first
-  const twins = i.pairs.length > 1 ? [i.pairs[0], i.pairs.at(-1)!] : i.pairs;
+  const sure = i.pairs.filter((p) => p.verdict !== "too soon to say");
+  const spots = counted.flatMap((x) => {
+    const w = i.people[x.id]?.weight.sweetSpot;
+    return w ? [{ x, w }] : [];
+  });
   return (
     <Section title="Group taste" action={<TextLink href="/people/taste">See all</TextLink>}>
       <div className="grid gap-8 lg:grid-cols-3">
         <div>
-          <h3 className={sub}>Everyone likes</h3>
-          <Chips items={i.sharedLikes.slice(0, 5).map((f) => f.label)} tone="good" empty="Nothing everyone agrees on yet." />
-        </div>
-        <div>
-          <h3 className={sub}>Splits the group</h3>
-          {i.divisive.length ? (
-            <ul className="space-y-2 text-sm">
-              {i.divisive.slice(0, 3).map((f) => (
-                <li key={f.key}>
-                  <span className="font-medium">{f.label}</span>
-                  <span className="block text-xs text-slate">{whoLikes(f, (id) => m(id)?.name)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Empty>Nothing divisive yet.</Empty>
-          )}
-        </div>
-        <div>
-          <h3 className={sub}>Taste twins</h3>
-          {twins.length ? (
+          <h3 className={sub}>How alike you are</h3>
+          {sure.length ? (
             <Panel className="divide-y divide-line">
-              {twins.map((p) => (
+              {[sure[0], ...(sure.length > 1 ? [sure.at(-1)!] : [])].map((p) => (
                 <div key={`${p.a}${p.b}`} className="flex items-center gap-2 px-3 py-2 text-sm">
                   <Meeple color={m(p.a)?.color ?? null} />
                   <Meeple color={m(p.b)?.color ?? null} className="-ml-2 size-4" />
                   <span className="flex-1">
                     {m(p.a)?.name} &amp; {m(p.b)?.name}
                   </span>
-                  <span className="text-slate" title={`Correlation of their ratings: ${p.r.toFixed(2)} over ${p.shared} games in common`}>
-                    {alike(p.r)}
+                  <span className="text-slate" title={`Over ${p.n} games both rated`}>
+                    {p.verdict}
                   </span>
                 </div>
               ))}
             </Panel>
           ) : (
-            <Empty>Pairs need 3 games in common to compare.</Empty>
+            <Empty>Too soon to say: it takes more games rated in common.</Empty>
+          )}
+        </div>
+        <div>
+          <h3 className={sub}>Best weight</h3>
+          {spots.length ? (
+            <ul className="space-y-1.5 text-sm">
+              {spots.map(({ x, w }) => (
+                <li key={x.id} className="flex items-center gap-2">
+                  <Meeple color={x.color} />
+                  <span className="flex-1">{x.name}</span>
+                  <span className="tabular text-slate">around {w.toFixed(1)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty>No clear favorite weight yet.</Empty>
+          )}
+        </div>
+        <div>
+          <h3 className={sub}>Splits you</h3>
+          {i.splitGames.length ? (
+            <ul className="space-y-1.5 text-sm">
+              {i.splitGames.slice(0, 3).map(({ game, scores }) => (
+                <li key={game.id}>
+                  <Link href={`/games/${game.id}`} className="font-medium hover:underline">
+                    {game.name}
+                  </Link>
+                  <span className="block text-xs text-slate">
+                    {Object.entries(scores)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([id, v]) => `${m(id)?.name} ${v > 0.3 ? "▲" : v < -0.3 ? "▼" : "–"}`)
+                      .join(", ")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty>Nothing splits the group yet.</Empty>
           )}
         </div>
       </div>
