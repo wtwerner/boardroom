@@ -199,7 +199,7 @@ function ForYou({ todos }: { todos: Todo[] }) {
   return (
     <section aria-labelledby="for-you">
       <h2 id="for-you" className="font-wide mb-3 text-lg">
-        For you
+        To do
       </h2>
       <Panel className="divide-y divide-line">
         {todos.map(({ key, icon: Icon, title, detail, action }) => (
@@ -297,8 +297,8 @@ function prepTodos(nights: NightDetail[], me: CurrentUser): Todo[] {
         key: `prep-${n.id}`,
         icon: BookOpen,
         title: `Read up on ${chosen.game.name}`,
-        detail: `Locked in for ${when}. The event's page has the rules and teach videos.`,
-        action: <Link href={`/events/${n.id}`} className={buttonClass("secondary", "py-1.5")}>Prep</Link>,
+        detail: `Locked in for ${when}. The event's page has the rules and how-to-play videos.`,
+        action: <Link href={`/events/${n.id}`} className={buttonClass("secondary", "py-1.5")}>See the rules</Link>,
       },
     ];
   });

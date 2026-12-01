@@ -131,7 +131,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
   const onNight = Object.fromEntries(n.games.map((g) => [g.game.id, n.night === "core" ? (g.chosen ? "Locked in" : "Proposed") : bringStatus(g)]));
 
   const gameSection = (
-    <Section title={n.night === "core" ? "The game" : "What's coming"}>
+    <Section title={n.night === "core" ? "The game" : "What people are bringing"}>
       {n.night === "core" ? (
         <CoreGames games={n.games} going={going.length ? going : people} meId={me.id} lockLinks={DEMO} />
       ) : (

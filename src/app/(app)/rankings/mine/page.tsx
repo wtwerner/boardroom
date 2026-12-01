@@ -49,8 +49,8 @@ async function Mine({ searchParams }: { searchParams: PageProps<"/rankings/mine"
   return (
     <div className="space-y-8">
       <p className="max-w-2xl text-sm text-slate">
-        Every game you&apos;ve played with the group, best first. New ones are placed with a few &ldquo;which would you rather play?&rdquo; questions, then drag to fine-tune.
-        Heavy and light games are separate lists, so each is only compared with its own kind.{me.access === "member" && " A game in the wrong list moves from its page."}
+        Every game you&apos;ve played with the group, best first. Drag one to move it.
+        {me.access === "member" && " To move a game to the other list, open its page."}
       </p>
       <MyRankings lists={lists} first={first} />
     </div>

@@ -193,9 +193,9 @@ export function RankingEditor({
         ) : placing ? (
           <section className="rounded-xl border border-dashed border-line bg-card p-4 text-sm sm:p-5">
             <h2 className="font-semibold">
-              {queue.length} new to place here, next
+              {queue.length} new to place here after the other list
             </h2>
-            <p className="mt-1 text-slate">One list at a time, so the questions compare like with like.</p>
+            <p className="mt-1 text-slate">Each question compares two games from the same list, so these wait their turn.</p>
             {onActivate && (
               <button type="button" onClick={onActivate} className={buttonClass("secondary", "mt-3 py-1.5")}>
                 Place them now
@@ -225,7 +225,7 @@ export function RankingEditor({
       <section aria-labelledby={`your-list-${tier}`} className="min-w-0">
         <div className="mb-3 flex items-baseline justify-between gap-3">
           <h3 id={`your-list-${tier}`} className="text-sm font-semibold text-slate">
-            Your order
+            Your list
           </h3>
           <span className="text-sm text-slate" role="status">
             {saving ? "Saving…" : ids.length ? "Saved" : ""}
@@ -283,11 +283,11 @@ function RankedItem({ game, position, group, onRemove }: { game: Game; position:
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{game.name}</span>
         {/* Phones: under the name, which needs the width */}
-        {group !== undefined && <span className="tabular block text-xs text-slate sm:hidden">Group #{group}</span>}
+        {group !== undefined && <span className="tabular block text-xs text-slate sm:hidden">Group&apos;s #{group}</span>}
       </span>
       {group !== undefined && (
         <span className="tabular shrink-0 rounded-full bg-felt-soft px-2 py-0.5 text-xs text-slate max-sm:hidden" title={`The group's list has it at #${group}`}>
-          Group #{group}
+          Group&apos;s #{group}
         </span>
       )}
       <button type="button" onClick={onRemove} aria-label={`Take ${game.name} out of your ranking`} className="rounded p-1.5 text-slate hover:text-meeple-red">

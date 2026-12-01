@@ -114,7 +114,7 @@ async function About() {
               BGG ratings, so only the close calls are asked.
             </p>
             <p>
-              The group list&apos;s <strong>Beats</strong> column: for each person who ranked a game, the share of their other games it&apos;s
+              The group list&apos;s <strong>Ranked above</strong> column: for each person who ranked a game, the share of their other games it&apos;s
               ranked above, averaged across them. 100% is the top of every list, 50% the middle, 0% the bottom. A 5-game list and a 20-game list
               count the same.
             </p>
@@ -344,7 +344,7 @@ async function About() {
 }
 
 /**
- * How it works for a casual account: rating, ranking and the Beats score, their night's list,
+ * How it works for a casual account: rating, ranking and the Ranked above column, their night's list,
  * and how their ratings and collection plan their night. Nothing of the core group's.
  */
 function CasualAbout({ casual }: { casual: string }) {
@@ -371,7 +371,7 @@ function CasualAbout({ casual }: { casual: string }) {
             you&apos;ve played, best first. A new game is placed with a few &ldquo;which would you rather play?&rdquo; questions; drag to adjust.
           </p>
           <p>
-            The group list is {casual}&apos;s: the rankings of everyone who&apos;s played at it in the last year. Its <strong>Beats</strong> score
+            The group list is {casual}&apos;s: the rankings of everyone who&apos;s played at it in the last year. Its <strong>Ranked above</strong> column
             is, for each person who ranked a game, the share of their other games it&apos;s ranked above, averaged across them. 100% is the top of
             every list, 50% the middle. One imaginary 50% vote is added to every game, so a game few people have ranked sits nearer the middle.
           </p>

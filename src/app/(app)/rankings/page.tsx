@@ -62,13 +62,13 @@ async function YourPart() {
   return (
     <section aria-labelledby="your-part">
       <h2 id="your-part" className="font-wide mb-3 text-lg">
-        Your part
+        Your ratings and ranking
       </h2>
       <Panel className="divide-y divide-line">
         <Step
           icon={Smile}
           title="Rate what you've played"
-          detail="A face for each game: 😍 🙂 😐 🙁. It's how the planner and Discover know what you like."
+          detail="A face for each game: 😍 🙂 😐 🙁. The planner and Discover use them."
           done={rated}
           total={played.length}
           unit="rated"
@@ -81,7 +81,7 @@ async function YourPart() {
         <Step
           icon={ListOrdered}
           title="Put your favorites in order"
-          detail={`A few "this or that?" questions place each game in your list. Your lists make up the group's below.`}
+          detail={`A few "this or that?" questions place each game. Everyone's lists make the group's below.`}
           done={ranked}
           total={ranked + toRank.length}
           unit="placed"
@@ -149,31 +149,24 @@ async function GroupLists({ searchParams }: { searchParams: PageProps<"/rankings
 
   return (
     <section aria-labelledby="group-lists" className="space-y-8">
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="group-lists" className="font-wide text-lg">
-            The group&apos;s favorites
-          </h2>
-          {CASUAL_NIGHT && member && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-slate">Whose lists count</span>
-              <NightSwitch current={night} href={(n) => (n === "casual" ? "/rankings?night=casual" : "/rankings")} />
-            </div>
-          )}
-        </div>
-        <p className="text-sm text-slate">
-          {night === "casual"
-            ? `Everyone who's played at the ${inSentence(NIGHT_NAMES.casual)} in the last year, so you can see what that room likes.`
-            : "Every member's list, combined."}{" "}
-          Heavy and light games are ranked separately, so a party game never has to beat a long strategy game.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="group-lists" className="font-wide text-lg">
+          The group&apos;s favorites
+        </h2>
+        {CASUAL_NIGHT && member && (
+          <NightSwitch
+            current={night}
+            href={(n) => (n === "casual" ? "/rankings?night=casual" : "/rankings")}
+            name={(n) => `${n} players`}
+            label="Whose lists"
+          />
+        )}
       </div>
       {tiers.map(({ tier, lists, group }) => (
         <GroupTable key={tier} tier={tier} lists={lists} group={group} members={members} meId={me.id} night={night} />
       ))}
       <p className="max-w-2xl text-sm text-slate">
-        <strong className="font-semibold text-ink">Beats</strong> is how much of each person&apos;s list a game is ranked above, on average. A game few people have ranked is pulled
-        toward 50%. <TextLink href="/about#rankings">How it works</TextLink>
+        <strong className="font-semibold text-ink">Ranked above</strong> is the share of each person&apos;s other games it beats, averaged. A game few people have ranked sits nearer 50%. <TextLink href="/about#rankings">How it works</TextLink>
       </p>
     </section>
   );
@@ -227,7 +220,7 @@ function GroupTable({
                   </th>
                 ))}
                 <th className="w-28 py-2.5 pr-4 pl-2 text-right font-medium" title="On average, the share of the other games in each person's list it's ranked above">
-                  Beats
+                  Ranked above
                 </th>
               </tr>
             </thead>
