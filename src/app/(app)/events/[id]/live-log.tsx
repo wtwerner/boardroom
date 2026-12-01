@@ -16,6 +16,8 @@ import { withYear } from "@/lib/text";
 
 export type LoggedPlay = {
   id: number;
+  /** The table it was played at, for an event with tables */
+  tableId: number | null;
   gameId: number | null;
   name: string;
   thumbnail: string | null;
@@ -27,6 +29,17 @@ export type LoggedPlay = {
   /** Who logged it on the site, if anyone: a casual account changes only its own */
   createdBy: string | null;
   players: { playerId: number; name: string; color: MeepleColor | null }[];
+};
+
+/** A table to log for: what it's called here, its game, and who's sitting at it */
+export type LogTable = {
+  id: number;
+  /** Its game, or whose it is: "Brass: Birmingham", "Sam's table" */
+  label: string;
+  /** Where a play was, in a sentence: "At the Brass: Birmingham table" */
+  at: string;
+  gameId: number | null;
+  playerIds: number[];
 };
 
 /** How many of the shelf's games show as someone types, before BGG's */
@@ -60,6 +73,8 @@ export function LiveLog({
   myPlayerId,
   myFaces,
   canSearchBgg = false,
+  tables = [],
+  startTable = null,
 }: {
   nightId: number;
   night: Night;
@@ -91,7 +106,12 @@ export function LiveLog({
   myFaces: Record<number, Sentiment | null>;
   /** BGG can be searched (there's an API token), for a game someone brought that isn't listed */
   canSearchBgg?: boolean;
+  /** The event's tables, to log what each played; none for an event planned as one table */
+  tables?: LogTable[];
+  /** The table logging starts at: mine that's on now */
+  startTable?: number | null;
 }) {
+  const [tableId, setTableId] = useState<number | null>(startTable);
   const [seated, setSeated] = useState<Set<number>>(() => new Set(firstSeated));
   const [guests, setGuests] = useState<Guest[]>([]);
   const [post, setPost] = useState(true);
@@ -106,9 +126,19 @@ export function LiveLog({
   const plannedIds = new Set(planned.map((g) => g.id));
   const matches = q ? games.filter((g) => !plannedIds.has(g.id) && g.name.toLowerCase().includes(q)).slice(0, SHOWN) : [];
 
+  const atTable = tables.find((t) => t.id === tableId);
+  // Its game first among the ones to tap
+  const tiles = atTable?.gameId ? [...planned].sort((a, b) => Number(b.id === atTable.gameId) - Number(a.id === atTable.gameId)) : planned;
+  const pickTable = (t: LogTable | undefined) => {
+    setTableId(t?.id ?? null);
+    if (t) setSeated(new Set(t.playerIds));
+    setGuests([]);
+  };
+
   const log = (gameId: number) => {
     if (playing === 0) return setStatus({ ok: false, error: "Pick who's playing first." });
     const form = new FormData();
+    if (atTable) form.set("table", String(atTable.id));
     form.append("game", String(gameId));
     form.set("playedOn", playedOn);
     form.set("night", night);
@@ -139,9 +169,28 @@ export function LiveLog({
         <p className="text-sm text-slate">Tap it when it starts. It&apos;s logged right away, and everyone sees it here.</p>
       </div>
 
-      {planned.length > 0 && (
+      {tables.length > 1 && (
+        <fieldset>
+          <legend className="mb-2 text-sm font-semibold">Which table?</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {tables.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={t.id === tableId}
+                onClick={() => pickTable(t)}
+                className={clsx("rounded-full border px-3 py-1.5 text-sm", t.id === tableId ? "border-ink/80 bg-felt text-felt-ink shadow-token" : "border-line bg-card")}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      {tiles.length > 0 && (
         <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-          {planned.map((g) => (
+          {tiles.map((g) => (
             <li key={g.id}>
               <button
                 type="button"
@@ -233,6 +282,8 @@ export function LiveLog({
         <ol className="mb-4 divide-y divide-line overflow-hidden rounded-xl border border-line bg-card">
           {plays.map((p, i) => {
             const mine = myPlayerId !== null && p.players.some((s) => s.playerId === myPlayerId);
+            // Where it was played, when that isn't the table's own game
+            const at = tables.length > 1 ? tables.find((t) => t.id === p.tableId && t.gameId !== p.gameId) : undefined;
             return (
               <li key={p.id} className="group flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
                 <span className="flex min-w-0 flex-1 basis-56 items-center gap-3">
@@ -246,6 +297,7 @@ export function LiveLog({
                     ) : (
                       <span className="block truncate font-semibold">{p.name}</span>
                     )}
+                    {at && <span className="block truncate text-xs text-slate">{at.at}</span>}
                     {/* Its players, when they aren't everyone who played that day */}
                     {p.players.length !== table.size ? (
                       <span className="mt-1 flex items-center gap-1.5 text-sm text-slate" title={p.players.map((s) => s.name).join(", ")}>

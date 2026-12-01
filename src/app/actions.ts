@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
-import { AUTH_SECRET, CASUAL_NIGHT, DEMO, DISCORD_BOT, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TIME_ZONE } from "@/config";
+import { AUTH_SECRET, CASUAL_NIGHT, DEMO, DISCORD_BOT, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TABLES, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import { ACCESS, type Access, DATE_ANSWERS, MEEPLE_COLORS, MUST_PLAY_LIMIT, NIGHTS, type Night, POLL_MAX_DATES, RSVP_STATUSES, type RsvpStatus, SENTIMENTS, TIERS, type Tier } from "@/db/enums";
 import { fetchGameDetails, hasBggToken, searchGames } from "@/lib/bgg";
@@ -18,7 +18,8 @@ import { addToLog, playOrder, refreshLogPost } from "@/lib/log-post";
 import { moveIn } from "@/lib/nights";
 import { refreshCatalog } from "@/lib/catalog";
 import { type SeatNight, getGameTiers, getPlayerNights } from "@/lib/queries";
-import { nightsVersion } from "@/lib/events";
+import { loadNight, nightsVersion } from "@/lib/events";
+import { MAX_NOTE, MAX_SEATS, clashesWith } from "@/lib/tables";
 import { replaceTier } from "@/lib/tier";
 import { type CurrentUser, PREVIEW_COOKIE, requireAdmin, requireMember, requireUser, seesNight } from "@/lib/session";
 import { SETTING_KEYS, type SettingKey, checkSettings } from "@/lib/settings";
@@ -293,6 +294,16 @@ export async function logPlay(_prev: ActionResult | null, form: FormData): Promi
         { source: "manual", createdBy: me.id, gameId: g.gameId, night: f.night },
       );
       playIds.push(playId);
+    }
+    // Played at one of the event's tables
+    const tableId = Number(form.get("table"));
+    if (TABLES && Number.isInteger(tableId) && tableId > 0) {
+      const [t] = await db
+        .select({ id: schema.eventTable.id })
+        .from(schema.eventTable)
+        .innerJoin(schema.gameNight, eq(schema.gameNight.id, schema.eventTable.gameNightId))
+        .where(and(eq(schema.eventTable.id, tableId), eq(schema.gameNight.night, f.night), eq(schema.gameNight.date, f.playedOn)));
+      if (t) await db.update(schema.play).set({ tableId: t.id }).where(inArray(schema.play.id, playIds));
     }
 
     let posted = "";
@@ -875,6 +886,9 @@ export async function mergePlayers(fromId: number, intoId: number): Promise<Acti
     await tx.update(schema.playPlayer).set({ playerId: intoId }).where(eq(schema.playPlayer.playerId, fromId));
     // Dates they said work for them; one both already said works stays as it is
     await tx.run(sql`update or ignore date_poll_vote set player_id = ${intoId} where player_id = ${fromId}`);
+    // Their seats at tables, and the tables they're running
+    await tx.run(sql`update or ignore table_seat set player_id = ${intoId} where player_id = ${fromId}`);
+    await tx.update(schema.eventTable).set({ hostId: intoId }).where(eq(schema.eventTable.hostId, fromId));
     await tx.delete(schema.player).where(eq(schema.player.id, fromId));
     await tx
       .update(schema.player)
@@ -1659,6 +1673,228 @@ export async function dropPlan(id: number) {
   // Dropping the locked-in game unlocks it, which a title with the game in it follows
   if (plan?.gameNightId) syncNightPostLater(plan.gameNightId, { renamed: plan.chosen && (await titleForGame(plan.gameNightId)) });
   refresh();
+}
+
+// ---------------------------------------------------------------------------
+// Tables at an event
+// ---------------------------------------------------------------------------
+
+const TableInput = z.object({
+  /** Its game (a BGG id), or none while the people at it decide */
+  gameId: z.number().int().positive().nullable(),
+  /** "16:00" in the group's time zone, or none to start with the event */
+  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
+  /** None for the game's most players */
+  seats: z.number().int().min(1).max(MAX_SEATS).nullable(),
+  note: z.string().nullable(),
+});
+
+const TABLES_OFF = "The group doesn't use tables at events.";
+
+const tableKind = async (tableId: number) =>
+  (
+    await db
+      .select({ night: schema.gameNight.night })
+      .from(schema.eventTable)
+      .innerJoin(schema.gameNight, eq(schema.gameNight.id, schema.eventTable.gameNightId))
+      .where(eq(schema.eventTable.id, tableId))
+  )[0]?.night;
+
+/** A table and its event, refusing one on an event that's canceled or over, or one someone can't see */
+async function tableFor(me: CurrentUser, tableId: number) {
+  if (!TABLES) throw new Error(TABLES_OFF);
+  const t = await db.query.eventTable.findFirst({ where: eq(schema.eventTable.id, tableId) });
+  const n = t && (await loadNight(t.gameNightId));
+  if (!t || !n || !seesNight(me, n.night)) throw new Error("That table is gone.");
+  if (n.cancelled) throw new Error("That event was canceled.");
+  if (n.past) throw new Error("That's been and gone.");
+  return { t, n };
+}
+
+/** Its host, whoever added it, or a member (who runs events) can change a table; anyone else only sits at it */
+function mayChangeTable(me: CurrentUser, t: { hostId: number | null; createdBy: string | null }) {
+  return me.access === "member" || t.createdBy === me.id || (t.hostId !== null && t.hostId === me.playerId);
+}
+
+async function readTable(input: z.infer<typeof TableInput>) {
+  const v = TableInput.parse(input);
+  const note = v.note?.trim().replace(/\s+/g, " ").slice(0, MAX_NOTE) || null;
+  // A game found on BGG that the site hasn't seen yet
+  const gameId = v.gameId === null ? null : await ensureGame(v.gameId, `BGG #${v.gameId}`);
+  return { gameId, startTime: v.startTime, seats: v.seats, note };
+}
+
+/**
+ * Add a table to an event: anyone going can, and runs it, sitting at it first. A member can set
+ * one up without going, for the people who are, and it has no host until someone takes it.
+ */
+export async function addTable(nightId: number, input: z.infer<typeof TableInput>): Promise<ActionResult> {
+  const me = await requireNight(await nightKind(nightId));
+  try {
+    if (!TABLES) throw new Error(TABLES_OFF);
+    const n = await loadNight(nightId);
+    if (!n) throw new Error("That event is gone.");
+    if (n.cancelled) throw new Error("That event was canceled.");
+    if (n.findingDate) throw new Error("Tables come once its date is set.");
+    if (n.past) throw new Error("That's been and gone.");
+    const playerId = await playerForUser(me);
+    const going = n.going.some((a) => a.playerId === playerId);
+    if (!going && me.access !== "member") throw new Error("Say you're going first.");
+    const v = await readTable(input);
+    // A game night's first table: the game locked in is a table too, with everyone going at it,
+    // since that's where they were all sitting. Whoever adds one moves to theirs below.
+    const locked = n.night === "core" && n.tables.length === 0 ? n.games.find((g) => g.chosen) : null;
+    if (locked && locked.game.id !== v.gameId && n.going.length) {
+      const [first] = await db.insert(schema.eventTable).values({ gameNightId: n.id, gameId: locked.game.id, createdBy: me.id }).returning({ id: schema.eventTable.id });
+      const now = Date.now();
+      // In the order they said they're going, so the seats fill as the event's did
+      await db.insert(schema.tableSeat).values(n.going.map((a, i) => ({ tableId: first.id, playerId: a.playerId, satAt: new Date(now + i) })));
+    }
+    const [t] = await db
+      .insert(schema.eventTable)
+      .values({ gameNightId: n.id, ...v, hostId: going ? playerId : null, createdBy: me.id })
+      .returning({ id: schema.eventTable.id });
+    if (going) {
+      // Running it means sitting at it, and not at another that's on at the same time
+      const now = await loadNight(n.id);
+      const added = now?.tables.find((x) => x.id === t.id);
+      await db.transaction(async (tx) => {
+        if (now && added) await leaveClashing(tx, now, added, playerId);
+        await tx.insert(schema.tableSeat).values({ tableId: t.id, playerId, satAt: new Date() });
+      });
+    }
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true, message: "Table added." };
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Take someone off the tables they're at that are on when `target` is */
+async function leaveClashing(tx: Tx, n: NonNullable<Awaited<ReturnType<typeof loadNight>>>, target: { id: number; start: string; minutes: number | null }, playerId: number) {
+  const timed = (x: { id: number; start: string; minutes: number | null }) => ({ ...x, start: new Date(x.start) });
+  const mine = n.tables.filter((x) => [...x.seated, ...x.waiting].some((s) => s.playerId === playerId));
+  const leaving = clashesWith(timed(target), mine.map(timed));
+  if (leaving.length === 0) return;
+  await tx.delete(schema.tableSeat).where(and(eq(schema.tableSeat.playerId, playerId), inArray(schema.tableSeat.tableId, leaving.map((x) => x.id))));
+  // Running a table means being at it: leaving it leaves it without a host
+  await tx.update(schema.eventTable).set({ hostId: null }).where(and(eq(schema.eventTable.hostId, playerId), inArray(schema.eventTable.id, leaving.map((x) => x.id))));
+}
+
+export async function updateTable(tableId: number, input: z.infer<typeof TableInput>): Promise<ActionResult> {
+  const me = await requireUser();
+  try {
+    const { t } = await tableFor(me, tableId);
+    if (!mayChangeTable(me, t)) throw new Error("Only its host can change it.");
+    await db.update(schema.eventTable).set(await readTable(input)).where(eq(schema.eventTable.id, t.id));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true, message: "Saved." };
+}
+
+/** Pick the game for a table that hasn't got one: from the recommendations for the people at it */
+export async function setTableGame(tableId: number, gameId: number): Promise<ActionResult> {
+  const me = await requireUser();
+  try {
+    const { t } = await tableFor(me, tableId);
+    if (!mayChangeTable(me, t)) throw new Error("Only its host can change it.");
+    const id = await ensureGame(z.number().int().positive().parse(gameId), `BGG #${gameId}`);
+    await db.update(schema.eventTable).set({ gameId: id }).where(eq(schema.eventTable.id, t.id));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** Take a table away; anything played at it stays played, at no table */
+export async function removeTable(tableId: number): Promise<ActionResult> {
+  const me = await requireUser();
+  try {
+    const { t } = await tableFor(me, tableId);
+    if (!mayChangeTable(me, t)) throw new Error("Only its host can take it away.");
+    await db.transaction(async (tx) => {
+      await tx.update(schema.play).set({ tableId: null }).where(eq(schema.play.tableId, t.id));
+      await tx.delete(schema.eventTable).where(eq(schema.eventTable.id, t.id));
+    });
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true, message: "Table taken away." };
+}
+
+/**
+ * Sit at a table, leaving any I'm at that's on at the same time. Someone who hasn't said they're
+ * going is going now, since sitting down is coming; past the table's seats, they wait for one.
+ */
+export async function sitAtTable(tableId: number): Promise<ActionResult> {
+  const me = await requireNight(await tableKind(tableId));
+  try {
+    const { t, n } = await tableFor(me, tableId);
+    const playerId = await playerForUser(me);
+    let night = n;
+    if (!n.going.some((a) => a.playerId === playerId)) {
+      const waiting = await waitingFor(n.id);
+      await saveRsvp({ nightId: n.id, playerId, status: "going", via: "site" });
+      syncNightPostLater(n.id, { join: playerId, waiting });
+      night = (await loadNight(n.id)) ?? n;
+      if (!night.going.some((a) => a.playerId === playerId)) {
+        refresh();
+        return { ok: false, error: "The event's full, so you're waiting for a seat there first." };
+      }
+    }
+    const target = night.tables.find((x) => x.id === t.id);
+    if (!target) throw new Error("That table is gone.");
+    // Taking a seat leaves a table on at the same time; waiting for one doesn't
+    const others = target.seated.filter((s) => s.playerId !== playerId).length;
+    const free = target.seats === null || others < target.seats;
+    await db.transaction(async (tx) => {
+      if (free) await leaveClashing(tx, night, target, playerId);
+      await tx.insert(schema.tableSeat).values({ tableId: t.id, playerId, satAt: new Date() }).onConflictDoNothing();
+    });
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** Get up from a table, or stop waiting for a seat at it; whoever ran it leaves it without a host */
+export async function leaveTable(tableId: number): Promise<ActionResult> {
+  const me = await requireNight(await tableKind(tableId));
+  try {
+    const { t } = await tableFor(me, tableId);
+    const playerId = await playerForUser(me);
+    await db.transaction(async (tx) => {
+      await tx.delete(schema.tableSeat).where(and(eq(schema.tableSeat.tableId, t.id), eq(schema.tableSeat.playerId, playerId)));
+      if (t.hostId === playerId) await tx.update(schema.eventTable).set({ hostId: null }).where(eq(schema.eventTable.id, t.id));
+    });
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** Host a table nobody's hosting, from a seat at it */
+export async function hostTable(tableId: number): Promise<ActionResult> {
+  const me = await requireNight(await tableKind(tableId));
+  try {
+    const { t, n } = await tableFor(me, tableId);
+    const playerId = await playerForUser(me);
+    if (t.hostId !== null) throw new Error("Someone's hosting it already.");
+    if (!n.tables.find((x) => x.id === t.id)?.seated.some((s) => s.playerId === playerId)) throw new Error("Sit at it first.");
+    await db.update(schema.eventTable).set({ hostId: playerId }).where(eq(schema.eventTable.id, t.id));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true };
 }
 
 /** Fill the discovery catalog now rather than waiting for the nightly sync. */

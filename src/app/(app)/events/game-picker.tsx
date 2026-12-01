@@ -5,7 +5,7 @@ import { Fragment, useDeferredValue, useMemo, useState, useTransition } from "re
 import { Check, Minus, Plus, Search, SlidersHorizontal } from "lucide-react";
 import clsx from "clsx";
 import type { MeepleColor, Night } from "@/db/enums";
-import { type ActionResult, addGameToNight, askToBring } from "@/app/actions";
+import { type ActionResult, addGameToNight, askToBring, setTableGame } from "@/app/actions";
 import { type NightGame, type NightInput, type NightOpinion, type Reason, scoreNight, sharedReasons } from "@/lib/night";
 import { BggMatches } from "@/components/bgg-search";
 import { GameCover, Meeple, buttonClass, playerRange, playtime } from "@/components/ui";
@@ -63,6 +63,8 @@ export function GamePicker(props: {
   today: string;
   /** How it works is the members' for now, so a casual account isn't sent there */
   explain?: boolean;
+  /** Picking for a table without a game, which I can change: each game can be what it plays */
+  tableId?: number;
 }) {
   const start = START[props.night];
   const [present, setPresent] = useState<Set<string>>(() => new Set(props.going?.memberIds ?? props.members.map((m) => m.id)));
@@ -302,7 +304,11 @@ export function GamePicker(props: {
                       {chips.length > 0 && <ReasonChips reasons={chips} quiet={shared.most} className="mt-1.5" />}
                     </div>
                   </div>
-                  <NightButton nightId={props.nightId} gameId={game.id} night={props.night} status={props.onNight[game.id]} owners={owners(g.ownerIds, names, present)} meId={props.meId} />
+                  {props.tableId ? (
+                    <PlayHereButton tableId={props.tableId} gameId={game.id} />
+                  ) : (
+                    <NightButton nightId={props.nightId} gameId={game.id} night={props.night} status={props.onNight[game.id]} owners={owners(g.ownerIds, names, present)} meId={props.meId} />
+                  )}
                 </li>
               );
             })}
@@ -445,6 +451,30 @@ function NightButton(props: { nightId: number; gameId: number; night: Night; sta
     );
   }
   return props.night === "core" ? <ProposeButton nightId={props.nightId} gameId={props.gameId} /> : <BringButton {...props} />;
+}
+
+/** Make it the game a table without one plays */
+function PlayHereButton({ tableId, gameId }: { tableId: number; gameId: number }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="flex shrink-0 flex-col items-end">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const res = await setTableGame(tableId, gameId);
+            setError(res.ok ? null : res.error);
+          })
+        }
+        className={buttonClass("secondary", "shrink-0 px-2.5 py-1.5 text-xs")}
+      >
+        {pending ? "Saving…" : "Play it here"}
+      </button>
+      {error && <span className="mt-1 max-w-32 text-right text-xs text-meeple-red">{error}</span>}
+    </span>
+  );
 }
 
 function ProposeButton({ nightId, gameId }: { nightId: number; gameId: number }) {

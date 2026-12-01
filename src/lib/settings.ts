@@ -85,6 +85,8 @@ const SETTINGS = {
   reminderHours: { schema: number(0, 72, 3, "int"), env: "NIGHT_REMINDER_HOURS" },
   // Newer than the settings page, so there's no environment variable to fall back to
   nightHours: { schema: number(0.5, 24, 3), env: () => null },
+  // Newer than the settings page: off until an admin turns it on
+  tables: { schema: flag, env: () => null },
   coreMinPeople: { schema: number(1, 50, 2, "int"), env: () => null },
   casualMinPeople: { schema: number(1, 50, 3, "int"), env: () => null },
   playsChannel: { schema: discordId("channel"), env: "DISCORD_PLAYS_CHANNEL_ID" },

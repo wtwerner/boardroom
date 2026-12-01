@@ -250,6 +250,11 @@ export const play = sqliteTable(
      * else their id, so it's one of the night's play ids and a new play goes last.
      */
     position: integer("position"),
+    /**
+     * The table it was played at, for an event with tables (event_table). Not a foreign key, which
+     * SQLite can't add with ON DELETE to a table that exists: one whose table is gone has none.
+     */
+    tableId: integer("table_id"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     ...timestamps,
   },
@@ -453,6 +458,51 @@ export const nightRsvp = sqliteTable(
     respondedAt: integer("responded_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.gameNightId, t.playerId] })],
+);
+
+/**
+ * A table at an event, for an event with more than one game on at once or through the day.
+ * An event with none is planned as one table, as it always was. Anyone going can add one.
+ */
+export const eventTable = sqliteTable(
+  "event_table",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    gameNightId: integer("game_night_id")
+      .notNull()
+      .references(() => gameNight.id, { onDelete: "cascade" }),
+    /** What it's playing; empty while the people at it decide */
+    gameId: integer("game_id").references(() => game.id, { onDelete: "set null" }),
+    /**
+     * When it starts, as a time of day in the group's time zone ("16:00") on the event's date, so it
+     * stays put when the event moves; empty when it starts with the event (tables.ts)
+     */
+    startTime: text("start_time"),
+    /** Seats; empty for the game's most players, or no limit without a game */
+    seats: integer("seats"),
+    /** Who's running it: bringing the game, teaching it, keeping it on time */
+    hostId: integer("host_id").references(() => player.id, { onDelete: "set null" }),
+    /** A line about it, like "Teaching, new players welcome" */
+    note: text("note"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("event_table_night_idx").on(t.gameNightId)],
+);
+
+/** Who's sitting at a table, in the order they sat: past its seats, they're waiting for one */
+export const tableSeat = sqliteTable(
+  "table_seat",
+  {
+    tableId: integer("table_id")
+      .notNull()
+      .references(() => eventTable.id, { onDelete: "cascade" }),
+    playerId: integer("player_id")
+      .notNull()
+      .references(() => player.id, { onDelete: "cascade" }),
+    satAt: integer("sat_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tableId, t.playerId] })],
 );
 
 export type PrepLink = { label: string; url: string };

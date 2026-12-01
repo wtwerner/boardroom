@@ -210,6 +210,12 @@ export async function setRsvp(input: { nightId: number; playerId: number; status
   if (n.findingDate) throw new Error("Its date isn't set yet. Say which dates work instead.");
   if (isPast(n)) throw new Error("That's been and gone.");
   const key = and(eq(schema.nightRsvp.gameNightId, n.id), eq(schema.nightRsvp.playerId, input.playerId));
+  // Not going anymore: they get up from the event's tables, and a table they ran has no host
+  if (input.status !== "going") {
+    const tables = db.select({ id: schema.eventTable.id }).from(schema.eventTable).where(eq(schema.eventTable.gameNightId, n.id));
+    await db.delete(schema.tableSeat).where(and(eq(schema.tableSeat.playerId, input.playerId), inArray(schema.tableSeat.tableId, tables)));
+    await db.update(schema.eventTable).set({ hostId: null }).where(and(eq(schema.eventTable.gameNightId, n.id), eq(schema.eventTable.hostId, input.playerId)));
+  }
   if (!input.status) {
     await db.delete(schema.nightRsvp).where(key);
     return n;

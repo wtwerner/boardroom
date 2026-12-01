@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
-import { CASUAL_NIGHT, DISCORD_BOT, MIN_PEOPLE, NIGHT_NAMES } from "@/config";
+import { CASUAL_NIGHT, DISCORD_BOT, MIN_PEOPLE, NIGHT_NAMES, TABLES } from "@/config";
 import { emailReady } from "@/lib/email";
 import { MUST_PLAY_LIMIT, SENTIMENTS } from "@/db/enums";
 import { PageHeader, Panel, Skeleton, TextLink } from "@/components/ui";
@@ -263,6 +263,26 @@ async function About() {
             )}
           </Part>
 
+          {TABLES && (
+            <Part id="tables" title="Tables">
+              <p>
+                When more people are coming than one game seats, an event can have tables: each one a game (or one to decide once people sit down), a
+                start time and a number of seats, which is the game&apos;s most players unless it&apos;s given another. Anyone going adds one with{" "}
+                <strong>Add a table</strong> and hosts it. An event without tables is planned as one table, the way it always was.
+              </p>
+              <p>
+                Seats go first come, first served. Once a table is full, anyone else who sits down waits, and when someone gets up, the first in line moves up.
+                You can&apos;t sit at two tables that are on at the same time: two tables clash when they start together, or when one starts before the
+                other&apos;s game is over (by BGG&apos;s longest playing time). Taking a seat at one takes you off the other; waiting for a seat doesn&apos;t, so
+                you keep yours until one opens. Saying you can&apos;t make it takes you off every table.
+              </p>
+              <p>
+                A table that hasn&apos;t picked its game gets its own recommendations, scored for the people sitting there, and anyone who can change the table
+                picks one with <strong>Play it here</strong>. While it&apos;s on, choose the table as you log a game, and its players are filled in.
+              </p>
+            </Part>
+          )}
+
           <Part id="dates" title="Picking a date">
             <p>
               An event can start with its date TBD and a few dates on offer. For each one you say <strong>Works</strong>, <strong>If I have to</strong> or{" "}
@@ -414,6 +434,12 @@ function CasualAbout({ casual }: { casual: string }) {
             bring it, answer for a friend they&apos;re bringing, or count others coming. <TextLink href="/shelf">Shelf</TextLink> has everyone&apos;s
             games; pick {casual}&apos;s regulars to see what could come.
           </p>
+          {TABLES && (
+            <p>
+              A big event can have tables, each with its own game, start time and seats. Anyone going can add one and host it. Sit at one with{" "}
+              <strong>Sit here</strong>; when it&apos;s full, you wait for a seat, and the first in line gets the next one that opens.
+            </p>
+          )}
           <p>
             After the event, log what was played on its page. {(DISCORD_BOT || emailReady()) && `The morning after, you get ${DISCORD_BOT ? "a message from the bot in Discord" : "an email"} with any games you played and haven't rated yet.`}
           </p>

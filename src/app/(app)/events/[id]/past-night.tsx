@@ -44,7 +44,35 @@ export function PastNight({ n, members, log }: { n: NightDetail; members: Member
 
       <PlayedSection n={n} log={log} />
 
-      {n.games.length > 0 && (
+      {n.tables.length > 0 ? (
+        <Section title="Tables">
+          <ul className="space-y-2">
+            {n.tables.map((t) => {
+              const played = t.game ? playedIds.has(t.game.id) : false;
+              return (
+                <li key={t.id} className="flex items-center gap-3 rounded-xl border border-line bg-card p-3">
+                  {t.game ? <GameCover src={t.game.thumbnail} name={t.game.name} size="sm" /> : <span aria-hidden className="size-10 shrink-0 rounded-md border border-dashed border-line" />}
+                  <span className="min-w-0 flex-1">
+                    {t.game ? (
+                      <Link href={`/games/${t.game.id}`} className="block font-semibold hover:underline">
+                        {t.game.name}
+                      </Link>
+                    ) : (
+                      <span className="block font-semibold">No game picked</span>
+                    )}
+                    <span className="block truncate text-xs text-slate">{[t.hostName && `Hosted by ${t.hostName}`, t.seated.map((s) => s.name).join(", ")].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  {t.game && (
+                    <span className={clsx("rounded-full px-2 py-0.5 text-xs font-medium", played ? "bg-meeple-green/15 text-ink" : "bg-line/60 text-slate")}>
+                      {played ? "✓ Played" : "Not played"}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Section>
+      ) : n.games.length > 0 && (
         <Section title={n.night === "core" ? "The plan" : "What was brought"}>
           <p className="mb-3 text-sm text-slate">{planSummary(n, playedIds)}</p>
           <ul className="space-y-2">
