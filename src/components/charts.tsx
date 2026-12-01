@@ -8,12 +8,18 @@ const NIGHT_FILL: Record<Night, string> = { core: "bg-night-core", casual: "bg-n
 
 export type ByNight = Record<Night, number>;
 
-/** Both series are always named, so color is never the only cue. A group with one kind of night has one series and no legend. */
-function NightLegend({ totals, unit }: { totals?: ByNight; unit?: string }) {
-  if (!CASUAL_NIGHT) return null;
+/**
+ * The kinds of night a chart splits by: both, once the group has a casual night, for someone who
+ * sees both. A casual account's charts have one series, so the core group's night is never named.
+ */
+const split = (nights?: readonly Night[]) => (nights ?? GROUP_NIGHTS).filter((n) => n === "core" || CASUAL_NIGHT);
+
+/** Both series are always named, so color is never the only cue. One kind of night has one series and no legend. */
+function NightLegend({ nights, totals, unit }: { nights: readonly Night[]; totals?: ByNight; unit?: string }) {
+  if (nights.length < 2) return null;
   return (
     <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate">
-      {GROUP_NIGHTS.map((n) => (
+      {nights.map((n) => (
         <li key={n} className="flex items-center gap-1.5">
           <span className={clsx("size-2.5 rounded-[3px]", NIGHT_FILL[n])} aria-hidden />
           {NIGHT_NAMES[n]}
@@ -33,7 +39,9 @@ function NightLegend({ totals, unit }: { totals?: ByNight; unit?: string }) {
  * Plays per month ("2025-11"), core nights stacked under casual ones; hover or focus a column for
  * both counts. Every other month is labeled, with the year on the first and wherever it changes.
  */
-export function MonthColumns({ data }: { data: ({ month: string } & ByNight)[] }) {
+export function MonthColumns({ data, nights: only }: { data: ({ month: string } & ByNight)[]; nights?: readonly Night[] }) {
+  const nights = split(only);
+  const both = nights.length > 1;
   const max = Math.max(1, ...data.map((d) => d.core + d.casual));
   const labeled = data.filter((_, i) => i % 2 === data.length % 2).map((d) => d.month);
   const axisLabel = (month: string) => {
@@ -44,7 +52,7 @@ export function MonthColumns({ data }: { data: ({ month: string } & ByNight)[] }
   const totals = { core: sum(data.map((d) => d.core)), casual: sum(data.map((d) => d.casual)) };
   return (
     <figure>
-      <NightLegend totals={totals} unit="plays" />
+      <NightLegend nights={nights} totals={totals} unit="plays" />
       <div className="flex h-36 items-end gap-[2px] border-b border-line" role="list">
         {data.map((d) => {
           const total = d.core + d.casual;
@@ -53,7 +61,7 @@ export function MonthColumns({ data }: { data: ({ month: string } & ByNight)[] }
               key={d.month}
               role="listitem"
               tabIndex={0}
-              aria-label={`${monthLabel(d.month, true)}: ${CASUAL_NIGHT ? byNight(d, ", ") : plays(total)}`}
+              aria-label={`${monthLabel(d.month, true)}: ${both ? byNight(d, ", ") : plays(total)}`}
               className="group relative flex h-full flex-1 flex-col justify-end outline-none"
             >
               {/* Casual on top, a 2px gap of card between the two */}
@@ -70,7 +78,7 @@ export function MonthColumns({ data }: { data: ({ month: string } & ByNight)[] }
               </div>
               <span className="pointer-events-none absolute -top-12 left-1/2 z-10 hidden -translate-x-1/2 rounded-md bg-ink px-2 py-1 text-xs whitespace-nowrap text-card group-hover:block group-focus-visible:block">
                 <span className="block font-semibold">{monthLabel(d.month, true)}</span>
-                {!total ? "No plays" : CASUAL_NIGHT ? byNight(d) : plays(total)}
+                {!total ? "No plays" : both ? byNight(d) : plays(total)}
               </span>
             </div>
           );
@@ -88,26 +96,28 @@ export function MonthColumns({ data }: { data: ({ month: string } & ByNight)[] }
 }
 
 /** One bar per person, core nights then casual nights, labeled directly with the total. */
-export function AttendanceBars({ rows }: { rows: ({ id: number; name: string; color: MeepleColor | null } & ByNight)[] }) {
+export function AttendanceBars({ rows, nights: only }: { rows: ({ id: number; name: string; color: MeepleColor | null } & ByNight)[]; nights?: readonly Night[] }) {
+  const nights = split(only);
+  const both = nights.length > 1;
   const max = Math.max(1, ...rows.map((r) => r.core + r.casual));
   return (
     <figure>
-      <NightLegend />
+      <NightLegend nights={nights} />
       <ul className="space-y-2.5">
         {rows.map((r) => {
           const total = r.core + r.casual;
           return (
             <li
               key={r.id}
-              aria-label={`${r.name}: ${CASUAL_NIGHT ? byNight(r, ", ") : `${total} ${total === 1 ? "event" : "events"}`}`}
+              aria-label={`${r.name}: ${both ? byNight(r, ", ") : `${total} ${total === 1 ? "event" : "events"}`}`}
               className="grid grid-cols-[minmax(0,7rem)_1fr_4.5rem] items-center gap-3 text-sm"
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <Meeple color={r.color} className="size-4" />
                 <span className="truncate">{r.name}</span>
               </span>
-              <span className="flex h-3 gap-[2px] rounded-r-[4px] bg-line/50" title={CASUAL_NIGHT ? byNight(r, ", ") : undefined}>
-                {GROUP_NIGHTS.map((n) =>
+              <span className="flex h-3 gap-[2px] rounded-r-[4px] bg-line/50" title={both ? byNight(r, ", ") : undefined}>
+                {nights.map((n) =>
                   r[n] ? (
                     <span
                       key={n}
@@ -132,3 +142,25 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 /** "Strategy night 3 · Casual night 1": each night by its name, so the counts never need a plural */
 const byNight = (n: ByNight, sep = " · ") => GROUP_NIGHTS.map((k) => `${NIGHT_NAMES[k]} ${n[k]}`).join(sep);
 const plays = (n: number) => `${n} ${n === 1 ? "play" : "plays"}`;
+
+/** A headline number, split by kind of night when someone sees both */
+export function Stat({ label, value, split: by, nights: only }: { label: string; value: number; split?: ByNight; nights?: readonly Night[] }) {
+  const nights = split(only);
+  return (
+    <div className="bg-card px-4 py-3">
+      <dt className="text-sm text-slate">{label}</dt>
+      <dd className="font-display tabular mt-0.5 text-3xl">{value}</dd>
+      {by && nights.length > 1 && (
+        <dd className="tabular mt-1 flex flex-wrap gap-x-2.5 text-xs text-slate">
+          {nights.map((n) => (
+            <span key={n} className="flex items-center gap-1" title={NIGHT_NAMES[n]}>
+              <span className={clsx("size-2 rounded-[2px]", NIGHT_FILL[n])} aria-hidden />
+              <span className="sr-only">{NIGHT_NAMES[n]}</span>
+              {by[n]}
+            </span>
+          ))}
+        </dd>
+      )}
+    </div>
+  );
+}

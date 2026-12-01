@@ -297,7 +297,7 @@ async function About() {
               <Facts
                 rows={[
                   ["Counts both kinds", `What you've played (so it's yours to rate and rank), clearing your votes when you play a game, and the shelf's play counts.`],
-                  ["Home", `Its year so far counts both kinds, split by color: green for ${core}, gold for ${casual}. Last time is the latest of either kind.`],
+                  ["Home and Stats", `Their numbers count both kinds, split by color: green for ${core}, gold for ${casual}. Home's last time is the latest of either kind.`],
                   [
                     "Switches between them",
                     `Past events and Discover's group picks. Discover's best bets for each kind of event show its kind of game, at its usual table size: ${heavy} (weight ${HEAVY_WEIGHT} and up) for ${core}, ${light} for ${casual}, no heavier than 4 in 5 of the games it has played.`,

@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { ArrowRight, BookOpen, CalendarCheck, CalendarDays, ListChecks, ListOrdered, type LucideIcon, Puzzle, UserPlus } from "lucide-react";
 import { CASUAL_NIGHT, DEMO, NIGHT_NAMES, PASSWORD_SIGN_IN, SITE_NAME, TIME_ZONE } from "@/config";
 import { canPostToDiscord, postsNights } from "@/lib/discord";
-import { MonthColumns } from "@/components/charts";
+import { MonthColumns, Stat } from "@/components/charts";
 import type { MeepleColor, Night, RsvpStatus, Tier } from "@/db/enums";
 import { DateBadge, NightRow, NightTitle, NightWhen, OnNow, isOn, nightName } from "@/components/night-row";
 import { RsvpButtons } from "@/components/rsvp-buttons";
@@ -477,7 +477,7 @@ async function LastTime({ last, title = "Last time" }: { last: NonNullable<Await
 function ThisYear({ stats, months }: { stats: Awaited<ReturnType<typeof getHeadlineStats>>; months: Awaited<ReturnType<typeof getPlaysByMonth>> }) {
   const y = stats.thisYear;
   return (
-    <Section title={`${stats.year} so far`}>
+    <Section title={`${stats.year} so far`} action={<TextLink href="/stats">All stats</TextLink>}>
       <dl className="mb-6 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-line bg-line">
         <Stat label="Plays" value={y.plays} split={{ core: y.core, casual: y.casual }} />
         <Stat label="Events" value={y.coreNights + y.casualNights} split={{ core: y.coreNights, casual: y.casualNights }} />
@@ -598,29 +598,6 @@ async function CasualHome({ me }: { me: CurrentUser }) {
 }
 
 /** A headline number, with how it splits between the two kinds of night when the group has two */
-function Stat({ label, value, split }: { label: string; value: number; split?: { core: number; casual: number } }) {
-  return (
-    <div className="bg-card px-4 py-3">
-      <dt className="text-sm text-slate">{label}</dt>
-      <dd className="font-display tabular mt-0.5 text-3xl">{value}</dd>
-      {split && CASUAL_NIGHT && (
-        <dd className="tabular mt-1 flex flex-wrap gap-x-2.5 text-xs text-slate">
-          <span className="flex items-center gap-1" title={NIGHT_NAMES.core}>
-            <span className="size-2 rounded-[2px] bg-night-core" aria-hidden />
-            <span className="sr-only">{NIGHT_NAMES.core}</span>
-            {split.core}
-          </span>
-          <span className="flex items-center gap-1" title={NIGHT_NAMES.casual}>
-            <span className="size-2 rounded-[2px] bg-night-casual" aria-hidden />
-            <span className="sr-only">{NIGHT_NAMES.casual}</span>
-            {split.casual}
-          </span>
-        </dd>
-      )}
-    </div>
-  );
-}
-
 function GameRow({ id, name, thumb, meta, lead, tag }: { id: number; name: string; thumb: string | null; meta?: string; lead?: ReactNode; tag?: ReactNode }) {
   return (
     <li>

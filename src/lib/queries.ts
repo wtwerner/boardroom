@@ -217,6 +217,48 @@ export async function getPlaysByMonth() {
   });
 }
 
+/**
+ * Every play on these kinds of night, oldest first, as Stats counts them, with the games and the
+ * players they name. An unmatched play counts as its own game, by the name it was logged under.
+ */
+export async function getStatPlays(nights: Night[]) {
+  const [rows, seats, people] = await Promise.all([
+    db
+      .select({
+        id: play.id,
+        date: play.playedOn,
+        night: play.night,
+        gameId: play.gameId,
+        gameName: play.gameName,
+        name: game.name,
+        thumbnail: game.thumbnail,
+        image: game.image,
+        weight: game.weight,
+        tier: game.tier,
+      })
+      .from(play)
+      .leftJoin(game, eq(game.id, play.gameId))
+      .where(inArray(play.night, nights))
+      .orderBy(play.playedOn, play.id),
+    db
+      .select({ playId: playPlayer.playId, playerId: playPlayer.playerId })
+      .from(playPlayer)
+      .innerJoin(play, eq(play.id, playPlayer.playId))
+      .where(inArray(play.night, nights)),
+    db.select({ id: player.id, name: player.name, color: player.color, userId: player.userId }).from(player),
+  ]);
+  const seated = new Map<number, number[]>();
+  for (const s of seats) seated.set(s.playId, [...(seated.get(s.playId) ?? []), s.playerId]);
+  const games = new Map<string, { id: number | null; name: string; thumbnail: string | null; image: string | null; weight: number | null }>();
+  const plays = rows.map((r) => {
+    const key = r.gameId ? String(r.gameId) : `?${r.gameName.trim().toLowerCase()}`;
+    if (!games.has(key)) games.set(key, { id: r.gameId, name: r.name ?? r.gameName, thumbnail: r.thumbnail, image: r.image, weight: r.weight });
+    const heavy = r.gameId !== null && gameTier({ weight: r.weight, tier: r.tier }) === "heavy";
+    return { date: r.date, night: r.night, game: key, weight: r.weight, heavy, players: seated.get(r.id) ?? [] };
+  });
+  return { plays, games, players: new Map(people.map((p) => [p.id, p])) };
+}
+
 // ---------------------------------------------------------------------------
 // Shelf
 // ---------------------------------------------------------------------------
