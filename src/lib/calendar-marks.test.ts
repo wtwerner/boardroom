@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type MarkNight, calendarMarks } from "./calendar-marks";
 
 const night = (over: Partial<MarkNight>): MarkNight => ({
-  id: 1, night: "core", title: "Game night", date: "2026-12-04", time: "19:00", fromPlays: false, cancelled: false, repeat: null, nextId: null, ...over,
+  id: 1, night: "core", title: "Game night", date: "2026-12-04", time: "19:00", fromPlays: false, cancelled: false, rule: null, slot: null, repeatIndex: 1, repeatChanges: {}, nextId: null, ...over,
 });
 
 describe("calendarMarks", () => {
@@ -16,13 +16,13 @@ describe("calendarMarks", () => {
   });
 
   it("draws a repeating event's next dates from the latest of the series, linking to it", () => {
-    const marks = calendarMarks({ today: "2026-12-01", polls: [], nights: [night({ id: 5, repeat: "weekly" })] });
+    const marks = calendarMarks({ today: "2026-12-01", polls: [], nights: [night({ id: 5, rule: { every: 1, unit: "week" } })] });
     const repeats = marks.filter((m) => m.kind === "repeat");
     expect(repeats.slice(0, 2).map((m) => m.date)).toEqual(["2026-12-11", "2026-12-18"]);
     expect(repeats.length).toBe(8);
     expect(repeats.every((m) => m.href === "/events/5")).toBe(true);
     // One that's already made its next one draws nothing
-    expect(calendarMarks({ today: "2026-12-01", polls: [], nights: [night({ repeat: "weekly", nextId: 6 })] }).filter((m) => m.kind === "repeat")).toEqual([]);
+    expect(calendarMarks({ today: "2026-12-01", polls: [], nights: [night({ rule: { every: 1, unit: "week" }, nextId: 6 })] }).filter((m) => m.kind === "repeat")).toEqual([]);
   });
 
   it("marks the dates on offer that haven't gone by", () => {

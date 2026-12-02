@@ -147,7 +147,9 @@ export function EventCalendar({ today, marks, nightNames }: { today: string; mar
                     {x.time && <span className="tabular text-slate">{x.time} · </span>}
                     {x.title}
                   </span>
-                  {(x.cancelled || KIND_LABEL[x.kind]) && <span className="shrink-0 text-xs text-slate">{x.cancelled ? "Canceled" : KIND_LABEL[x.kind]}</span>}
+                  {(x.cancelled || KIND_LABEL[x.kind]) && (
+                    <span className="shrink-0 text-xs text-slate">{x.change === "skipped" ? "Skipped" : x.change === "moved" ? "Moved here" : x.cancelled ? "Canceled" : KIND_LABEL[x.kind]}</span>
+                  )}
                 </Link>
               </li>
             ))}

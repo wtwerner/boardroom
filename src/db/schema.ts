@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { RepeatChanges, RepeatRule } from "@/lib/repeat";
 import {
   integer,
   primaryKey,
@@ -437,8 +438,16 @@ export const gameNight = sqliteTable(
     endedAt: integer("ended_at", { mode: "timestamp_ms" }),
     /** A copy of its log post (what was played) in its thread (log-post.ts) */
     logCopyId: text("log_copy_id"),
-    /** It repeats: once it's over, the next one is made (repeat.ts), and it keeps repeating */
+    /** It repeats: once it's over, the next one is made (repeat.ts). The kind before custom rules, kept in step for older code */
     repeat: text("repeat", { enum: REPEATS }),
+    /** How it repeats (repeat.ts RepeatRule); empty, it's `repeat`'s rule, or it doesn't */
+    repeatRule: text("repeat_rule", { mode: "json" }).$type<RepeatRule>(),
+    /** Its place in its series, when it was moved from there: the next one follows the series, not the move */
+    slotDate: text("slot_date"),
+    /** Which of its series it is (1 for the first), for a series that ends after a number of events */
+    repeatIndex: integer("repeat_index"),
+    /** Dates further on in its series that were skipped or moved, carried to the next one */
+    repeatChanges: text("repeat_changes", { mode: "json" }).$type<RepeatChanges>(),
     /** The event made as its next one, so it's made once */
     nextId: integer("next_id"),
     ...timestamps,

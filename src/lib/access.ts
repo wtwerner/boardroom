@@ -142,11 +142,11 @@ export function capabilities(
     { area: "Events", what: "Add the suggested tables, sitting everyone at theirs", admin: "yes", member: "yes", casual: "no", actions: ["addSuggestedTables"] },
     {
       area: "Events",
-      what: "Make, edit, date, call off or delete events, and lock in the game",
+      what: "Make, edit, date, call off or delete events, skip or move ones ahead in a series, and lock in the game",
       admin: "yes",
       member: "yes",
       casual: "no",
-      actions: ["addNight", "updateNight", "updateNightDetails", "deleteNight", "cancelEvent", "reopenEvent", "startPoll", "findNewDate", "setNightDate", "nudgeForDates", "callOffPoll", "reopenPoll", "choosePlan"],
+      actions: ["addNight", "updateNight", "updateNightDetails", "deleteNight", "cancelEvent", "reopenEvent", "startPoll", "findNewDate", "setNightDate", "nudgeForDates", "callOffPoll", "reopenPoll", "choosePlan", "changeSeriesDate"],
     },
     { area: "Plays", what: wins ? "Log plays and say who won" : "Log plays", admin: "yes", member: "yes", casual: "casual", actions: ["logPlay", "endNight", "setPlayResult"] },
     { area: "Plays", what: "Edit or delete plays", admin: "yes", member: "yes", casual: "own", actions: ["updatePlay", "deletePlay", "movePlay"] },

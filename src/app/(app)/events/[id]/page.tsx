@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import clsx from "clsx";
 import { ArrowLeft, CalendarPlus, Clock, ExternalLink, MapPin, Repeat } from "lucide-react";
-import { repeatLabel } from "@/lib/repeat";
+import { ruleLabel } from "@/lib/repeat";
+import { SeriesDates } from "./series-dates";
 import { DEMO, GROUP_NIGHTS, NIGHT_NAMES, NIGHT_TITLES, TABLES, TIME_ZONE, TRACK_WINS } from "@/config";
 import { db, schema } from "@/db";
 import { DateBadge, NightTag, NightWhen, OnNow, isOn, nightName } from "@/components/night-row";
@@ -603,7 +604,7 @@ function NightHeader({
           {nightName(n) !== NIGHT_NAMES[n.night] && <NightTag night={n.night} />}
           {n.cancelled && <span className="rounded-full bg-meeple-red/12 px-2 py-0.5 text-xs font-medium">Canceled</span>}
         </div>
-        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate">
           <span className="inline-flex items-center gap-1.5">
             <Clock className="size-4 shrink-0" aria-hidden />
             {n.findingDate ? (
@@ -626,13 +627,15 @@ function NightHeader({
               {n.location}
             </span>
           )}
-          {n.repeat && n.date && !n.past && (
+          {n.rule && n.slot && !n.past && n.nextId === null && !n.findingDate ? (
+            <SeriesDates id={n.id} rule={n.rule} slot={n.slot} index={n.repeatIndex ?? 1} time={when.clock} changes={n.repeatChanges ?? {}} canChange={!limited} />
+          ) : n.rule && n.slot && !n.past && (n.nextId === null || n.nextId > 0) && (
             <span className="inline-flex items-center gap-1.5">
               <Repeat className="size-4 shrink-0" aria-hidden />
-              {repeatLabel(n.repeat, n.date)}
+              {ruleLabel(n.rule, n.slot)}
             </span>
           )}
-        </p>
+        </div>
       </div>
       {/* Phones: a row of their own under the name when there's more than the ⋯ */}
       <div className={clsx("flex max-w-full shrink-0 flex-wrap items-center gap-3", (addToCalendar || (n.posted && n.url)) && "max-sm:basis-full")}>
@@ -649,7 +652,7 @@ function NightHeader({
         {(!n.cancelled || n.findingDate) && !limited && (
           <NightActions
             id={n.id}
-            initial={{ night: n.night, title: n.title, date: when.date, time: when.clock, location: n.location ?? "", capacity: n.capacity, repeat: n.repeat }}
+            initial={{ night: n.night, title: n.title, date: when.date, time: when.clock, location: n.location ?? "", capacity: n.capacity, rule: n.rule, slot: n.slot }}
             findingDate={n.findingDate ? { named: n.named, decideBy: decideBy ?? "" } : null}
             canDelete={n.plays.length === 0}
             canCancel={!n.findingDate && !n.cancelled && !n.started}
