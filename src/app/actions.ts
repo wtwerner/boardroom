@@ -20,6 +20,7 @@ import { refreshCatalog } from "@/lib/catalog";
 import { type SeatNight, getGameTiers, getPlayerNights } from "@/lib/queries";
 import { loadNight, nightsVersion } from "@/lib/events";
 import { MAX_NOTE, MAX_SEATS, clashesWith } from "@/lib/tables";
+import { MAX_TABLES } from "@/lib/split-tables";
 import { replaceTier } from "@/lib/tier";
 import { type CurrentUser, PREVIEW_COOKIE, requireAdmin, requireMember, requireUser, seesNight } from "@/lib/session";
 import { SETTING_KEYS, type SettingKey, checkSettings } from "@/lib/settings";
@@ -1872,6 +1873,48 @@ export async function updateTable(tableId: number, input: z.infer<typeof TableIn
   }
   refresh();
   return { ok: true, message: "Saved." };
+}
+
+const SuggestedTables = z
+  .array(z.object({ gameId: z.number().int().positive(), playerIds: z.array(z.number().int().positive()).min(1).max(MAX_SEATS), hostId: z.number().int().positive().nullable() }))
+  .min(1)
+  .max(MAX_TABLES);
+
+/**
+ * Add the tables suggested for the people going who aren't at one yet, each with its game, and sit
+ * them there. Seating other people is running the event, so it's the members'; anyone can move after.
+ */
+export async function addSuggestedTables(nightId: number, input: z.infer<typeof SuggestedTables>): Promise<ActionResult> {
+  const me = await requireMember();
+  try {
+    if (!TABLES) throw new Error(TABLES_OFF);
+    const tables = SuggestedTables.parse(input);
+    const n = await loadNight(nightId);
+    if (!n) throw new Error("That event is gone.");
+    if (n.cancelled || n.findingDate || n.past) throw new Error("That event can't have tables now.");
+    // Only people going who aren't at a table: anyone who's sat down since keeps their seat
+    const going = new Set(n.going.map((a) => a.playerId));
+    const seated = new Set(n.tables.flatMap((t) => [...t.seated, ...t.waiting].map((s) => s.playerId)));
+    const now = Date.now();
+    let order = 0;
+    await db.transaction(async (tx) => {
+      for (const t of tables) {
+        const who = t.playerIds.filter((id) => going.has(id) && !seated.has(id));
+        if (!who.length) continue;
+        const [row] = await tx
+          .insert(schema.eventTable)
+          .values({ gameNightId: n.id, gameId: t.gameId, hostId: t.hostId && who.includes(t.hostId) ? t.hostId : null, createdBy: me.id })
+          .returning({ id: schema.eventTable.id });
+        await tx.insert(schema.tableSeat).values(who.map((playerId) => ({ tableId: row.id, playerId, satAt: new Date(now + order++) })));
+        for (const id of who) seated.add(id);
+      }
+    });
+    syncNightPostLater(n.id);
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true, message: "Tables added." };
 }
 
 /** Pick the game for a table that hasn't got one: from the recommendations for the people at it */
