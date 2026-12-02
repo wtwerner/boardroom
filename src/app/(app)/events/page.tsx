@@ -12,7 +12,9 @@ import { LiveRefresh } from "@/components/live-refresh";
 import { nightsFor, requireUser, seesNight } from "@/lib/session";
 import { getAllGamesForPicker, getMembers, getReviewQueue, getWhichQueue } from "@/lib/queries";
 import { canPostToDiscord, commandName, postsNights } from "@/lib/discord";
-import { type NightDetail, getPastNights, getUpcomingNights, loadNight } from "@/lib/events";
+import { type NightDetail, getCalendarNights, getPastNights, getUpcomingNights, loadNight } from "@/lib/events";
+import { calendarMarks } from "@/lib/calendar-marks";
+import { EventCalendar } from "@/components/event-calendar";
 import { hasBggToken } from "@/lib/bgg";
 import { inSentence } from "@/lib/text";
 import { lastSyncedAt } from "@/lib/sync";
@@ -111,13 +113,18 @@ async function Agenda() {
   const me = await requireUser();
   const member = me.access === "member";
   const mine = <T extends { night: Night }>(rows: T[]) => rows.filter((r) => seesNight(me, r.night));
-  const [nights, members, polls, calledOff, calendar, times] = await Promise.all([
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: TIME_ZONE });
+  // The calendar goes back a couple of months, from the 1st
+  const [ty, tm] = today.split("-").map(Number);
+  const calendarFrom = new Date(Date.UTC(ty, tm - 3, 1));
+  const [nights, members, polls, calledOff, calendar, times, calendarNights] = await Promise.all([
     getUpcomingNights().then(mine),
     getMembers(member ? "core" : "casual"),
     findingPolls().then(mine),
     member ? findingPolls({ cancelled: true }) : [],
     calendarSetup(),
     usualTimes(),
+    getCalendarNights(calendarFrom, nightsFor(me)),
   ]);
   const setup = { nights: nightsFor(me), names: NIGHT_NAMES, titles: NIGHT_TITLES, discord: nightsFor(me).some(postsNights) };
   const colors = Object.fromEntries(members.map((m) => [m.id, m.color]));
@@ -128,6 +135,23 @@ async function Agenda() {
   const inSight = finding.flatMap(({ poll, night }) => (night ? [{ poll, night }] : []));
   const pollViews = await Promise.all(inSight.map(({ poll, night }) => pollView(poll, night)));
   const offNights = await Promise.all(calledOff.map((p) => loadNight(p.nightId)));
+
+  const day = (iso: string) => ({
+    date: new Date(iso).toLocaleDateString("en-CA", { timeZone: TIME_ZONE }),
+    time: new Date(iso).toLocaleTimeString("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+  });
+  const marks = calendarMarks({
+    today,
+    nights: calendarNights,
+    polls: inSight.map(({ poll, night }) => ({ nightId: poll.nightId, night: poll.night, title: night.title, dates: poll.dates.filter((d) => !d.fellThrough).map((d) => day(d.startsAt)) })),
+  });
+  // A key for the colors, when there's more than one kind of night to tell apart
+  const shownNights = nightsFor(me);
+  const calendarView = (
+    <Panel className="p-4">
+      <EventCalendar today={today} marks={marks} nightNames={shownNights.length > 1 ? Object.fromEntries(shownNights.map((k) => [k, NIGHT_NAMES[k]])) : null} />
+    </Panel>
+  );
 
   const on = nights.filter(isOn);
   const upcoming = nights.filter((n) => !isOn(n));
@@ -142,7 +166,10 @@ async function Agenda() {
   );
 
   return (
-    <div className="space-y-12">
+    // Wide screens: the calendar beside the list, staying in view; phones: its week above the list
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-10">
+      <aside className="lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1">{calendarView}</aside>
+    <div className="min-w-0 space-y-12 lg:col-start-1 lg:row-start-1">
       <LiveRefresh />
       {on.length > 0 && <Section title="Happening now">{list(on)}</Section>}
 
@@ -183,6 +210,7 @@ async function Agenda() {
           </div>
         )}
       </Section>
+    </div>
     </div>
   );
 }
