@@ -12,6 +12,7 @@ import { ActionMenu } from "@/components/menu";
 import { Sheet, SheetButton } from "@/components/sheet";
 import { Face, GameCover, buttonClass, playerRange, playtime } from "@/components/ui";
 import { GameField } from "../game-field";
+import { andList } from "@/lib/text";
 
 export type TableView = EventTable & {
   /** Its start ("4:00 PM") when the event's tables don't all start with it */
@@ -20,6 +21,10 @@ export type TableView = EventTable & {
   leaves: string[];
   /** I can change it or take it away: I run it or added it, or I'm a member */
   canChange: boolean;
+  /** Who sitting there has played its game most, when they could teach it */
+  knows: { name: string; plays: number } | null;
+  /** Who sitting there has never played it */
+  newTo: string[];
   /** It starts before I get there, or after I've gone, by the times I gave */
   misses: "before" | "after" | null;
 };
@@ -164,6 +169,7 @@ function TableRow({ t, myPlayerId, people, form }: { t: TableView; myPlayerId: n
             {[g && playerRange(g.minPlayers, g.maxPlayers), g && playtime(g.minPlaytime, g.maxPlaytime), t.hostName ? `Hosted by ${t.hostName}` : "No host yet"].filter(Boolean).join(" · ")}
           </p>
           {t.note && <p className="text-sm">{t.note}</p>}
+          {g && t.seated.length > 0 && <Knowhow t={t} />}
         </div>
       </div>
 
@@ -228,6 +234,14 @@ function TableRow({ t, myPlayerId, people, form }: { t: TableView; myPlayerId: n
       </Sheet>
     </li>
   );
+}
+
+/** Who can teach it, and whose first time it is, so a newcomer can pick a table where someone knows the game */
+function Knowhow({ t }: { t: TableView }) {
+  const firstTime = t.newTo.length ? `First time for ${andList(t.newTo)}` : null;
+  if (t.knows) return <p className="text-sm text-slate">{[`${t.knows.name} knows it (${t.knows.plays} plays)`, firstTime].filter(Boolean).join(" · ")}</p>;
+  if (t.newTo.length === t.seated.length) return <p className="text-sm text-slate">Nobody here has played it yet</p>;
+  return firstTime && <p className="text-sm text-slate">{firstTime}</p>;
 }
 
 /** Who's sitting, then a ring for each seat still open (a few, then a count) */
