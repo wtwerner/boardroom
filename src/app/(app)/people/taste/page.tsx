@@ -57,8 +57,7 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
           <AlikeGrid people={counted} pairs={i.pairs} />
         </Section>
 
-        <Section title="Weight">
-          <p className="mb-3 text-sm text-slate">How each of you rates games by how heavy they are: above the dashed line, more than your usual.</p>
+        <Section title="Ratings by weight">
           <WeightChart people={counted} curves={counted.map((x) => ({ userId: x.id, ...(i.people[x.id]?.weight ?? { curve: [], sweetSpot: null }) }))} />
         </Section>
       </div>

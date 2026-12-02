@@ -105,7 +105,7 @@ export function WeightChart({ people, curves }: { people: Person[]; curves: Curv
   if (!shown.length) return <Empty>Not enough rated games with a BGG weight yet.</Empty>;
   const W = 460;
   const H = 230;
-  const pad = { l: 40, r: 64, t: 12, b: 46 };
+  const pad = { l: 92, r: 64, t: 12, b: 46 };
   const extent = Math.max(0.6, ...shown.flatMap((c) => c.curve.map((p) => Math.abs(p.mean))));
   const x = (w: number) => pad.l + ((w - 1) / 4) * (W - pad.l - pad.r);
   const y = (z: number) => pad.t + ((extent - z) / (2 * extent)) * (H - pad.t - pad.b);
@@ -135,13 +135,13 @@ export function WeightChart({ people, curves }: { people: Person[]; curves: Curv
         </text>
         <line x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} className="stroke-slate/60" strokeDasharray="4 3" strokeWidth={1} />
         <text x={pad.l - 6} y={y(0) + 4} textAnchor="end" className="fill-slate text-[12px]">
-          usual
+          Their average
         </text>
         <text x={pad.l - 6} y={pad.t + 8} textAnchor="end" className="fill-slate text-[12px]">
-          more
+          Rated higher
         </text>
         <text x={pad.l - 6} y={H - pad.b} textAnchor="end" className="fill-slate text-[12px]">
-          less
+          Rated lower
         </text>
         {shown.map((c) => {
           const name = person(c.userId)?.name ?? "";
@@ -153,7 +153,7 @@ export function WeightChart({ people, curves }: { people: Person[]; curves: Curv
               {c.curve.map((p) => (
                 // Hover targets bigger than the line: each step names who, the weight, and how much it rests on
                 <circle key={p.weight} cx={x(p.weight)} cy={y(p.mean)} r={7} className="fill-transparent">
-                  <title>{`${name}, weight ${p.weight}: ${p.mean >= 0 ? "above" : "below"} their usual, from about ${Math.round(p.games)} games`}</title>
+                  <title>{`${name}, weight ${p.weight}: ${p.mean >= 0 ? "above" : "below"} their average, from about ${Math.round(p.games)} games`}</title>
                 </circle>
               ))}
               {spot && <circle cx={x(spot.weight)} cy={y(spot.mean)} r={4.5} fill={stroke(c.userId)} className="stroke-card" strokeWidth={2} />}
@@ -204,7 +204,7 @@ export function WeightChart({ people, curves }: { people: Person[]; curves: Curv
             ))}
           </tbody>
         </table>
-        <p className="mt-1">Steps above (+) or below (−) their usual game, smoothed over games near that weight.</p>
+        <p className="mt-1">Steps above (+) or below (−) their average rating, smoothed over games near that weight.</p>
       </details>
     </figure>
   );
