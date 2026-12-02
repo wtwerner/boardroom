@@ -14,7 +14,7 @@ import { MIN_EVIDENCE, getTasteInsights } from "@/lib/recommend";
 import { nightsFor, requireUser } from "@/lib/session";
 import { type StatEvent, type StatPlay, buildStats, yearRows } from "@/lib/play-stats";
 import { TIER_LABEL } from "@/lib/tier";
-import { MIN_CONTESTS, againstEvenOdds, bestGames, togetherRecord, winRecords, winStreak } from "@/lib/wins";
+import { MIN_CONTESTS, type WinRecord, bestGames, togetherRecord, winRecords, winStreak } from "@/lib/wins";
 
 export const metadata: Metadata = { title: "Stats" };
 
@@ -322,10 +322,8 @@ function People({ people, players, games, nights }: { people: ReturnType<typeof 
   );
 }
 
-/** "8", "8.5" */
-
 /**
- * Who wins, for a group that tracks it: each person's wins against a fair share of them (wins.ts),
+ * Who wins, for a group that tracks it: each person's wins against even odds (wins.ts),
  * the games they win most, the longest run of wins and how the table does at co-op games.
  */
 function WhoWins({ plays, players, games }: { plays: StatPlay[]; players: Players; games: Games }) {
@@ -353,50 +351,93 @@ function WhoWins({ plays, players, games }: { plays: StatPlay[]; players: Player
       ) : (
         <div className="space-y-4">
           {tiles.length > 0 && <dl className={clsx("grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3", FILL_ROW)}>{tiles}</dl>}
-          {records.length > 0 && (
-            <>
-              <ShowMore first={8} listClassName="grid gap-x-10 gap-y-4 lg:grid-cols-2">
-                {records.map((r) => {
-                  const who = players.get(r.id)!;
-                  const [best] = bestGames(plays, r.id);
-                  return (
-                    <li key={r.id} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <Meeple color={who.color} className="size-4 shrink-0" />
-                        {who.userId ? (
-                          <Link href={`/people/${who.userId}`} className="truncate font-medium hover:underline">
-                            {who.name}
-                          </Link>
-                        ) : (
-                          <span className="truncate font-medium">{who.name}</span>
-                        )}
-                      </span>
-                      {/* Wins out of their games, with a mark at even odds */}
-                      <span className="relative h-3 rounded-[4px] bg-line/60" aria-hidden title={`${r.wins} won · the line is even odds`}>
-                        <span className="absolute inset-y-0 left-0 rounded-[4px] bg-meeple-yellow" style={{ width: `${(r.wins / r.contests) * 100}%` }} />
-                        <span className="absolute -inset-y-0.5 w-0.5 rounded-full bg-ink" style={{ left: `${(r.fair / r.contests) * 100}%` }} />
-                      </span>
-                      <span className="tabular text-right">
-                        <span className="font-semibold">{r.wins}</span> <span className="text-slate">{r.wins === 1 ? "win" : "wins"}</span>
-                      </span>
-                      <span className="col-span-3 text-xs text-slate sm:col-span-2 sm:col-start-2">
-                        of {count(r.contests, "game")} · {againstEvenOdds(r.wins, r.fair)}
-                        {best && (
-                          <>
-                            {" · best at "}
-                            {gameLink(best.game)} ({best.wins} of {best.contests})
-                          </>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ShowMore>
-            </>
-          )}
+          {records.length > 0 && <WinTable records={records} plays={plays} players={players} gameLink={gameLink} />}
         </div>
       )}
     </Section>
+  );
+}
+
+/**
+ * Each person's wins against even odds, as one table ranked by it: a bar either side of a shared
+ * middle line (even odds), on one scale, so the rows compare at a glance. The count of wins and
+ * games sits beside it, and the game each wins most.
+ */
+function WinTable({ records, plays, players, gameLink }: { records: WinRecord[]; plays: StatPlay[]; players: Players; gameLink: (key: string) => ReactNode }) {
+  const diff = (r: WinRecord) => r.wins - r.fair;
+  // The scale: the furthest anyone is from even odds, so the bars share it
+  const most = Math.max(1, ...records.map((r) => Math.abs(diff(r))));
+  const signed = (d: number) => (Math.abs(d) < 0.5 ? "0" : `${d > 0 ? "+" : "−"}${Math.round(Math.abs(d))}`);
+  return (
+    <Panel className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-line text-xs text-slate">
+            <th className="py-2.5 pl-4 text-left font-medium">Player</th>
+            <th className="px-3 py-2.5 text-right font-medium">Won</th>
+            <th className="w-1/2 px-3 py-2.5 font-medium">
+              <span className="sr-only">Wins against even odds</span>
+              <span aria-hidden className="grid grid-cols-[1fr_auto_1fr] gap-2">
+                <span className="whitespace-nowrap text-left max-sm:invisible">← Fewer</span>
+                <span className="whitespace-nowrap text-ink">Even odds</span>
+                <span className="whitespace-nowrap text-right max-sm:invisible">More →</span>
+              </span>
+            </th>
+            <th className="w-10 py-2.5 pr-3 text-right font-medium">
+              <span className="sr-only">Wins more or fewer</span>
+            </th>
+            <th className="hidden py-2.5 pr-4 pl-3 text-left font-medium md:table-cell">Wins most at</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {records.map((r) => {
+            const who = players.get(r.id)!;
+            const [best] = bestGames(plays, r.id);
+            const d = diff(r);
+            const width = `${(Math.abs(d) / most) * 50}%`;
+            return (
+              <tr key={r.id}>
+                <td className="py-2.5 pl-4">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Meeple color={who.color} className="size-4 shrink-0" />
+                    {who.userId ? (
+                      <Link href={`/people/${who.userId}`} className="truncate font-medium hover:underline">
+                        {who.name}
+                      </Link>
+                    ) : (
+                      <span className="truncate font-medium">{who.name}</span>
+                    )}
+                  </span>
+                </td>
+                <td className="tabular px-3 py-2.5 text-right whitespace-nowrap">
+                  {r.wins} <span className="text-slate">of {r.contests}</span>
+                </td>
+                <td className="px-3 py-2.5">
+                  {/* Out from the middle line: right for more wins than even odds would give, left for fewer */}
+                  <span className="relative block h-3" title={`${r.wins} wins; even odds would give ${r.fair.toFixed(1)}`}>
+                    <span className="absolute -inset-y-1.5 left-1/2 w-px -translate-x-1/2 bg-slate" />
+                    <span
+                      className={clsx("absolute inset-y-0 rounded-[3px]", d >= 0 ? "left-1/2 bg-accent" : "right-1/2 bg-slate/45")}
+                      style={{ width }}
+                    />
+                  </span>
+                </td>
+                <td className={clsx("tabular py-2.5 pr-3 text-right font-semibold", d < -0.5 && "text-slate")}>{signed(d)}</td>
+                <td className="hidden py-2.5 pr-4 pl-3 text-slate md:table-cell">
+                  {best ? (
+                    <>
+                      {gameLink(best.game)} <span className="tabular">({best.wins} of {best.contests})</span>
+                    </>
+                  ) : (
+                    "–"
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Panel>
   );
 }
 
