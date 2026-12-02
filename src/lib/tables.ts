@@ -4,6 +4,7 @@
  * tables is one table, planned the way it always was. Pure, so the rules are tested.
  */
 
+import { KNOWS_IT_PLAYS } from "./night";
 import { zonedToUtc } from "./nights";
 
 /** A table's game, as far as seating and timing go */
@@ -42,6 +43,24 @@ export function seatAll<S extends { playerId: number; satAt: Date }>(tables: Sea
     } else here.waiting.push(s);
   }
   return out;
+}
+
+/**
+ * Who at a table can teach its game, and who's playing it for the first time: their plays with
+ * the group, or on BGG when that's more. The one who's played it most knows it, with
+ * KNOWS_IT_PLAYS or more, so a newcomer can pick a table where someone does.
+ */
+export function knowhow<S extends { playerId: number; name: string; userId: string | null }>(
+  seated: S[],
+  groupPlays: Map<number, number>,
+  bggPlays: Record<string, number>,
+) {
+  const plays = (s: S) => Math.max(groupPlays.get(s.playerId) ?? 0, (s.userId && bggPlays[s.userId]) || 0);
+  const best = [...seated].sort((a, b) => plays(b) - plays(a))[0];
+  return {
+    knows: best && plays(best) >= KNOWS_IT_PLAYS ? { name: best.name, plays: plays(best) } : null,
+    newTo: seated.filter((s) => plays(s) === 0).map((s) => s.name),
+  };
 }
 
 /** How many more a table needs before its game can start, or 0 */

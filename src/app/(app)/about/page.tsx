@@ -282,7 +282,8 @@ async function About() {
               </p>
               <p>
                 A table that hasn&apos;t picked its game gets its own recommendations, scored for the people sitting there, and anyone who can change the table
-                picks one with <strong>Play it here</strong>. While it&apos;s on, choose the table as you log a game, and its players are filled in.
+                picks one with <strong>Play it here</strong>. A table with a game says who there knows it ({KNOWS_IT_PLAYS} or more plays, with the group or on BGG) and
+                whose first time it is. While it&apos;s on, choose the table as you log a game, and its players are filled in.
               </p>
             </Part>
           )}

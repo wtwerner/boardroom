@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byStart, clash, clashesWith, currentTable, playersNeeded, seatAll, seatCount, tableLength, tableStart } from "./tables";
+import { byStart, clash, knowhow, clashesWith, currentTable, playersNeeded, seatAll, seatCount, tableLength, tableStart } from "./tables";
 
 const TZ = "America/Chicago";
 const at = (iso: string) => new Date(iso);
@@ -52,6 +52,28 @@ describe("seatAll", () => {
   it("leaves out anyone not going", () => {
     const seats = seatAll([{ id: 1, start: one, minutes: null, seats: null, sat: [sat(1, 1), sat(2, 2)] }], new Set([2]));
     expect(ids(seats.get(1)!.seated)).toEqual([2]);
+  });
+});
+
+describe("knowhow", () => {
+  const seated = [
+    { playerId: 1, name: "Sam", userId: "u-sam" },
+    { playerId: 2, name: "Alex", userId: "u-alex" },
+    { playerId: 3, name: "Drew", userId: null },
+  ];
+
+  it("names whoever's played it most, with the group or on BGG", () => {
+    expect(knowhow(seated, new Map([[1, 3], [2, 1]]), { "u-alex": 12 }).knows).toEqual({ name: "Alex", plays: 12 });
+    expect(knowhow(seated, new Map([[1, 3]]), {}).knows).toEqual({ name: "Sam", plays: 3 });
+  });
+
+  it("names nobody under a couple of plays", () => {
+    expect(knowhow(seated, new Map([[1, 1]]), {}).knows).toBeNull();
+  });
+
+  it("lists who's never played it", () => {
+    expect(knowhow(seated, new Map([[1, 3]]), { "u-alex": 1 }).newTo).toEqual(["Drew"]);
+    expect(knowhow([], new Map(), {})).toEqual({ knows: null, newTo: [] });
   });
 });
 

@@ -560,6 +560,24 @@ export async function getPlayedBy() {
   return byGame;
 }
 
+/** How many times each player has played each of these games with the group, by game and then player */
+export async function getPlayCounts(gameIds: number[]) {
+  const out = new Map<number, Map<number, number>>();
+  if (gameIds.length === 0) return out;
+  const rows = await db
+    .select({ gameId: play.gameId, playerId: playPlayer.playerId, plays: count() })
+    .from(playPlayer)
+    .innerJoin(play, eq(play.id, playPlayer.playId))
+    .where(inArray(play.gameId, gameIds))
+    .groupBy(play.gameId, playPlayer.playerId);
+  for (const r of rows) {
+    if (r.gameId === null) continue;
+    if (!out.has(r.gameId)) out.set(r.gameId, new Map());
+    out.get(r.gameId)!.set(r.playerId, r.plays);
+  }
+  return out;
+}
+
 /** Every game someone has rated on BGG, by id: what their collection sync brought in */
 export async function getMyBggRatings(userId: string) {
   const rows = await db

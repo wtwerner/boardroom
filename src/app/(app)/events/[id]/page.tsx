@@ -13,12 +13,12 @@ import { nightKey } from "@/lib/calendar-store";
 import { Empty, GameCover, Panel, Section, Skeleton, TextLink, buttonClass } from "@/components/ui";
 import { type CurrentUser, requireUser, seesNight } from "@/lib/session";
 import { and, eq, inArray } from "drizzle-orm";
-import { getAllGamesForPicker, getBggFacts, getMembers, getPlayedBy, getPlayers, getShelf, getTieredRankingLists } from "@/lib/queries";
+import { getAllGamesForPicker, getBggFacts, getPlayCounts, getMembers, getPlayedBy, getPlayers, getShelf, getTieredRankingLists } from "@/lib/queries";
 import { canListServer, canPostToDiscord, postsNights } from "@/lib/discord";
 import { isLegacy } from "@/lib/night";
 import { getPlannerTaste } from "@/lib/recommend";
 import { type EventTable, type NightDetail, loadNight } from "@/lib/events";
-import { clashesWith, currentTable } from "@/lib/tables";
+import { clashesWith, currentTable, knowhow } from "@/lib/tables";
 import { datesStaying, pollForNight } from "@/lib/poll-store";
 import { dateChoiceLabel } from "@/lib/poll-message";
 import { PollCard } from "../polls";
@@ -94,7 +94,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
 
   const addToCalendar = n.findingDate || n.cancelled ? null : `/calendar/${await nightKey(n.id)}`;
   const table = tableFor(n.going, n.guests);
-  const [[everything, shelf, taste, bgg, members], rankings, opinions, playedBy, players, stayingDates, poll, calendar, pickerGames] = await Promise.all([
+  const [[everything, shelf, taste, bgg, members], rankings, opinions, playedBy, players, stayingDates, poll, calendar, pickerGames, know] = await Promise.all([
     // Every account's games, with recency and "never played" from this kind of night's plays only,
     // kept to the night's people (below): its crowd, and anyone with an account who's coming
     Promise.all([getShelf({ night: n.night, everyone: true }), getMembers(n.night), getMembers("casual")]).then(async ([all, crowd, accounts]) => {
@@ -118,6 +118,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
     n.findingDate ? pollForNight(n.id) : null,
     calendarSetup(),
     getAllGamesForPicker(),
+    tableKnowhow(n),
   ]);
   // What Find a new date keeps: the other dates on the poll it was picked from
   const staying = stayingDates.map((d) => dateChoiceLabel(d.startsAt, d.votes, TIME_ZONE));
@@ -140,7 +141,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
   const tableForm: TableFormProps = { nightId: n.id, games: pickerGames, canSearchBgg: hasBggToken(), eventTime: timeOfDay(n.startsAt) };
   // With tables on (Group settings): off, events have none and nothing offers them
   const canAddTable = TABLES && (imGoing || !limited);
-  const tableViews = viewTables(n, me, limited);
+  const tableViews = viewTables(n, me, limited, know);
   const faces = Object.fromEntries(members.flatMap((m) => (m.playerId ? [[m.playerId, { image: m.image, color: m.color }]] : [])));
   const locked = n.night === "core" ? n.games.find((g) => g.chosen) : undefined;
   // Recommendations for everyone going, or the people at a table that hasn't picked its game
@@ -317,7 +318,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
             </aside>
             <div className="min-w-0 space-y-10 lg:col-start-1 lg:row-start-1">
               {n.tables.length > 0 && (
-                <Section title="Tables">
+                <Section title="Tables" id="tables" className="scroll-mt-6">
                   <Tables tables={tableViews} myPlayerId={me.playerId} people={faces} canAdd={canAddTable} form={tableForm} />
                 </Section>
               )}
@@ -349,13 +350,13 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
 
 /** While it's on: its tables, for anyone arriving to find a seat */
 async function tablesOnNow(n: NightDetail, me: CurrentUser, limited: boolean) {
-  const [members, games] = await Promise.all([getMembers(n.night), getAllGamesForPicker()]);
+  const [members, games, know] = await Promise.all([getMembers(n.night), getAllGamesForPicker(), tableKnowhow(n)]);
   const faces = Object.fromEntries(members.flatMap((m) => (m.playerId ? [[m.playerId, { image: m.image, color: m.color }]] : [])));
   const going = n.going.some((a) => a.playerId === me.playerId);
   return (
-    <Section title="Tables">
+    <Section title="Tables" id="tables" className="scroll-mt-6">
       <Tables
-        tables={viewTables(n, me, limited)}
+        tables={viewTables(n, me, limited, know)}
         myPlayerId={me.playerId}
         people={faces}
         canAdd={going || !limited}
@@ -371,7 +372,15 @@ function timeOfDay(iso: string) {
 }
 
 /** A table as I see it: its start when they don't all start with the event, what sitting there would take me from, and whether I can change it */
-function viewTables(n: NightDetail, me: CurrentUser, limited: boolean): TableView[] {
+/** For each table with a game: who sitting there knows it, and who's new to it */
+async function tableKnowhow(n: NightDetail) {
+  const gameIds = [...new Set(n.tables.flatMap((t) => (t.game ? [t.game.id] : [])))];
+  if (gameIds.length === 0) return new Map<number, ReturnType<typeof knowhow>>();
+  const [counts, bgg] = await Promise.all([getPlayCounts(gameIds), getBggFacts(gameIds)]);
+  return new Map(n.tables.flatMap((t) => (t.game ? [[t.id, knowhow(t.seated, counts.get(t.game.id) ?? new Map(), bgg.plays[t.game.id] ?? {})] as const] : [])));
+}
+
+function viewTables(n: NightDetail, me: CurrentUser, limited: boolean, know: Map<number, ReturnType<typeof knowhow>>): TableView[] {
   const timed = (t: EventTable) => ({ id: t.id, start: new Date(t.start), minutes: t.minutes });
   const mine = n.tables.filter((t) => [...t.seated, ...t.waiting].some((s) => s.playerId === me.playerId));
   const showTimes = n.tables.some((t) => t.start !== n.startsAt);
@@ -381,6 +390,9 @@ function viewTables(n: NightDetail, me: CurrentUser, limited: boolean): TableVie
     timeLabel: showTimes ? new Date(t.start).toLocaleTimeString("en-US", { timeZone: TIME_ZONE, hour: "numeric", minute: "2-digit" }) : null,
     leaves: clashesWith(timed(t), mine.map(timed)).map((x) => label(n.tables.find((y) => y.id === x.id)!)),
     canChange: !limited || t.createdBy === me.id || (t.hostId !== null && t.hostId === me.playerId),
+    knows: know.get(t.id)?.knows ?? null,
+    // Me as "you", so I can see it's my first time
+    newTo: (know.get(t.id)?.newTo ?? []).map((name) => (name === t.seated.find((s) => s.playerId === me.playerId)?.name ? "you" : name)),
   }));
 }
 
