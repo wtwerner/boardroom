@@ -251,13 +251,19 @@ export const seatOpened = (n: Night, f: Frame): Draft => ({
 });
 
 /** A few hours before. `now` is when it's sent, for "tonight" or "tomorrow" */
-export const reminder = (n: Night & { status: "going" | "maybe"; bringing: string[] }, f: Frame, now = new Date()): Draft => {
+/**
+ * `table`: at an event with tables, theirs in words, or "pick" when they're going and haven't sat
+ * down, so the button takes them to pick one
+ */
+export const reminder = (n: Night & { status: "going" | "maybe"; bringing: string[]; table?: string | null }, f: Frame, now = new Date()): Draft => {
   const soon = emailSoon(n.startsAt, f.timeZone, now);
+  const pick = n.table === "pick" && n.status === "going";
+  const table = n.table && n.table !== "pick" ? [{ label: "Your table", value: n.table }] : pick ? [{ label: "Your table", value: "Not picked yet" }] : [];
   return {
     subject: `Reminder: ${n.title} ${soon}`,
     intro: `${n.title} starts ${soon}.`,
-    card: event(n, f, [...yourRsvp(n.status), ...(n.bringing.length ? [{ label: "Bringing", value: andList(n.bringing) }] : [])]),
-    action: n.status === "maybe" ? { label: "Update RSVP", url: f.url } : view(f),
+    card: event(n, f, [...yourRsvp(n.status), ...table, ...(n.bringing.length ? [{ label: "Bringing", value: andList(n.bringing) }] : [])]),
+    action: n.status === "maybe" ? { label: "Update RSVP", url: f.url } : pick ? { label: "Pick a table", url: f.url } : view(f),
   };
 };
 

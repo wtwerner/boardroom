@@ -35,6 +35,11 @@ describe("buildCalendar", () => {
     expect(unfolded(buildCalendar([{ ...night, cancelled: true }], { host: "h" }))).toContain("STATUS:CANCELLED");
   });
 
+  it("puts its details in the notes before the link", () => {
+    const lines = unfolded(buildCalendar([{ ...night, details: ["Your table: Brass: Birmingham at 1pm"] }], { host: "h" }));
+    expect(lines).toContain("DESCRIPTION:Your table: Brass: Birmingham at 1pm\\nPlan it: https://boardroom.example/events/7");
+  });
+
   it("leaves out what a night doesn't have", () => {
     const ics = buildCalendar([{ ...night, location: null, url: null }], { host: "h" });
     expect(ics).not.toMatch(/LOCATION|DESCRIPTION|URL:/);

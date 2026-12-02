@@ -20,6 +20,7 @@ import { refreshCatalog } from "@/lib/catalog";
 import { type SeatNight, getGameTiers, getPlayerNights } from "@/lib/queries";
 import { loadNight, nightsVersion } from "@/lib/events";
 import { MAX_NOTE, MAX_SEATS, clashesWith } from "@/lib/tables";
+import { MAX_TABLES } from "@/lib/split-tables";
 import { replaceTier } from "@/lib/tier";
 import { type CurrentUser, PREVIEW_COOKIE, requireAdmin, requireMember, requireUser, seesNight } from "@/lib/session";
 import { SETTING_KEYS, type SettingKey, checkSettings } from "@/lib/settings";
@@ -1769,6 +1770,12 @@ const TableInput = z.object({
 
 const TABLES_OFF = "The group doesn't use tables at events.";
 
+/** A table's event gets its post updated, since it lists the tables (night-post.ts) */
+async function syncTablePostLater(tableId: number) {
+  const t = await db.query.eventTable.findFirst({ where: eq(schema.eventTable.id, tableId), columns: { gameNightId: true } });
+  if (t) syncNightPostLater(t.gameNightId);
+}
+
 const tableKind = async (tableId: number) =>
   (
     await db
@@ -1844,6 +1851,8 @@ export async function addTable(nightId: number, input: z.infer<typeof TableInput
   } catch (err) {
     return fail(err);
   }
+  // Its post lists the tables
+  syncNightPostLater(nightId);
   refresh();
   return { ok: true, message: "Table added." };
 }
@@ -1870,8 +1879,51 @@ export async function updateTable(tableId: number, input: z.infer<typeof TableIn
   } catch (err) {
     return fail(err);
   }
+  await syncTablePostLater(tableId);
   refresh();
   return { ok: true, message: "Saved." };
+}
+
+const SuggestedTables = z
+  .array(z.object({ gameId: z.number().int().positive(), playerIds: z.array(z.number().int().positive()).min(1).max(MAX_SEATS), hostId: z.number().int().positive().nullable() }))
+  .min(1)
+  .max(MAX_TABLES);
+
+/**
+ * Add the tables suggested for the people going who aren't at one yet, each with its game, and sit
+ * them there. Seating other people is running the event, so it's the members'; anyone can move after.
+ */
+export async function addSuggestedTables(nightId: number, input: z.infer<typeof SuggestedTables>): Promise<ActionResult> {
+  const me = await requireMember();
+  try {
+    if (!TABLES) throw new Error(TABLES_OFF);
+    const tables = SuggestedTables.parse(input);
+    const n = await loadNight(nightId);
+    if (!n) throw new Error("That event is gone.");
+    if (n.cancelled || n.findingDate || n.past) throw new Error("That event can't have tables now.");
+    // Only people going who aren't at a table: anyone who's sat down since keeps their seat
+    const going = new Set(n.going.map((a) => a.playerId));
+    const seated = new Set(n.tables.flatMap((t) => [...t.seated, ...t.waiting].map((s) => s.playerId)));
+    const now = Date.now();
+    let order = 0;
+    await db.transaction(async (tx) => {
+      for (const t of tables) {
+        const who = t.playerIds.filter((id) => going.has(id) && !seated.has(id));
+        if (!who.length) continue;
+        const [row] = await tx
+          .insert(schema.eventTable)
+          .values({ gameNightId: n.id, gameId: t.gameId, hostId: t.hostId && who.includes(t.hostId) ? t.hostId : null, createdBy: me.id })
+          .returning({ id: schema.eventTable.id });
+        await tx.insert(schema.tableSeat).values(who.map((playerId) => ({ tableId: row.id, playerId, satAt: new Date(now + order++) })));
+        for (const id of who) seated.add(id);
+      }
+    });
+    syncNightPostLater(n.id);
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true, message: "Tables added." };
 }
 
 /** Pick the game for a table that hasn't got one: from the recommendations for the people at it */
@@ -1885,6 +1937,7 @@ export async function setTableGame(tableId: number, gameId: number): Promise<Act
   } catch (err) {
     return fail(err);
   }
+  await syncTablePostLater(tableId);
   refresh();
   return { ok: true };
 }
@@ -1892,8 +1945,10 @@ export async function setTableGame(tableId: number, gameId: number): Promise<Act
 /** Take a table away; anything played at it stays played, at no table */
 export async function removeTable(tableId: number): Promise<ActionResult> {
   const me = await requireUser();
+  let nightId: number;
   try {
     const { t } = await tableFor(me, tableId);
+    nightId = t.gameNightId;
     if (!mayChangeTable(me, t)) throw new Error("Only its host can take it away.");
     await db.transaction(async (tx) => {
       await tx.update(schema.play).set({ tableId: null }).where(eq(schema.play.tableId, t.id));
@@ -1902,6 +1957,7 @@ export async function removeTable(tableId: number): Promise<ActionResult> {
   } catch (err) {
     return fail(err);
   }
+  syncNightPostLater(nightId);
   refresh();
   return { ok: true, message: "Table taken away." };
 }
@@ -1938,6 +1994,7 @@ export async function sitAtTable(tableId: number): Promise<ActionResult> {
   } catch (err) {
     return fail(err);
   }
+  await syncTablePostLater(tableId);
   refresh();
   return { ok: true };
 }
@@ -1955,6 +2012,7 @@ export async function leaveTable(tableId: number): Promise<ActionResult> {
   } catch (err) {
     return fail(err);
   }
+  await syncTablePostLater(tableId);
   refresh();
   return { ok: true };
 }
@@ -1971,6 +2029,7 @@ export async function hostTable(tableId: number): Promise<ActionResult> {
   } catch (err) {
     return fail(err);
   }
+  await syncTablePostLater(tableId);
   refresh();
   return { ok: true };
 }

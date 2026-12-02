@@ -38,6 +38,8 @@ import { inSentence } from "@/lib/text";
 import { People } from "./people";
 import { AddTable, type TableFormProps, type TableView, Tables } from "./tables";
 import { type PickerChoice, PickerFor } from "./picker-for";
+import { SuggestTables } from "./suggest-tables";
+import { tableChoices } from "@/lib/split-tables";
 
 export const metadata: Metadata = { title: "Event" };
 
@@ -204,6 +206,29 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
   };
   const pickerKey = `${n.id}-${table.memberIds.join(",")}-${table.others}`;
 
+  // Tables suggested for everyone going who isn't at one yet, once there are enough for two
+  const sitting = new Set(n.tables.flatMap((t) => [...t.seated, ...t.waiting].map((s) => s.playerId)));
+  const toSeat = n.going.filter((a) => !sitting.has(a.playerId)).map((a) => ({ playerId: a.playerId, userId: a.userId, name: a.name }));
+  const suggest =
+    TABLES && !n.findingDate && tableChoices(toSeat.length).choices.length > 0 ? (
+      <SuggestTables
+        nightId={n.id}
+        night={n.night}
+        nightName={NIGHT_NAMES[n.night]}
+        members={people}
+        games={picker.games}
+        opinions={picker.opinions}
+        rankings={picker.rankings}
+        taste={picker.taste}
+        bggRatings={picker.bggRatings}
+        bggPlays={picker.bggPlays}
+        today={picker.today}
+        unseated={toSeat}
+        canAdd={!limited}
+        className={buttonClass("secondary")}
+      />
+    ) : null;
+
   const gameSection = (
     <Section
       title={n.night === "core" ? (n.tables.length ? "Games proposed" : "The game") : "What people are bringing"}
@@ -214,7 +239,10 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
           <p className="min-w-0">
             {headcount} going, and {overflow.name} seats {overflow.maxPlayers}. Split into tables?
           </p>
-          <AddTable form={tableForm} className={buttonClass("secondary", "px-3 py-1.5")} />
+          <span className="flex flex-wrap gap-2">
+            {suggest}
+            <AddTable form={tableForm} className={buttonClass("secondary", "px-3 py-1.5")} />
+          </span>
         </Panel>
       )}
       {n.night === "core" ? (
@@ -322,7 +350,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
             <div className="min-w-0 space-y-10 lg:col-start-1 lg:row-start-1">
               {n.tables.length > 0 && (
                 <Section title="Tables" id="tables" className="scroll-mt-6">
-                  <Tables tables={tableViews} myPlayerId={me.playerId} people={faces} canAdd={canAddTable} form={tableForm} />
+                  <Tables tables={tableViews} myPlayerId={me.playerId} people={faces} canAdd={canAddTable} form={tableForm} suggest={suggest} />
                 </Section>
               )}
               {gameSection}

@@ -8,6 +8,8 @@ import { canPostToDiscord, discordCode, postsNights, replyToMessage, sendDirectM
 import { isClaim, postChannel } from "./night-post";
 import { logNudgeDm, logNudgeDue, rateNudgeDm, rateNudges, reminderDue, reminderMessage } from "./nudges";
 import { fillSeats } from "./rsvp";
+import { loadNight } from "./events";
+import { tableBrief } from "./table-text";
 import { syncDiscordPlays } from "./sync";
 
 /**
@@ -55,7 +57,8 @@ export async function sendReminders(now = new Date()) {
       .innerJoin(schema.user, eq(schema.user.id, schema.gamePlan.bringerId))
       .where(eq(schema.gamePlan.gameNightId, row.id))
       .orderBy(schema.gamePlan.id);
-    const { body, allowedMentions } = reminderMessage({ ...row, people, bringing });
+    const tables = (await loadNight(row.id))?.tables.map(tableBrief) ?? [];
+    const { body, allowedMentions } = reminderMessage({ ...row, people, bringing, tables });
     try {
       await replyToMessage(await postChannel(row), row.messageId!, body, allowedMentions);
       reminded.push(row.id);

@@ -1,11 +1,12 @@
 import Link from "next/link";
 import clsx from "clsx";
 import { CASUAL_NIGHT, NIGHT_NAMES, NIGHT_TITLES, TIME_ZONE } from "@/config";
-import type { MeepleColor, Night } from "@/db/enums";
+import type { MeepleColor, Night, Repeat } from "@/db/enums";
 import type { NightDetail } from "@/lib/events";
 import { isToday, nightWhen, soonLabel } from "@/lib/nights";
 import { ownName } from "@/lib/night-title";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Repeat as RepeatIcon } from "lucide-react";
+import { repeatLabel } from "@/lib/repeat";
 import { Face, GameCover, Meeple } from "./ui";
 
 /** A calendar-page date, in the night's color */
@@ -88,13 +89,24 @@ export function nightName(n: { title: string; night: Night; date: string | null 
   return ownName(n.title, NIGHT_TITLES[n.night], n.date, NIGHT_NAMES[n.night]) ?? NIGHT_NAMES[n.night];
 }
 
-/** A night's name and, when the name is its own rather than its kind, which kind it is */
-export function NightTitle({ n, className }: { n: { title: string; night: Night; date: string | null }; className?: string }) {
+/** That an event repeats, as a symbol that says how when pointed at ("Repeats every week") */
+export function RepeatMark({ repeat, date, className }: { repeat: Repeat; date: string; className?: string }) {
+  const label = `Repeats ${repeatLabel(repeat, date).replace(/^Every/, "every")}`;
+  return (
+    <span role="img" aria-label={label} title={label} className={clsx("inline-flex shrink-0 text-slate", className)}>
+      <RepeatIcon className="size-4" aria-hidden />
+    </span>
+  );
+}
+
+/** A night's name and, when the name is its own rather than its kind, which kind it is, and that it repeats */
+export function NightTitle({ n, className }: { n: { title: string; night: Night; date: string | null; repeat?: Repeat | null }; className?: string }) {
   const own = ownName(n.title, NIGHT_TITLES[n.night], n.date, NIGHT_NAMES[n.night]);
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className={className ?? "font-display text-lg leading-tight"}>{own ?? NIGHT_NAMES[n.night]}</span>
       {own && <NightTag night={n.night} />}
+      {n.repeat && n.date && <RepeatMark repeat={n.repeat} date={n.date} />}
     </span>
   );
 }
@@ -209,7 +221,10 @@ export function PastRow({ n }: { n: NightDetail }) {
         <span className="block truncate font-semibold group-hover:underline underline-offset-4">
           {games.length ? games.map((g) => g.name).join(", ") : <span className="font-normal text-slate">Nothing logged</span>}
         </span>
-        <span className="block truncate text-sm text-slate">{about}</span>
+        <span className="flex items-center gap-1.5 text-sm text-slate">
+          {n.repeat && n.date && <RepeatMark repeat={n.repeat} date={n.date} className="[&>svg]:size-3.5" />}
+          <span className="truncate">{about}</span>
+        </span>
       </span>
       {came.length > 0 && (
         <span role="img" aria-label={`${came.length} came: ${came.map((s) => s.name).join(", ")}`} title={came.map((s) => s.name).join(", ")} className="flex shrink-0 items-center">

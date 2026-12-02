@@ -14,7 +14,7 @@ import { TasteStrip, WhyPopover } from "@/components/taste-strip";
 import { SheetButton } from "@/components/sheet";
 
 type Member = { id: string; name: string; color: MeepleColor | null; image?: string | null };
-type Game = NightGame & { thumbnail: string | null };
+export type Game = NightGame & { thumbnail: string | null };
 
 const TIMES = [
   { label: "2 hours", value: 120 },
@@ -321,7 +321,7 @@ export function GamePicker(props: {
 }
 
 /** A game's labels, tinted by whether they count for or against it; `quiet` ones (on most of the list) in plain text */
-function ReasonChips({ reasons, quiet, className }: { reasons: Reason[]; quiet?: Set<string>; className?: string }) {
+export function ReasonChips({ reasons, quiet, className }: { reasons: Reason[]; quiet?: Set<string>; className?: string }) {
   return (
     <ul className={clsx("flex flex-wrap gap-1", className)}>
       {reasons.map((r) => (
