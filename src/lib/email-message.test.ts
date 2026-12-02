@@ -100,6 +100,15 @@ describe("what someone answered", () => {
     expect(e.text).toContain("RSVP: Going");
     expect(send(reminder({ ...night, status: "maybe", bringing: [] }, f)).text).toContain("Update RSVP: https://");
   });
+
+  it("says your table at an event with tables, or asks you to pick one", () => {
+    const at = send(reminder({ ...night, status: "going", bringing: [], table: "Brass: Birmingham at 1pm, hosted by Alex" }, f)).text;
+    expect(at).toContain("Your table: Brass: Birmingham at 1pm, hosted by Alex");
+    const pick = send(reminder({ ...night, status: "going", bringing: [], table: "pick" }, f)).text;
+    expect(pick).toContain("Your table: Not picked yet");
+    expect(pick).toContain("Pick a table: https://");
+    expect(send(reminder({ ...night, status: "going", bringing: [], table: null }, f)).text).not.toContain("table");
+  });
 });
 
 describe("other messages", () => {

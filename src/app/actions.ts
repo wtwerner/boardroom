@@ -1769,6 +1769,12 @@ const TableInput = z.object({
 
 const TABLES_OFF = "The group doesn't use tables at events.";
 
+/** A table's event gets its post updated, since it lists the tables (night-post.ts) */
+async function syncTablePostLater(tableId: number) {
+  const t = await db.query.eventTable.findFirst({ where: eq(schema.eventTable.id, tableId), columns: { gameNightId: true } });
+  if (t) syncNightPostLater(t.gameNightId);
+}
+
 const tableKind = async (tableId: number) =>
   (
     await db
@@ -1844,6 +1850,8 @@ export async function addTable(nightId: number, input: z.infer<typeof TableInput
   } catch (err) {
     return fail(err);
   }
+  // Its post lists the tables
+  syncNightPostLater(nightId);
   refresh();
   return { ok: true, message: "Table added." };
 }
@@ -1870,6 +1878,7 @@ export async function updateTable(tableId: number, input: z.infer<typeof TableIn
   } catch (err) {
     return fail(err);
   }
+  await syncTablePostLater(tableId);
   refresh();
   return { ok: true, message: "Saved." };
 }
@@ -1885,6 +1894,7 @@ export async function setTableGame(tableId: number, gameId: number): Promise<Act
   } catch (err) {
     return fail(err);
   }
+  await syncTablePostLater(tableId);
   refresh();
   return { ok: true };
 }
@@ -1892,8 +1902,10 @@ export async function setTableGame(tableId: number, gameId: number): Promise<Act
 /** Take a table away; anything played at it stays played, at no table */
 export async function removeTable(tableId: number): Promise<ActionResult> {
   const me = await requireUser();
+  let nightId: number;
   try {
     const { t } = await tableFor(me, tableId);
+    nightId = t.gameNightId;
     if (!mayChangeTable(me, t)) throw new Error("Only its host can take it away.");
     await db.transaction(async (tx) => {
       await tx.update(schema.play).set({ tableId: null }).where(eq(schema.play.tableId, t.id));
@@ -1902,6 +1914,7 @@ export async function removeTable(tableId: number): Promise<ActionResult> {
   } catch (err) {
     return fail(err);
   }
+  syncNightPostLater(nightId);
   refresh();
   return { ok: true, message: "Table taken away." };
 }
@@ -1938,6 +1951,7 @@ export async function sitAtTable(tableId: number): Promise<ActionResult> {
   } catch (err) {
     return fail(err);
   }
+  await syncTablePostLater(tableId);
   refresh();
   return { ok: true };
 }
@@ -1955,6 +1969,7 @@ export async function leaveTable(tableId: number): Promise<ActionResult> {
   } catch (err) {
     return fail(err);
   }
+  await syncTablePostLater(tableId);
   refresh();
   return { ok: true };
 }
@@ -1971,6 +1986,7 @@ export async function hostTable(tableId: number): Promise<ActionResult> {
   } catch (err) {
     return fail(err);
   }
+  await syncTablePostLater(tableId);
   refresh();
   return { ok: true };
 }

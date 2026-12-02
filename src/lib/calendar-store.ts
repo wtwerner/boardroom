@@ -5,7 +5,8 @@ import { NIGHT_HOURS, NIGHT_NAMES, SITE_URL } from "@/config";
 import { db, schema } from "@/db";
 import { auth } from "./auth";
 import { type CalendarEvent, readNightKey, signNightKey } from "./calendar";
-import { nightGraceMs } from "./events";
+import { loadNight, nightGraceMs } from "./events";
+import { calendarTableNotes, tableBrief } from "./table-text";
 
 /** A subscribed calendar keeps this much of the past, so last month's events don't vanish from it */
 const FEED_HISTORY_MS = 60 * 24 * 3_600_000;
@@ -26,6 +27,18 @@ export function calendarEvent(n: NightRow): CalendarEvent {
     cancelled: n.cancelled,
     updatedAt: n.updatedAt,
   };
+}
+
+/**
+ * A night's calendar event with its tables in the notes, when it has any (only with Tables at
+ * events on): `playerId`'s own table in their feed, or every table. Past ones are left as they were.
+ */
+export async function withTables(e: CalendarEvent, playerId?: number | null): Promise<CalendarEvent> {
+  if (e.cancelled || e.startsAt.getTime() < Date.now() - nightGraceMs()) return e;
+  const n = await loadNight(e.id);
+  if (!n?.tables.length) return e;
+  const mine = playerId ? n.tables.find((t) => t.seated.some((s) => s.playerId === playerId)) : null;
+  return { ...e, details: calendarTableNotes(n.tables.map(tableBrief), mine ? tableBrief(mine) : null) };
 }
 
 /** What events' ids are made unique with, so one person's two groups don't clash */
@@ -93,7 +106,7 @@ export async function feedEvents(token: string) {
     .innerJoin(n, eq(n.id, schema.nightRsvp.gameNightId))
     .where(and(eq(schema.nightRsvp.playerId, player.id), inArray(schema.nightRsvp.status, ["going", "maybe", "waitlist"]), eq(n.findingDate, false), gte(n.startsAt, new Date(Date.now() - FEED_HISTORY_MS))))
     .orderBy(asc(n.startsAt));
-  return rows.map((r) => calendarEvent(r.night));
+  return Promise.all(rows.map((r) => withTables(calendarEvent(r.night), player.id)));
 }
 
 /** How many of someone's events are still to come */

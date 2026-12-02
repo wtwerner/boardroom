@@ -11,6 +11,7 @@ import { type NightDetail, loadNight } from "./events";
 import { type CardPerson, type NightCard, type NightPing, buildNightMessage, buildNightThreadCopy, changeNote, goneMessage, nightPing, seatOpenedNote, threadName } from "./night-message";
 import { waitingFor } from "./night-store";
 import { repeatLabel } from "./repeat";
+import { tableBrief } from "./table-text";
 import { type PollCard, buildPollMessage, buildPollThreadCopy, pollThreadName } from "./poll-message";
 import { type PollDetail, pollForNight } from "./poll-store";
 import type { Found, NightPostState } from "./refresh-plan";
@@ -444,6 +445,8 @@ async function card(n: NightDetail): Promise<NightCard> {
     declined: n.declined.map(person),
     waitlist: n.waitlist.map(person),
     others: n.othersComing,
+    // Only an event of a group with Tables at events on has any (events.ts)
+    tables: n.tables.map(tableBrief),
     plan:
       n.night === "core"
         ? { kind: "vote", lockedIn: lockedIn ? game(lockedIn) : null, proposals: n.games.map((g) => ({ ...game(g), votes: g.votes.length })) }
