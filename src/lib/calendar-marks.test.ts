@@ -30,6 +30,11 @@ describe("calendarMarks", () => {
     expect(marks.filter((m) => m.date === "2026-12-18").map((m) => m.title)).toEqual(["Sam's night"]);
   });
 
+  it("names a repeat for its own day when the name came from the template", () => {
+    const marks = calendarMarks({ today: "2026-12-01", polls: [], nights: [night({ title: "12/4/26 Game Night", template: "{date} Game Night", rule: { every: 1, unit: "week" } })] });
+    expect(marks.find((m) => m.kind === "repeat")?.title).toBe("12/11/26 Game Night");
+  });
+
   it("marks the dates on offer that haven't gone by", () => {
     const marks = calendarMarks({
       today: "2026-12-10",

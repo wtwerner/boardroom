@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import { DEMO, NIGHT_NAMES, TABLES, TIME_ZONE } from "@/config";
+import { DEMO, NIGHT_NAMES, NIGHT_TITLES, TABLES, TIME_ZONE } from "@/config";
+import { titleGame } from "./night-title";
 import { db, schema } from "@/db";
 import type { Night } from "@/db/enums";
 import { type Attendee, fillSeats, groupAnswers } from "./rsvp";
@@ -315,7 +316,9 @@ export async function getCalendarNights(from: Date, kinds: Night[]) {
     id: r.id,
     night: r.night,
     title: r.title || NIGHT_NAMES[r.night],
-    date: r.startsAt.toLocaleDateString("en-CA", { timeZone: TIME_ZONE }),
+    // A name the group's template made, so the dates it repeats on are named for their own day
+    template: r.title && titleGame(r.title, NIGHT_TITLES[r.night], dateOf(r.startsAt)) !== null ? NIGHT_TITLES[r.night] : null,
+    date: dateOf(r.startsAt),
     time: r.startsAt.toLocaleTimeString("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
     fromPlays: r.createdBy === null,
     cancelled: r.cancelled,
@@ -325,6 +328,18 @@ export async function getCalendarNights(from: Date, kinds: Night[]) {
     repeatChanges: r.repeatChanges ?? {},
     nextId: r.nextId,
   }));
+}
+
+const dateOf = (at: Date) => at.toLocaleDateString("en-CA", { timeZone: TIME_ZONE });
+
+/** The days after `date` that a kind of night already has an event on, with each one's id: a repeat that lands on one carries on as it */
+export async function laterEventDays(night: Night, date: string): Promise<Record<string, number>> {
+  const n = schema.gameNight;
+  const rows = await db
+    .select({ id: n.id, date: n.date })
+    .from(n)
+    .where(and(eq(n.night, night), eq(n.cancelled, false), eq(n.findingDate, false), sql`${n.date} > ${date}`));
+  return Object.fromEntries(rows.flatMap((r) => (r.date ? [[r.date, r.id] as const] : [])));
 }
 
 export type NightSummary = { id: number; title: string; startsAt: string };

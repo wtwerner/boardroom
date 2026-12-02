@@ -4,6 +4,7 @@
  * Pure; dates are "YYYY-MM-DD" in the group's time zone.
  */
 
+import { fillTitle } from "./night-title";
 import type { Night } from "@/db/enums";
 import { clockLabel } from "./clock";
 import { type RepeatChanges, type RepeatRule, slotsAfter } from "./repeat";
@@ -37,6 +38,8 @@ export type MarkNight = {
   slot: string | null;
   repeatIndex: number;
   repeatChanges: RepeatChanges;
+  /** The template its name came from, so its repeats are named for their own day; null for a name typed in */
+  template?: string | null;
   /** The event made as its next one, once it's been made (-1: its series ended) */
   nextId: number | null;
 };
@@ -61,7 +64,7 @@ export function calendarMarks({ nights, polls, today }: { nights: MarkNight[]; p
     if (!n.rule || n.nextId !== null) continue;
     for (const x of slotsAfter(n.rule, { slot: n.slot ?? n.date, index: n.repeatIndex, time: n.time }, n.repeatChanges, { max: REPEAT_MAX, until: addDays(today, REPEAT_DAYS) })) {
       if (x.date >= today && !made.has(`${n.night} ${x.date}`))
-        marks.push({ at: x.time, mark: { date: x.date, kind: "repeat", night: n.night, title: n.title, time: clockLabel(x.time), href, cancelled: x.skipped, ...(x.skipped ? { change: "skipped" as const } : x.moved ? { change: "moved" as const } : {}) } });
+        marks.push({ at: x.time, mark: { date: x.date, kind: "repeat", night: n.night, title: n.template ? fillTitle(n.template, x.date) : n.title, time: clockLabel(x.time), href, cancelled: x.skipped, ...(x.skipped ? { change: "skipped" as const } : x.moved ? { change: "moved" as const } : {}) } });
     }
   }
   for (const p of polls) {

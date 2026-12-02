@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { ChevronDown, Repeat } from "lucide-react";
 import clsx from "clsx";
+import Link from "next/link";
 import { type RepeatChanges, type RepeatRule, ruleLabel, slotsAfter } from "@/lib/repeat";
 import { changeSeriesDate } from "@/app/actions";
 import { DateInput } from "@/components/date-input";
@@ -27,6 +28,7 @@ export function SeriesDates({
   index,
   time,
   changes,
+  made,
   canChange,
 }: {
   id: number;
@@ -36,6 +38,8 @@ export function SeriesDates({
   /** This event's time, which the next ones keep unless the series has its own */
   time: string;
   changes: RepeatChanges;
+  /** Days that kind of night already has an event on, to its id: the series carries on as it */
+  made: Record<string, number>;
   canChange: boolean;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
@@ -85,7 +89,11 @@ export function SeriesDates({
                     {s.moved && <span className="block text-xs text-slate">Moved from {day(s.slot)}</span>}
                   </span>
                   {s.skipped && <span className="text-xs text-slate">Skipped</span>}
-                  {canChange &&
+                  {!s.skipped && made[s.date] ? (
+                    <Link href={`/events/${made[s.date]}`} className="text-xs font-medium text-accent hover:underline">
+                      Already an event
+                    </Link>
+                  ) : canChange &&
                     (s.skipped || s.moved ? (
                       <button type="button" disabled={pending} onClick={() => send(s.slot, { undo: true })} className={buttonClass("ghost", "px-2 py-1 text-xs")}>
                         Undo
