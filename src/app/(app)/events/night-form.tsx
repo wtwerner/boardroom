@@ -3,14 +3,15 @@
 import { useState, useTransition } from "react";
 import { Plus } from "lucide-react";
 import clsx from "clsx";
-import type { Night, Repeat } from "@/db/enums";
-import { repeatLabel } from "@/lib/repeat";
+import type { Night } from "@/db/enums";
+import type { RepeatRule } from "@/lib/repeat";
+import { RepeatPicker, choiceFor, ruleFor } from "./repeat-picker";
 import { addNight, updateNight } from "@/app/actions";
 import { DateInput } from "@/components/date-input";
 import { buttonClass } from "@/components/ui";
 import { fillTitle, titleGame } from "@/lib/night-title";
 
-type Values = { night: Night; title: string; date: string; time: string; location: string; capacity: number | null; repeat: Repeat | null };
+type Values = { night: Night; title: string; date: string; time: string; location: string; capacity: number | null; rule: RepeatRule | null; slot: string | null };
 
 /**
  * From the server's config: which nights the group has, what each is called, the template a
@@ -29,7 +30,11 @@ export function NightForm({ id, initial, onDone, setup }: { id?: number; initial
   const [open, setOpen] = useState(Boolean(id));
   const [night, setNight] = useState<Night>(initial?.night ?? "core");
   const [date, setDate] = useState(initial?.date ?? "");
-  const [repeat, setRepeat] = useState<Repeat | "">(initial?.repeat ?? "");
+  const [time, setTime] = useState(initial?.time ?? "19:00");
+  const [repeat, setRepeat] = useState(() => choiceFor(initial?.rule ?? null, initial?.slot ?? null, initial?.date ?? ""));
+  // Moving a repeating event asks whether the ones after move too
+  const moving = Boolean(id && initial?.rule && (date !== initial.date || time !== initial.time));
+  const [scope, setScope] = useState<"one" | "after">("one");
   // The game in a name the template made (TBD before one's locked in), or null for one typed in
   const game = initial ? titleGame(initial.title, setup.titles[initial.night], initial.date) : "";
   const [typed, setTyped] = useState<string | null>(initial && game === null ? initial.title : null);
@@ -59,7 +64,8 @@ export function NightForm({ id, initial, onDone, setup }: { id?: number; initial
           time: String(f.get("time") ?? ""),
           location: String(f.get("location") ?? "") || null,
           capacity: Number(f.get("capacity")) || null,
-          repeat: repeat || null,
+          rule: moving && scope === "one" ? (initial?.rule ?? null) : ruleFor(repeat, date),
+          scope: moving ? scope : undefined,
         };
         start(async () => {
           const res = id ? await updateNight(id, values) : await addNight(values);
@@ -97,7 +103,7 @@ export function NightForm({ id, initial, onDone, setup }: { id?: number; initial
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium">Starts</span>
-          <input name="time" type="time" required defaultValue={initial?.time ?? "19:00"} className={field} />
+          <input name="time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} className={field} />
         </label>
       </div>
       <label className="block text-sm">
@@ -122,16 +128,27 @@ export function NightForm({ id, initial, onDone, setup }: { id?: number; initial
           <input name="capacity" type="number" inputMode="numeric" min={1} max={100} defaultValue={initial?.capacity ?? ""} placeholder="No limit" className={field} />
         </label>
       </div>
-      <label className="block text-sm">
-        <span className="mb-1 block font-medium">Repeats</span>
-        <select value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat | "")} className={field}>
-          <option value="">Doesn&apos;t repeat</option>
-          <option value="weekly">Every week</option>
-          <option value="biweekly">Every 2 weeks</option>
-          <option value="monthly">{date ? repeatLabel("monthly", date) : "Every month, on the same weekday"}</option>
-        </select>
-        {repeat && <span className="mt-1 block text-xs text-slate">The next one is made once this one&apos;s over{setup.discord ? ", and posted like any new event" : ""}.</span>}
-      </label>
+      {moving && (
+        <fieldset className="space-y-1 text-sm">
+          <legend className="mb-1 font-medium">Move</legend>
+          <label className="flex items-center gap-1.5">
+            <input type="radio" name="scope" checked={scope === "one"} onChange={() => setScope("one")} />
+            Only this one
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="radio" name="scope" checked={scope === "after"} onChange={() => setScope("after")} />
+            This one and the ones after
+          </label>
+        </fieldset>
+      )}
+      <RepeatPicker
+        // Only this one moving, the series stays as it was
+        date={moving && scope === "one" ? (initial?.date ?? date) : date}
+        value={moving && scope === "one" ? choiceFor(initial?.rule ?? null, initial?.slot ?? null, initial?.date ?? "") : repeat}
+        onChange={setRepeat}
+        disabled={moving && scope === "one"}
+        note={repeat.key && !id ? `The next one is made once this one's over${setup.discord ? ", and posted like any new event" : ""}.` : undefined}
+      />
       {/* Only when adding: editing opens in the night's header, which this would widen on a phone */}
       {!id && <p className="-mt-1 text-xs text-slate">With a seat limit, anyone going once it&apos;s full waits for a seat, and gets the next one that opens.</p>}
       {error && <p role="alert" className="text-sm text-meeple-red">{error}</p>}

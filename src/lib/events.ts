@@ -5,6 +5,7 @@ import { db, schema } from "@/db";
 import type { Night } from "@/db/enums";
 import { type Attendee, fillSeats, groupAnswers } from "./rsvp";
 import { playOrder } from "./log-post";
+import { ruleOf } from "./repeat";
 import { byStart, playersNeeded, seatAll, seatCount, tableLength, tableStart } from "./tables";
 
 /** A night stays upcoming until this long after it starts, so it's still there on the night */
@@ -136,8 +137,16 @@ async function loadNights(nights: (typeof schema.gameNight.$inferSelect)[]) {
       /** Made from logged plays: its start time is a guess, so it isn't shown */
       fromPlays: n.createdBy === null,
       capacity: n.capacity,
-      /** How it repeats: the next one's made once it's over */
-      repeat: n.repeat,
+      /** How it repeats (the next one's made once it's over), or null */
+      rule: ruleOf(n),
+      /** Its place in its series: its date, or where it was before it was moved */
+      slot: n.slotDate ?? n.date,
+      /** Which of its series it is */
+      repeatIndex: n.repeatIndex ?? 1,
+      /** Dates further on in the series that were skipped or moved */
+      repeatChanges: n.repeatChanges ?? {},
+      /** The next one in its series, once it's made (-1: the series ended) */
+      nextId: n.nextId,
       /** Everyone coming who isn't named: people's guests, and others counted by hand */
       guests: n.guests + going.reduce((sum, a) => sum + (a.guests ?? 0), 0),
       /** Others coming, counted by hand on the night's page */
@@ -298,7 +307,7 @@ export async function getPastNights(limit: number, kind?: Night) {
 export async function getCalendarNights(from: Date, kinds: Night[]) {
   const n = schema.gameNight;
   const rows = await db
-    .select({ id: n.id, night: n.night, title: n.title, startsAt: n.startsAt, cancelled: n.cancelled, repeat: n.repeat, nextId: n.nextId, createdBy: n.createdBy })
+    .select({ id: n.id, night: n.night, title: n.title, startsAt: n.startsAt, cancelled: n.cancelled, repeat: n.repeat, repeatRule: n.repeatRule, slotDate: n.slotDate, repeatIndex: n.repeatIndex, repeatChanges: n.repeatChanges, nextId: n.nextId, createdBy: n.createdBy })
     .from(n)
     .where(and(eq(n.findingDate, false), gte(n.startsAt, from), inArray(n.night, kinds)))
     .orderBy(asc(n.startsAt));
@@ -310,7 +319,10 @@ export async function getCalendarNights(from: Date, kinds: Night[]) {
     time: r.startsAt.toLocaleTimeString("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
     fromPlays: r.createdBy === null,
     cancelled: r.cancelled,
-    repeat: r.repeat,
+    rule: ruleOf(r),
+    slot: r.slotDate,
+    repeatIndex: r.repeatIndex ?? 1,
+    repeatChanges: r.repeatChanges ?? {},
     nextId: r.nextId,
   }));
 }

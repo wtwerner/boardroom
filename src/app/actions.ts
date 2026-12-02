@@ -8,7 +8,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { AUTH_SECRET, CASUAL_NIGHT, DEMO, DISCORD_BOT, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TABLES, TIME_ZONE, TRACK_WINS } from "@/config";
 import { db, schema } from "@/db";
-import { ACCESS, type Access, DATE_ANSWERS, MEEPLE_COLORS, MUST_PLAY_LIMIT, NIGHTS, type Night, OUTCOMES, type Outcome, POLL_MAX_DATES, REPEATS, RSVP_STATUSES, type RsvpStatus, SENTIMENTS, TIERS, type Tier } from "@/db/enums";
+import { ACCESS, type Access, DATE_ANSWERS, MEEPLE_COLORS, MUST_PLAY_LIMIT, NIGHTS, type Night, OUTCOMES, type Outcome, POLL_MAX_DATES, RSVP_STATUSES, type RsvpStatus, SENTIMENTS, TIERS, type Tier } from "@/db/enums";
 import { fetchGameDetails, hasBggToken, searchGames } from "@/lib/bgg";
 import { canPostToDiscord, discordCode, getServerMember, giveMemberRole, hasInteractions, hasMemberRole, listGuildMembers, registerCommands, sendDirectMessage, takeMemberRole } from "@/lib/discord";
 import type { ParsedPlayer } from "@/lib/play-parser";
@@ -28,7 +28,8 @@ import { SETTINGS_TAG, readMailServer, saveMailServer, saveSettings } from "@/li
 import { MAIL_SERVER_FIELDS, type MailServerField, type StoredMailServer, checkMailServer, resolveMail, savedServer, seal } from "@/lib/mail-server";
 import { emailReady, tryMailServer } from "@/lib/email";
 import { buildEmail, mailServerTest } from "@/lib/email-message";
-import { zonedToUtc } from "@/lib/nights";
+import { nightWhen, zonedToUtc } from "@/lib/nights";
+import { changeSlot, cleanRule, legacyOf, ruleOf, seriesOnEdit, slotsAfter } from "@/lib/repeat";
 import { inSentence } from "@/lib/text";
 import { normalizeQuery } from "@/lib/shelf-filter";
 import { answerBringAsk as saveBringAnswer, cancelNight, reopenNight as saveReopenedNight, createNight, deleteNight as removeNight, editNight, leaveNights, ownNight, playerForDiscordUser, playerForUser, playerNamed, setRsvp as saveRsvp, titleForGame, waitingFor } from "@/lib/night-store";
@@ -1147,8 +1148,10 @@ const NightInput = z.object({
   location: z.string().trim().max(200).nullable(),
   /** Seats; null for no limit */
   capacity: z.number().int().min(1).max(100).nullable(),
-  /** How it repeats, or null for once */
-  repeat: z.enum(REPEATS).nullable().optional(),
+  /** How it repeats (repeat.ts cleanRule), or null for once */
+  rule: z.unknown().optional(),
+  /** Moving a repeating event: only this one, or this one and the ones after */
+  scope: z.enum(["one", "after"]).optional(),
 });
 
 const NIGHT_INPUT_ERROR = "It needs a name, a date and a time, and seats (if any) between 1 and 100.";
@@ -1157,10 +1160,12 @@ export async function addNight(input: z.infer<typeof NightInput>): Promise<Actio
   const me = await requireMember();
   const parsed = NightInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: NIGHT_INPUT_ERROR };
-  const { night, title, date, time, location, capacity, repeat = null } = parsed.data;
+  const { night, title, date, time, location, capacity, rule } = parsed.data;
+  const repeatRule = cleanRule(rule);
   let id: number;
   try {
-    ({ id } = await createNight({ night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity, repeat }, me.id));
+    const series = repeatRule ? { repeatRule, repeat: legacyOf(repeatRule, date), repeatIndex: 1 } : {};
+    ({ id } = await createNight({ night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity, ...series }, me.id));
     // Not marked going, but added to the thread to follow it
     syncNightPostLater(id, { creator: await playerForUser(me), news: { what: "new", by: { name: me.name, userId: me.id } } });
   } catch (err) {
@@ -1174,9 +1179,15 @@ export async function updateNight(id: number, input: z.infer<typeof NightInput>)
   const parsed = NightInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: NIGHT_INPUT_ERROR };
   try {
-    const { night, title, date, time, location, capacity, repeat } = parsed.data;
+    const { night, title, date, time, location, capacity, rule, scope = "after" } = parsed.data;
+    const old = await ownNight(id);
+    const series = seriesOnEdit(
+      { repeatRule: ruleOf(old), slotDate: old.slotDate, repeatIndex: old.repeatIndex, repeatChanges: old.repeatChanges, date: old.date ?? date, time: nightWhen(old.startsAt.toISOString(), TIME_ZONE).clock },
+      { rule: cleanRule(rule), date, time, scope },
+    );
+    const repeat = series.repeatRule ? legacyOf(series.repeatRule, series.slotDate ?? date) : null;
     const waiting = await waitingFor(id);
-    const before = await editNight(id, { night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity, ...(repeat !== undefined ? { repeat } : {}) });
+    const before = await editNight(id, { night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity, ...series, repeat });
     const discordId = (await db.query.user.findFirst({ where: eq(schema.user.id, me.id), columns: { discordId: true } }))?.discordId;
     syncNightPostLater(id, { note: { before, by: { name: me.name, discordId }, userId: me.id }, waiting });
   } catch (err) {
@@ -1207,6 +1218,32 @@ export async function updateNightDetails(id: number, input: z.infer<typeof Detai
   }
   refresh();
   return { ok: true, message: "Saved." };
+}
+
+const SlotChangeInput = z.union([
+  z.object({ skip: z.literal(true) }),
+  z.object({ move: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^\d{2}:\d{2}$/) }) }),
+  z.object({ undo: z.literal(true) }),
+]);
+
+/** Skip one event ahead in a series, move it to another date or time, or put it back as it was */
+export async function changeSeriesDate(id: number, slot: string, change: z.infer<typeof SlotChangeInput>): Promise<ActionResult> {
+  await requireMember();
+  const parsed = SlotChangeInput.safeParse(change);
+  if (!parsed.success) return { ok: false, error: "That needs a date and a time." };
+  try {
+    const n = await ownNight(id);
+    const rule = ruleOf(n);
+    if (!rule || n.nextId !== null || !n.date) return { ok: false, error: "That's no longer the latest in its series." };
+    const ahead = slotsAfter(rule, { slot: n.slotDate ?? n.date, index: n.repeatIndex ?? 1, time: nightWhen(n.startsAt.toISOString(), TIME_ZONE).clock }, n.repeatChanges ?? {}, { max: 60 });
+    if (!ahead.some((s) => s.slot === slot)) return { ok: false, error: "That isn't one of its dates ahead." };
+    if ("move" in parsed.data && parsed.data.move.date <= n.date) return { ok: false, error: `Move it to a day after ${n.title}.` };
+    await db.update(schema.gameNight).set({ repeatChanges: changeSlot(n.repeatChanges, slot, parsed.data) }).where(eq(schema.gameNight.id, id));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true };
 }
 
 export async function deleteNight(id: number): Promise<ActionResult> {
