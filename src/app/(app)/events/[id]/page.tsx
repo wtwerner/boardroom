@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import clsx from "clsx";
 import { ArrowLeft, CalendarPlus, Clock, ExternalLink, MapPin, Repeat } from "lucide-react";
-import { ruleLabel } from "@/lib/repeat";
+import { type RepeatRule, ruleLabel } from "@/lib/repeat";
 import { SeriesDates } from "./series-dates";
 import { DEMO, GROUP_NIGHTS, NIGHT_NAMES, NIGHT_TITLES, TABLES, TIME_ZONE, TRACK_WINS } from "@/config";
 import { db, schema } from "@/db";
@@ -19,7 +19,7 @@ import { getAllGamesForPicker, getBggFacts, getPlayCounts, getMembers, getPlayed
 import { canListServer, canPostToDiscord, postsNights } from "@/lib/discord";
 import { isLegacy } from "@/lib/night";
 import { getPlannerTaste } from "@/lib/recommend";
-import { type EventTable, type NightDetail, loadNight } from "@/lib/events";
+import { type EventTable, type NightDetail, laterEventDays, loadNight } from "@/lib/events";
 import { clashesWith, currentTable, knowhow } from "@/lib/tables";
 import { missesStart } from "@/lib/clock";
 import { datesStaying, pollForNight } from "@/lib/poll-store";
@@ -628,7 +628,16 @@ function NightHeader({
             </span>
           )}
           {n.rule && n.slot && !n.past && n.nextId === null && !n.findingDate ? (
-            <SeriesDates id={n.id} rule={n.rule} slot={n.slot} index={n.repeatIndex ?? 1} time={when.clock} changes={n.repeatChanges ?? {}} canChange={!limited} />
+            <Suspense
+              fallback={
+                <span className="inline-flex items-center gap-1.5">
+                  <Repeat className="size-4 shrink-0" aria-hidden />
+                  {ruleLabel(n.rule, n.slot)}
+                </span>
+              }
+            >
+              <SeriesLine n={n} rule={n.rule} slot={n.slot} time={when.clock} canChange={!limited} />
+            </Suspense>
           ) : n.rule && n.slot && !n.past && (n.nextId === null || n.nextId > 0) && (
             <span className="inline-flex items-center gap-1.5">
               <Repeat className="size-4 shrink-0" aria-hidden />
@@ -666,4 +675,10 @@ function NightHeader({
       </div>
     </header>
   );
+}
+
+/** A series' next dates, knowing the days that kind of night already has an event on */
+async function SeriesLine({ n, rule, slot, time, canChange }: { n: NightDetail; rule: RepeatRule; slot: string; time: string; canChange: boolean }) {
+  const made = await laterEventDays(n.night, n.date ?? slot);
+  return <SeriesDates id={n.id} rule={rule} slot={slot} index={n.repeatIndex ?? 1} time={time} changes={n.repeatChanges ?? {}} made={made} canChange={canChange} />;
 }
