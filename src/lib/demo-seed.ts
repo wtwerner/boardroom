@@ -364,6 +364,11 @@ export async function seedGroup(now = new Date()) {
       startsAt: zonedToUtc(date, "19:00", TIME_ZONE),
       location: "Jordan's",
       createdBy: "u-jordan",
+      // Every Friday, with the week after off and one moved to a Saturday afternoon; the one two weeks on is already made, so the repeats carry on as it
+      repeatRule: { every: 1, unit: "week", weekdays: [5] },
+      repeat: "weekly",
+      repeatIndex: 1,
+      repeatChanges: { skip: [addDays(date, 7)], move: { [addDays(date, 28)]: { date: addDays(date, 29), time: "14:00" } } },
     })
     .returning();
   await rsvp(next.id, { "u-sam": "going", "u-alex": "going", "u-jordan": "going", "u-casey": "going" });
@@ -469,6 +474,9 @@ export async function seedGroup(now = new Date()) {
         location: "the game cafe",
         guests: 2,
         createdBy: "u-casey",
+        // A custom repeat: every other Wednesday, for a while
+        repeatRule: { every: 2, unit: "week", weekdays: [3], count: 6 },
+        repeatIndex: 1,
       })
       .returning();
     await rsvp(casual.id, { "u-casey": "going", "u-sam": "going", "u-alex": "maybe" });
@@ -537,6 +545,8 @@ async function rsvp(gameNightId: number, answers: Record<string, RsvpStatus>) {
  * signed out. Refuses unless this is a demo (demoRefusal) and nobody real has an account, so it can't wipe a
  * real group's data.
  */
+const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
 export async function resetDemo() {
   const refusal = demoRefusal(process.env);
   if (refusal) throw new Error(`Not resetting: ${refusal}`);
@@ -555,6 +565,7 @@ export async function resetDemo() {
 /**
  * A demo's game day, the Saturday after its next game night: more people than one game seats,
  * at three tables. Two start at 1pm, one of them teaching, and one at 4pm hasn't picked its game.
+ * Sam comes at 3.
  */
 async function seedGameDay(now: Date) {
   const friday = demoCalendar(now).nextNight;
@@ -569,7 +580,10 @@ async function seedGameDay(now: Date) {
     (await db.insert(schema.player).values({ name }).returning({ id: schema.player.id }))[0].id;
   const names = ["Sam", "Alex", "Jordan", "Casey", "Drew", "Morgan"];
   const ids = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await player(name)] as const)));
-  await db.insert(schema.nightRsvp).values(names.map((name, i) => ({ gameNightId: n.id, playerId: ids[name], status: "going" as const, via: "site" as const, respondedAt: new Date(now.getTime() - (10 - i) * 60_000) })));
+  // Sam gets there at 3, so the 1pm tables are greyed out for them
+  await db.insert(schema.nightRsvp).values(
+    names.map((name, i) => ({ gameNightId: n.id, playerId: ids[name], status: "going" as const, via: "site" as const, respondedAt: new Date(now.getTime() - (10 - i) * 60_000), arrives: name === "Sam" ? "15:00" : null })),
+  );
   const game = async (name: string) => (await db.select({ id: schema.game.id }).from(schema.game).where(eq(schema.game.name, name)))[0]?.id ?? null;
   const tables: { game: string | null; time: string | null; host: string; note?: string; sat: string[] }[] = [
     { game: "Brass: Birmingham", time: null, host: "Alex", sat: ["Alex", "Jordan"] },

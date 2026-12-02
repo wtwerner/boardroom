@@ -25,6 +25,11 @@ describe("calendarMarks", () => {
     expect(calendarMarks({ today: "2026-12-01", polls: [], nights: [night({ rule: { every: 1, unit: "week" }, nextId: 6 })] }).filter((m) => m.kind === "repeat")).toEqual([]);
   });
 
+  it("leaves off a repeat on a day that kind of night already has an event", () => {
+    const marks = calendarMarks({ today: "2026-12-01", polls: [], nights: [night({ id: 5, rule: { every: 1, unit: "week" } }), night({ id: 6, date: "2026-12-18", title: "Sam's night" })] });
+    expect(marks.filter((m) => m.date === "2026-12-18").map((m) => m.title)).toEqual(["Sam's night"]);
+  });
+
   it("marks the dates on offer that haven't gone by", () => {
     const marks = calendarMarks({
       today: "2026-12-10",

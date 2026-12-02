@@ -52,13 +52,15 @@ const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T12:
 export function calendarMarks({ nights, polls, today }: { nights: MarkNight[]; polls: MarkPoll[]; today: string }): CalendarMark[] {
   // Each with its time of day, to sort by
   const marks: { at: string; mark: CalendarMark }[] = [];
+  // A repeat that falls on a day the same kind of night already has an event carries on as that one (makeNextEvents)
+  const made = new Set(nights.filter((n) => !n.cancelled).map((n) => `${n.night} ${n.date}`));
   for (const n of nights) {
     const href = `/events/${n.id}`;
     marks.push({ at: n.time, mark: { date: n.date, kind: "event", night: n.night, title: n.title, time: n.fromPlays ? null : clockLabel(n.time), href, cancelled: n.cancelled } });
     // The latest of a series draws the ones after it, which link to it, skips and moves as they are
     if (!n.rule || n.nextId !== null) continue;
     for (const x of slotsAfter(n.rule, { slot: n.slot ?? n.date, index: n.repeatIndex, time: n.time }, n.repeatChanges, { max: REPEAT_MAX, until: addDays(today, REPEAT_DAYS) })) {
-      if (x.date >= today)
+      if (x.date >= today && !made.has(`${n.night} ${x.date}`))
         marks.push({ at: x.time, mark: { date: x.date, kind: "repeat", night: n.night, title: n.title, time: clockLabel(x.time), href, cancelled: x.skipped, ...(x.skipped ? { change: "skipped" as const } : x.moved ? { change: "moved" as const } : {}) } });
     }
   }
