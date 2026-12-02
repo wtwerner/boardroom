@@ -25,7 +25,7 @@ export function CoreGames({ games, going, meId, lockLinks, tables }: { games: Pl
   if (tables) {
     const tabled = new Set(tables.tabled);
     const ideas = games.filter((g) => !tabled.has(g.game.id)).sort((a, b) => b.votes.length - a.votes.length || a.id - b.id);
-    if (ideas.length === 0) return <p className="text-sm text-slate">Every game proposed has a table.</p>;
+    if (ideas.length === 0) return <p className="text-sm text-slate">{games.length ? "Every game proposed has a table." : "Nothing proposed yet."}</p>;
     return (
       <ol className="space-y-2">
         {ideas.map((g) => (
