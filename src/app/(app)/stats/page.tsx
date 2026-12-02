@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import clsx from "clsx";
-import { HEAVY_WEIGHT, TRACK_WINS } from "@/config";
+import { HEAVY_WEIGHT, NIGHT_NAMES, TRACK_WINS } from "@/config";
 import type { Night } from "@/db/enums";
 import { MonthColumns, Stat } from "@/components/charts";
 import { ShowMore } from "@/components/show-more";
@@ -14,6 +14,7 @@ import { MIN_EVIDENCE, getTasteInsights } from "@/lib/recommend";
 import { nightsFor, requireUser } from "@/lib/session";
 import { type StatEvent, type StatPlay, buildStats, yearRows } from "@/lib/play-stats";
 import { TIER_LABEL } from "@/lib/tier";
+import { inSentence } from "@/lib/text";
 import { MIN_CONTESTS, type WinRecord, bestGames, togetherRecord, winRecords, winStreak } from "@/lib/wins";
 
 export const metadata: Metadata = { title: "Stats" };
@@ -260,65 +261,103 @@ function GameTile({ game: g, lead, children }: { game: Games extends Map<string,
 }
 
 /**
- * Everyone with an account, and guests who came more than once: events as a bar split by kind of
- * night, and under it their plays, games, the game they play most and their longest run.
+ * Everyone with an account, and guests who came more than once, as one table, most events first:
+ * events as a bar on one scale, split by kind of night (with a key when there are two), then their
+ * plays, games, longest run and the game they play most.
  */
 function People({ people, players, games, nights }: { people: ReturnType<typeof buildStats>["people"]; players: Players; games: Games; nights: Night[] }) {
   const shown = people.filter((p) => players.get(p.id)?.userId || p.events > 1);
   if (!shown.length) return <Empty>Nobody has come to more than one event yet.</Empty>;
   const max = Math.max(...shown.map((p) => p.events));
   const both = nights.length > 1;
+  const fill = (n: Night) => (n === "core" ? "bg-night-core" : "bg-night-casual");
   return (
-    <ShowMore first={8} listClassName="grid gap-x-10 gap-y-4 lg:grid-cols-2">
-      {shown.map((p) => {
-        const who = players.get(p.id)!;
-        const top = p.top && games.get(p.top.game);
-        return (
-          <li key={p.id} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Meeple color={who.color} className="size-4 shrink-0" />
-              {who.userId ? (
-                <Link href={`/people/${who.userId}`} className="truncate font-medium hover:underline">
-                  {who.name}
-                </Link>
-              ) : (
-                <span className="truncate font-medium">{who.name}</span>
-              )}
+    <div className="space-y-2">
+      {both && (
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate">
+          {nights.map((n) => (
+            <span key={n} className="inline-flex items-center gap-1.5">
+              <span className={clsx("size-2.5 rounded-[3px]", fill(n))} aria-hidden />
+              {NIGHT_NAMES[n]}
             </span>
-            <span className="flex h-3 gap-[2px]" aria-hidden>
-              {nights.map((n) =>
-                p.byNight[n] ? (
-                  <span
-                    key={n}
-                    className={clsx("block h-full", n === "core" ? "bg-night-core" : "bg-night-casual", (n === nights.at(-1) || !both || !p.byNight.casual) && "rounded-r-[4px]")}
-                    style={{ width: `${(p.byNight[n] / max) * 100}%` }}
-                  />
-                ) : null,
-              )}
-            </span>
-            <span className="tabular text-right">
-              <span className="font-semibold">{p.events}</span> <span className="text-slate">{p.events === 1 ? "event" : "events"}</span>
-            </span>
-            <span className="col-span-3 text-xs text-slate sm:col-span-2 sm:col-start-2">
-              {[count(p.plays, "play"), count(p.games, "game"), p.run > 1 && `${p.run} in a row`].filter(Boolean).join(" · ")}
-              {top && p.top!.plays > 1 && (
-                <>
-                  {" · most: "}
-                  {top.id ? (
-                    <Link href={`/games/${top.id}`} className="text-ink hover:underline">
-                      {top.name}
-                    </Link>
-                  ) : (
-                    top.name
-                  )}{" "}
-                  ×{p.top!.plays}
-                </>
-              )}
-            </span>
-          </li>
-        );
-      })}
-    </ShowMore>
+          ))}
+        </p>
+      )}
+      <Panel className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-line text-right text-xs text-slate">
+              <th className="py-2.5 pl-4 text-left font-medium">Player</th>
+              <th className="px-3 py-2.5 font-medium">Events</th>
+              <th className="w-2/5 py-2.5 pr-3 font-medium">
+                <span className="sr-only">{both ? "Events by kind of night" : "Events, as a bar"}</span>
+              </th>
+              <th className="px-3 py-2.5 font-medium">Plays</th>
+              <th className="hidden px-3 py-2.5 font-medium sm:table-cell">Games</th>
+              <th className="hidden px-3 py-2.5 font-medium md:table-cell" title="The most events in a row they came to">
+                Most in a row
+              </th>
+              <th className="hidden py-2.5 pr-4 pl-3 text-left font-medium lg:table-cell">Plays most</th>
+            </tr>
+          </thead>
+          <tbody className="tabular divide-y divide-line text-right">
+            {shown.map((p) => {
+              const who = players.get(p.id)!;
+              const top = p.top && p.top.plays > 1 ? games.get(p.top.game) : undefined;
+              const parts = nights.filter((n) => p.byNight[n]);
+              return (
+                <tr key={p.id}>
+                  <td className="py-2.5 pl-4 text-left">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Meeple color={who.color} className="size-4 shrink-0" />
+                      {who.userId ? (
+                        <Link href={`/people/${who.userId}`} className="truncate font-medium hover:underline">
+                          {who.name}
+                        </Link>
+                      ) : (
+                        <span className="truncate font-medium">{who.name}</span>
+                      )}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5 font-semibold">{p.events}</td>
+                  <td className="py-2.5 pr-3">
+                    <span className="flex h-3 gap-[2px]">
+                      {parts.map((n, i) => (
+                        <span
+                          key={n}
+                          title={`${p.byNight[n]} ${inSentence(NIGHT_NAMES[n])}${p.byNight[n] === 1 ? "" : "s"}`}
+                          className={clsx("block h-full", fill(n), i === 0 && "rounded-l-[3px]", i === parts.length - 1 && "rounded-r-[3px]")}
+                          style={{ width: `${(p.byNight[n] / max) * 100}%` }}
+                        />
+                      ))}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5">{p.plays}</td>
+                  <td className="hidden px-3 py-2.5 sm:table-cell">{p.games}</td>
+                  <td className="hidden px-3 py-2.5 md:table-cell">{p.run}</td>
+                  <td className="hidden max-w-56 truncate py-2.5 pr-4 pl-3 text-left text-slate lg:table-cell">
+                    {top ? (
+                      <>
+                        {top.id ? (
+                          <Link href={`/games/${top.id}`} className="text-ink hover:underline">
+                            {top.name}
+                          </Link>
+                        ) : (
+                          <span className="text-ink">{top.name}</span>
+                        )}{" "}
+                        ×{p.top!.plays}
+                      </>
+                    ) : (
+                      "–"
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Panel>
+    </div>
   );
 }
 
