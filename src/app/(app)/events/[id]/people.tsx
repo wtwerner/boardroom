@@ -6,7 +6,8 @@ import clsx from "clsx";
 import type { MeepleColor, RsvpStatus } from "@/db/enums";
 import type { Attendee } from "@/lib/rsvp";
 import { MAX_GUESTS } from "@/lib/rsvp";
-import { serverPeopleFor, setOthersComing, setRsvp } from "@/app/actions";
+import { serverPeopleFor, setMyTimes, setOthersComing, setRsvp } from "@/app/actions";
+import { hereLabel } from "@/lib/clock";
 import { Face, ProgressBar, buttonClass } from "@/components/ui";
 import { AnswerChoice } from "@/components/rsvp-buttons";
 
@@ -32,6 +33,64 @@ function Group({ label, people, members, faded = false }: { label: string; peopl
         })}
       </ul>
     </div>
+  );
+}
+
+/**
+ * When I'll be there, for a long event with tables: the whole time unless I say otherwise, so
+ * tables know who's still around. Closed, it's one line; Change opens the two times.
+ */
+function MyTimes({ nightId, arrives, leaves }: { nightId: number; arrives: string | null; leaves: string | null }) {
+  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState(arrives ?? "");
+  const [until, setUntil] = useState(leaves ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const save = (times: { arrives: string | null; leaves: string | null }) =>
+    start(async () => {
+      const res = await setMyTimes(nightId, times);
+      setError(res.ok ? null : res.error);
+      if (res.ok) setOpen(false);
+    });
+  if (!open) {
+    return (
+      <div className="flex items-center justify-between gap-3">
+        <span>There {hereLabel(arrives, leaves) ?? "the whole time"}</span>
+        <button type="button" onClick={() => setOpen(true)} aria-label="Change when you're there" className={buttonClass("ghost", "px-2 py-1 text-sm")}>
+          Change
+        </button>
+      </div>
+    );
+  }
+  const field = "w-full rounded-lg border border-line bg-table px-2.5 py-1.5 text-base sm:text-sm";
+  return (
+    <form
+      className="space-y-2.5 rounded-lg border border-line p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save({ arrives: from || null, leaves: until || null });
+      }}
+    >
+      <div className="grid grid-cols-2 gap-2.5">
+        <label className="space-y-1 text-sm">
+          <span className="block font-medium">Getting there</span>
+          <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} className={field} />
+        </label>
+        <label className="space-y-1 text-sm">
+          <span className="block font-medium">Leaving</span>
+          <input type="time" value={until} onChange={(e) => setUntil(e.target.value)} className={field} />
+        </label>
+      </div>
+      {error && <p className="text-sm text-meeple-red">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" disabled={pending} onClick={() => save({ arrives: null, leaves: null })} className={buttonClass("ghost", "px-2.5 py-1.5")}>
+          The whole time
+        </button>
+        <button type="submit" disabled={pending} className={buttonClass("primary", "px-3 py-1.5")}>
+          Save
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -61,6 +120,8 @@ export function People(props: {
   myPlayerId: number | null;
   /** Whether people in the Discord server who aren't on the list can be picked */
   inDiscord: boolean;
+  /** A long event with tables: people say when they'll be there */
+  askTimes?: boolean;
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +155,7 @@ export function People(props: {
         {mine && myStatus !== "declined" && (
           <Stepper label="Guests you're bringing" value={mine.guests ?? 0} max={MAX_GUESTS} disabled={pending} onChange={(guests) => answer(myStatus, { guests })} />
         )}
+        {props.askTimes && mine && myStatus === "going" && <MyTimes nightId={props.nightId} arrives={mine.arrives ?? null} leaves={mine.leaves ?? null} />}
       </div>
       {waiting && <p className="text-slate">Every seat&apos;s taken, so you&apos;re in line for one. If someone drops out, you&apos;re going.</p>}
       {error && <p className="text-meeple-red">{error}</p>}
@@ -118,6 +180,7 @@ export function People(props: {
                       {a.name}
                       {a.playerId === props.myPlayerId && <span className="font-normal text-slate"> (you)</span>}
                     </span>
+                    {props.askTimes && hereLabel(a.arrives, a.leaves) && <span className="shrink-0 text-slate">{hereLabel(a.arrives, a.leaves)}</span>}
                     {a.guests ? <span className="tabular text-slate">+{a.guests}</span> : null}
                   </li>
                 );

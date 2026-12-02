@@ -89,6 +89,8 @@ async function loadNights(nights: (typeof schema.gameNight.$inferSelect)[]) {
         playerId: schema.nightRsvp.playerId,
         status: schema.nightRsvp.status,
         guests: schema.nightRsvp.guests,
+        arrives: schema.nightRsvp.arrives,
+        leaves: schema.nightRsvp.leaves,
         respondedAt: schema.nightRsvp.respondedAt,
         name: schema.player.name,
         userId: schema.player.userId,
@@ -110,7 +112,7 @@ async function loadNights(nights: (typeof schema.gameNight.$inferSelect)[]) {
 
   return nights.map((n) => {
     const answers = groupAnswers(rsvps.filter((r) => r.gameNightId === n.id));
-    const attendee = (r: (typeof rsvps)[number]): Attendee => ({ name: r.name, playerId: r.playerId, userId: r.userId, guests: r.guests, discordId: r.discordId });
+    const attendee = (r: (typeof rsvps)[number]): Attendee => ({ name: r.name, playerId: r.playerId, userId: r.userId, guests: r.guests, discordId: r.discordId, arrives: r.arrives, leaves: r.leaves });
     // With a seat limit, whoever said going after it filled is waiting for a seat
     const seats = fillSeats(answers.going.map(attendee), n.capacity, n.guests);
     const going = seats.going;

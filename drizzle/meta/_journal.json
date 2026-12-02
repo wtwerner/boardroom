@@ -183,6 +183,13 @@
       "when": 1796163026698,
       "tag": "0025_last_chronomancer",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1796164222503,
+      "tag": "0026_gorgeous_callisto",
+      "breakpoints": true
     }
   ]
 }

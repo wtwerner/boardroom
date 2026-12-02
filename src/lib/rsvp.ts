@@ -33,6 +33,9 @@ export type Attendee = {
   guests?: number;
   /** For mentioning them in the night's post */
   discordId?: string | null;
+  /** When they get there and leave, for a long event with tables ("15:00"); empty for the whole time */
+  arrives?: string | null;
+  leaves?: string | null;
 };
 
 /** Answers grouped by status, earliest answer first within each, as the night's post lists them */
