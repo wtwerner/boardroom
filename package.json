@@ -32,14 +32,14 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@libsql/client": "^0.18.0",
-    "better-auth": "^1.7.27",
+    "better-auth": "^1.7.29",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
     "entities": "^9.0.0",
     "fast-xml-parser": "^5.12.1",
-    "lucide-react": "^1.78.0",
+    "lucide-react": "^1.84.0",
     "next": "16.4.6",
-    "nodemailer": "^10.6.1",
+    "nodemailer": "^10.6.2",
     "papaparse": "^5.7.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -52,7 +52,7 @@
     "@types/node": "^24",
     "@types/nodemailer": "^8.0.2",
     "@types/papaparse": "^5.5.2",
-    "@types/react": "^19",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19",
     "dotenv": "^18.0.10",
     "drizzle-kit": "^0.31.11",
@@ -61,9 +61,9 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^6",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
-  "packageManager": "pnpm@12.9.1",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
     "node": "24.x"
   }
