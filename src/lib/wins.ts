@@ -96,3 +96,13 @@ export function winStreak(plays: ResultPlay[]): { id: number; wins: number; from
   }
   return best;
 }
+
+/**
+ * Someone's wins against even odds, in words: "about 3 more than even odds", "about 1 fewer than
+ * even odds", or "about what even odds would give" within half a win of it
+ */
+export function againstEvenOdds(wins: number, fair: number) {
+  const diff = wins - fair;
+  if (Math.abs(diff) < 0.5) return "about what even odds would give";
+  return `about ${Math.round(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} than even odds`;
+}

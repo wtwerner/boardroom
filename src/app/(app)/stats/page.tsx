@@ -14,7 +14,7 @@ import { MIN_EVIDENCE, getTasteInsights } from "@/lib/recommend";
 import { nightsFor, requireUser } from "@/lib/session";
 import { type StatEvent, type StatPlay, buildStats, yearRows } from "@/lib/play-stats";
 import { TIER_LABEL } from "@/lib/tier";
-import { MIN_CONTESTS, bestGames, togetherRecord, winRecords, winStreak } from "@/lib/wins";
+import { MIN_CONTESTS, againstEvenOdds, bestGames, togetherRecord, winRecords, winStreak } from "@/lib/wins";
 
 export const metadata: Metadata = { title: "Stats" };
 
@@ -323,7 +323,6 @@ function People({ people, players, games, nights }: { people: ReturnType<typeof 
 }
 
 /** "8", "8.5" */
-const tenths = (n: number) => String(Math.round(n * 10) / 10);
 
 /**
  * Who wins, for a group that tracks it: each person's wins against a fair share of them (wins.ts),
@@ -356,7 +355,6 @@ function WhoWins({ plays, players, games }: { plays: StatPlay[]; players: Player
           {tiles.length > 0 && <dl className={clsx("grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3", FILL_ROW)}>{tiles}</dl>}
           {records.length > 0 && (
             <>
-              <p className="text-sm text-slate">A fair share is what someone would win if everyone at the table had the same chance: a quarter of a win at a table of four.</p>
               <ShowMore first={8} listClassName="grid gap-x-10 gap-y-4 lg:grid-cols-2">
                 {records.map((r) => {
                   const who = players.get(r.id)!;
@@ -373,8 +371,8 @@ function WhoWins({ plays, players, games }: { plays: StatPlay[]; players: Player
                           <span className="truncate font-medium">{who.name}</span>
                         )}
                       </span>
-                      {/* Wins out of their games, with a mark at a fair share */}
-                      <span className="relative h-3 rounded-[4px] bg-line/60" aria-hidden>
+                      {/* Wins out of their games, with a mark at even odds */}
+                      <span className="relative h-3 rounded-[4px] bg-line/60" aria-hidden title={`${r.wins} won · the line is even odds`}>
                         <span className="absolute inset-y-0 left-0 rounded-[4px] bg-meeple-yellow" style={{ width: `${(r.wins / r.contests) * 100}%` }} />
                         <span className="absolute -inset-y-0.5 w-0.5 rounded-full bg-ink" style={{ left: `${(r.fair / r.contests) * 100}%` }} />
                       </span>
@@ -382,7 +380,7 @@ function WhoWins({ plays, players, games }: { plays: StatPlay[]; players: Player
                         <span className="font-semibold">{r.wins}</span> <span className="text-slate">{r.wins === 1 ? "win" : "wins"}</span>
                       </span>
                       <span className="col-span-3 text-xs text-slate sm:col-span-2 sm:col-start-2">
-                        of {count(r.contests, "game")} · a fair share is {tenths(r.fair)}
+                        of {count(r.contests, "game")} · {againstEvenOdds(r.wins, r.fair)}
                         {best && (
                           <>
                             {" · best at "}

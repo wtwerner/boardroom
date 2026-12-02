@@ -71,7 +71,7 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
         <ul className="grid gap-3 md:grid-cols-2">
           {counted.map((x) => {
             const p = i.people[x.id];
-            const crowd = crowdWords(p?.crowd ?? null);
+            const crowd = crowdWords(x.name, p?.crowd ?? null);
             return (
               <li key={x.id}>
                 <Panel className="h-full space-y-2 p-4">
@@ -80,8 +80,8 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
                     <span className="font-semibold">{x.name}</span>
                     <span className="tabular ml-auto text-xs text-slate">{i.evidence[x.id]} games</span>
                   </div>
-                  {crowd && <p className="text-sm text-slate">{x.name} {crowd}.</p>}
-                  <LeaningChips leanings={p?.leanings.slice(0, 8) ?? []} empty="Nothing stands out yet beyond chance." />
+                  {crowd && <p className="text-sm text-slate">{crowd}</p>}
+                  <LeaningChips leanings={p?.leanings.slice(0, 8) ?? []} empty="No clear likes or dislikes yet." />
                 </Panel>
               </li>
             );

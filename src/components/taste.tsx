@@ -208,11 +208,11 @@ export function WeightChart({ people, curves }: { people: Person[]; curves: Curv
   );
 }
 
-/** How closely someone's ratings follow BGG's crowd, in words, from the correlation's interval */
-export function crowdWords(c: { r: number; low: number; high: number } | null) {
+/** How closely someone's ratings follow BGG's average, as a sentence, from the correlation's interval */
+export function crowdWords(name: string, c: { r: number; low: number; high: number } | null) {
   if (!c) return null;
-  if (c.low > 0.4) return "follows BGG's crowd closely";
-  if (c.low > 0.1) return "mostly agrees with BGG's crowd";
-  if (c.high < 0.25) return "goes their own way, whatever BGG says";
-  return "agrees with BGG's crowd now and then";
+  if (c.low > 0.4) return `${name} rates games much like BGG's average does.`;
+  if (c.low > 0.1) return `${name} mostly rates games like BGG's average does.`;
+  if (c.high < 0.25) return `${name}'s ratings don't follow BGG's average.`;
+  return `Not clear yet how ${name}'s ratings compare with BGG's average.`;
 }
