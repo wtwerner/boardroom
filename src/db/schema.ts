@@ -8,7 +8,7 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/sqlite-core";
-import { ACCESS, DATE_ANSWERS, LINK_KINDS, type MeepleColor, NIGHTS, OUTCOMES, RSVP_STATUSES, SENTIMENTS, TIERS } from "./enums";
+import { ACCESS, DATE_ANSWERS, LINK_KINDS, type MeepleColor, NIGHTS, OUTCOMES, REPEATS, RSVP_STATUSES, SENTIMENTS, TIERS } from "./enums";
 
 const timestamps = {
   createdAt: integer("created_at", { mode: "timestamp_ms" })
@@ -437,6 +437,10 @@ export const gameNight = sqliteTable(
     endedAt: integer("ended_at", { mode: "timestamp_ms" }),
     /** A copy of its log post (what was played) in its thread (log-post.ts) */
     logCopyId: text("log_copy_id"),
+    /** It repeats: once it's over, the next one is made (repeat.ts), and it keeps repeating */
+    repeat: text("repeat", { enum: REPEATS }),
+    /** The event made as its next one, so it's made once */
+    nextId: integer("next_id"),
     ...timestamps,
   },
   (t) => [index("game_night_starts_idx").on(t.startsAt), index("game_night_date_idx").on(t.night, t.date)],

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import clsx from "clsx";
-import { ArrowLeft, CalendarPlus, Clock, ExternalLink, MapPin } from "lucide-react";
+import { ArrowLeft, CalendarPlus, Clock, ExternalLink, MapPin, Repeat } from "lucide-react";
+import { repeatLabel } from "@/lib/repeat";
 import { DEMO, GROUP_NIGHTS, NIGHT_NAMES, NIGHT_TITLES, TABLES, TIME_ZONE, TRACK_WINS } from "@/config";
 import { db, schema } from "@/db";
 import { DateBadge, NightTag, NightWhen, OnNow, isOn, nightName } from "@/components/night-row";
@@ -597,6 +598,12 @@ function NightHeader({
               {n.location}
             </span>
           )}
+          {n.repeat && n.date && !n.past && (
+            <span className="inline-flex items-center gap-1.5">
+              <Repeat className="size-4 shrink-0" aria-hidden />
+              {repeatLabel(n.repeat, n.date)}
+            </span>
+          )}
         </p>
       </div>
       {/* Phones: a row of their own under the name when there's more than the ⋯ */}
@@ -614,7 +621,7 @@ function NightHeader({
         {(!n.cancelled || n.findingDate) && !limited && (
           <NightActions
             id={n.id}
-            initial={{ night: n.night, title: n.title, date: when.date, time: when.clock, location: n.location ?? "", capacity: n.capacity }}
+            initial={{ night: n.night, title: n.title, date: when.date, time: when.clock, location: n.location ?? "", capacity: n.capacity, repeat: n.repeat }}
             findingDate={n.findingDate ? { named: n.named, decideBy: decideBy ?? "" } : null}
             canDelete={n.plays.length === 0}
             canCancel={!n.findingDate && !n.cancelled && !n.started}

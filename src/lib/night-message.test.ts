@@ -33,6 +33,11 @@ describe("buildNightMessage", () => {
     expect(text).toContain("📅 <t:1793318400:F>\n⏳ <t:1793318400:R>\n📍 Sam's place");
   });
 
+  it("says how it repeats, under where", () => {
+    expect(componentText(buildNightMessage({ ...base, repeats: "Every week" }).components)).toContain("📍 Sam's place\n🔁 Every week");
+    expect(componentText(buildNightMessage({ ...base, repeats: "Every week", cancelled: true }).components)).not.toContain("🔁");
+  });
+
   it("lists who's coming in a quote, with mentions, guests and others counted by hand", () => {
     const text = componentText(buildNightMessage({ ...base, others: 2, capacity: 6 }).components);
     expect(text).toContain("✅ **Going** · 5 of 6 seats\n> <@10000000000000001> +1\n> Riley\n> -# and 2 others");

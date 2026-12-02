@@ -1,9 +1,11 @@
 import "server-only";
-import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { NIGHT_TITLES, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
-import type { Night, RsvpStatus } from "@/db/enums";
-import { retitle } from "./night-title";
+import type { Night, Repeat, RsvpStatus } from "@/db/enums";
+import { fillTitle, retitle, titleGame } from "./night-title";
+import { nextDate } from "./repeat";
+import { zonedToUtc } from "./nights";
 import { matchByName } from "./players";
 import { getKnownPlayers, nightGraceMs } from "./events";
 import { fillSeats, nextAnswer } from "./rsvp";
@@ -28,6 +30,8 @@ export type NightFields = {
   location: string | null;
   /** Seats; null for no limit */
   capacity?: number | null;
+  /** It repeats; null when it doesn't */
+  repeat?: Repeat | null;
 };
 
 const dateOf = (at: Date) => at.toLocaleDateString("en-CA", { timeZone: TIME_ZONE });
@@ -36,12 +40,52 @@ const dateOf = (at: Date) => at.toLocaleDateString("en-CA", { timeZone: TIME_ZON
  * A new night. Whoever made it answers on its post like everyone else: making a night for the
  * group doesn't always mean going. Its post goes up after (night-post.ts).
  */
-export async function createNight(fields: NightFields, createdBy: string) {
+export async function createNight(fields: NightFields, createdBy: string | null) {
   const [row] = await db
     .insert(schema.gameNight)
     .values({ ...fields, location: fields.location || null, date: dateOf(fields.startsAt), createdBy })
     .returning();
   return row;
+}
+
+/**
+ * The next of each repeating event that's over (ended, or past its grace), canceled or not, so a
+ * week off doesn't stop it: same kind, time, place, seats and repeat, on its next date (one still
+ * to come, if the tick was down a while). A name the group's template made follows the new date;
+ * one typed in stays. An event already on that date (someone made it by hand) becomes the next one
+ * instead, so there are never two. Each is claimed before it's made, so two ticks at once make one.
+ * Returns the events made, for their posts and emails.
+ */
+export async function makeNextEvents(now = new Date()) {
+  const n = schema.gameNight;
+  const due = await db
+    .select()
+    .from(n)
+    .where(and(isNotNull(n.repeat), isNull(n.nextId), eq(n.findingDate, false), or(isNotNull(n.endedAt), lt(n.startsAt, new Date(now.getTime() - nightGraceMs())))));
+  const made: { id: number; createdBy: string | null }[] = [];
+  for (const row of due) {
+    const [claimed] = await db.update(n).set({ nextId: -1 }).where(and(eq(n.id, row.id), isNull(n.nextId))).returning({ id: n.id });
+    if (!claimed) continue;
+    const time = row.startsAt.toLocaleTimeString("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    let date = nextDate(dateOf(row.startsAt), row.repeat!);
+    while (zonedToUtc(date, time, TIME_ZONE).getTime() < now.getTime()) date = nextDate(date, row.repeat!);
+    const there = await db.query.gameNight.findFirst({ where: and(eq(n.night, row.night), eq(n.date, date), eq(n.cancelled, false), eq(n.findingDate, false)) });
+    if (there) {
+      if (!there.repeat) await db.update(n).set({ repeat: row.repeat }).where(eq(n.id, there.id));
+      await db.update(n).set({ nextId: there.id }).where(eq(n.id, row.id));
+      continue;
+    }
+    const template = NIGHT_TITLES[row.night];
+    const title = row.date && titleGame(row.title, template, row.date) !== null ? fillTitle(template, date, null) : row.title;
+    const next = await createNight(
+      { night: row.night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location: row.location, capacity: row.capacity, repeat: row.repeat },
+      // Whoever made the first one made this one, so its time shows and they can change it
+      row.createdBy,
+    );
+    await db.update(n).set({ nextId: next.id }).where(eq(n.id, row.id));
+    made.push({ id: next.id, createdBy: row.createdBy });
+  }
+  return made;
 }
 
 /** The latest night of a kind someone made with a date, whose time and place a new one starts with */

@@ -1,7 +1,11 @@
 import { sendLogNudges, sendRateNudges, sendReminders } from "@/lib/nudge-post";
 import { closeFinishedPolls, decideByDue } from "@/lib/poll-store";
 import { sayDecideBy } from "@/lib/poll-post";
-import { syncNightPost } from "@/lib/night-post";
+import { joinThread, syncNightPost } from "@/lib/night-post";
+import { makeNextEvents } from "@/lib/night-store";
+import { emailNewNight } from "@/lib/event-email";
+import { db, schema } from "@/db";
+import { eq } from "drizzle-orm";
 import { loadSettings } from "@/lib/settings-store";
 import { recordRun } from "@/lib/site-setup-store";
 
@@ -9,7 +13,8 @@ import { recordRun } from "@/lib/site-setup-store";
  * Every 15 minutes or so, from outside Vercel (Hobby's crons run once a day): the reminder
  * before a night starts, the morning-after DM asking for its plays, and saying so on the post of
  * a night finding its date once every date on offer has gone by, and pinging whoever started one
- * on the day they said it should be decided by. See the README's "Reminders" section for the GitHub Actions workflow
+ * on the day they said it should be decided by, and the next of each repeating event once one's
+ * over, posted and emailed like one someone made. See the README's "Reminders" section for the GitHub Actions workflow
  * that calls it.
  */
 export async function GET(request: Request) {
@@ -35,6 +40,23 @@ export async function GET(request: Request) {
     results.askedToRate = await sendRateNudges();
   } catch (err) {
     results.askedToRate = { error: String(err) };
+  }
+  try {
+    const made = await makeNextEvents();
+    for (const { id, createdBy } of made) {
+      const by = createdBy ? await db.query.user.findFirst({ where: eq(schema.user.id, createdBy), columns: { name: true } }) : null;
+      const creator = createdBy ? await db.query.player.findFirst({ where: eq(schema.player.userId, createdBy), columns: { id: true } }) : null;
+      try {
+        // Whoever made the first one follows its thread, as they did that one's
+        if ((await syncNightPost(id)) === "posted") await joinThread(id, undefined, creator ? [creator.id] : []);
+      } catch (err) {
+        console.error(`Couldn't post repeating event ${id} to Discord`, err);
+      }
+      await emailNewNight(id, { name: by?.name ?? "Someone", userId: createdBy });
+    }
+    results.repeated = made.map((m) => m.id);
+  } catch (err) {
+    results.repeated = { error: String(err) };
   }
   try {
     const closed = await closeFinishedPolls();

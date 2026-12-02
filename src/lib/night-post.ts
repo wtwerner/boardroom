@@ -10,6 +10,7 @@ import { type Actor, emailNewNight, emailNightChanged, emailNightOff, emailSeate
 import { type NightDetail, loadNight } from "./events";
 import { type CardPerson, type NightCard, type NightPing, buildNightMessage, buildNightThreadCopy, changeNote, goneMessage, nightPing, seatOpenedNote, threadName } from "./night-message";
 import { waitingFor } from "./night-store";
+import { repeatLabel } from "./repeat";
 import { type PollCard, buildPollMessage, buildPollThreadCopy, pollThreadName } from "./poll-message";
 import { type PollDetail, pollForNight } from "./poll-store";
 import type { Found, NightPostState } from "./refresh-plan";
@@ -433,6 +434,7 @@ async function card(n: NightDetail): Promise<NightCard> {
     title: n.title,
     startsAt: n.startsAt,
     location: n.location,
+    repeats: n.repeat && n.date ? repeatLabel(n.repeat, n.date) : null,
     capacity: n.capacity,
     cancelled: n.cancelled,
     kind: n.night,
