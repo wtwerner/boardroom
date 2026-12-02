@@ -11,7 +11,7 @@ import { NIGHT_NAMES, TRACK_WINS } from "@/config";
 import { inSentence } from "@/lib/text";
 import { getPerson, getStatPlays, isNewMember } from "@/lib/queries";
 import { nightsFor } from "@/lib/session";
-import { bestGames, winRecords } from "@/lib/wins";
+import { againstEvenOdds, bestGames, winRecords } from "@/lib/wins";
 
 export const metadata: Metadata = { title: "Person" };
 
@@ -138,12 +138,10 @@ async function Wins({ playerId, name, nights }: { playerId: number; name: string
   const record = winRecords(plays).get(playerId);
   if (!record) return null;
   const best = bestGames(plays, playerId).slice(0, 6);
-  const fair = Math.round(record.fair * 10) / 10;
   return (
     <Section title="Wins">
       <p className="mb-3 text-sm">
-        {name} won <strong className="tabular font-semibold">{record.wins}</strong> of {record.contests} {record.contests === 1 ? "game" : "games"} with a winner.{" "}
-        <span className="text-slate">A fair share, if everyone at the table had the same chance, is {fair}.</span>
+        {name} won <strong className="tabular font-semibold">{record.wins}</strong> of {record.contests} {record.contests === 1 ? "game" : "games"} with a winner, {againstEvenOdds(record.wins, record.fair)}.
       </p>
       {best.length > 0 && (
         <GameList

@@ -6,7 +6,8 @@ import { Empty, Face, GameCover, PageHeader, Panel, Section, Skeleton, TextLink 
 import { requireUser } from "@/lib/session";
 import { MIN_EVIDENCE, type TasteInsights, getTasteInsights } from "@/lib/recommend";
 import { AlikeGrid, LeaningChips, WeightChart, crowdWords } from "@/components/taste";
-import { MIN_GAMES, leaningPhrase } from "@/lib/taste-insights";
+import { leaningPhrase } from "@/lib/taste-insights";
+import { andList } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Group taste" };
 
@@ -33,6 +34,7 @@ async function GroupTaste() {
 function Taste({ insights: i, members }: { insights: TasteInsights; members: Member[] }) {
   const m = (id: string) => members.find((x) => x.id === id);
   const counted = members.filter((x) => (i.evidence[x.id] ?? 0) >= MIN_EVIDENCE);
+  const waiting = members.filter((x) => !counted.includes(x));
   if (counted.length < 2) {
     return (
       <Empty>
@@ -45,24 +47,19 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
 
   return (
     <div className="space-y-10">
-      <p className="max-w-2xl text-slate">What everyone&apos;s ratings say about the group. An early sign says &ldquo;maybe&rdquo;.</p>
+      <p className="max-w-2xl text-slate">What everyone&apos;s ratings say about the group.</p>
 
       <div className="grid gap-8 lg:grid-cols-2">
         <Section title="How alike you are">
-          <p className="mb-3 text-sm text-slate">
-            From the games each pair has both rated. &ldquo;?&rdquo; means it could still go either way.
-            {alike.length > 0 && (
-              <>
-                {" "}
-                Most alike: {m(alike[0].a)?.name} &amp; {m(alike[0].b)?.name}.
-              </>
-            )}
-          </p>
+          {alike.length > 0 && (
+            <p className="mb-3 text-sm text-slate">
+              Most alike: {m(alike[0].a)?.name} &amp; {m(alike[0].b)?.name}.
+            </p>
+          )}
           <AlikeGrid people={counted} pairs={i.pairs} />
         </Section>
 
-        <Section title="Weight">
-          <p className="mb-3 text-sm text-slate">How each of you rates games by how heavy they are: above the dashed line, more than your usual.</p>
+        <Section title="Ratings by weight">
           <WeightChart people={counted} curves={counted.map((x) => ({ userId: x.id, ...(i.people[x.id]?.weight ?? { curve: [], sweetSpot: null }) }))} />
         </Section>
       </div>
@@ -71,7 +68,7 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
         <ul className="grid gap-3 md:grid-cols-2">
           {counted.map((x) => {
             const p = i.people[x.id];
-            const crowd = crowdWords(p?.crowd ?? null);
+            const crowd = crowdWords(x.name, p?.crowd ?? null);
             return (
               <li key={x.id}>
                 <Panel className="h-full space-y-2 p-4">
@@ -80,8 +77,8 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
                     <span className="font-semibold">{x.name}</span>
                     <span className="tabular ml-auto text-xs text-slate">{i.evidence[x.id]} games</span>
                   </div>
-                  {crowd && <p className="text-sm text-slate">{x.name} {crowd}.</p>}
-                  <LeaningChips leanings={p?.leanings.slice(0, 8) ?? []} empty="Nothing stands out yet beyond chance." />
+                  {crowd && <p className="text-sm text-slate">{crowd}</p>}
+                  <LeaningChips leanings={p?.leanings.slice(0, 8) ?? []} empty="No clear likes or dislikes yet." />
                 </Panel>
               </li>
             );
@@ -128,9 +125,8 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
       </div>
 
       <p className="text-xs text-slate">
-        Based on {members.map((x) => `${x.name}'s ${i.evidence[x.id] ?? 0}`).join(", ")} games rated, ranked or rated on BGG. People with fewer
-        than {MIN_EVIDENCE} don&apos;t count yet. A leaning needs {MIN_GAMES} games or more, and only one in ten of the clear ones should be
-        luck, however many mechanics, designers and themes were checked. <TextLink href="/about#taste">How it works</TextLink>
+        {waiting.length > 0 && `${andList(waiting.map((x) => x.name))} ${waiting.length === 1 ? "shows" : "show"} up here after rating ${MIN_EVIDENCE} games. `}
+        <TextLink href="/about#taste">How it works</TextLink>
       </p>
     </div>
   );

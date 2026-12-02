@@ -201,7 +201,7 @@ async function About() {
               rows={[
                 ["Leans toward", `A mechanic, designer, theme or kind of game someone rates above (↑) or below (↓) their usual, over ${MIN_GAMES} or more games. Clear ones pass a false-discovery check: of everything said this way, about 1 in 10 at most should be luck. A dashed one marked "maybe" is an early sign that could still be chance.`],
                 ["How alike you are", `From the games a pair has both rated (${MIN_SHARED} or more). It's only called alike, different or opposite when the likely range of their agreement says so; otherwise "?".`],
-                ["BGG's crowd", "How closely someone's ratings follow BGG's average rating."],
+                ["BGG's average", "How closely someone's ratings follow BGG's average rating."],
                 ["Weight", "How each person rates games by BGG weight, smoothed over games near each weight. The dot is where they rate games highest."],
                 ["Agree on / split you", "Games several of you have rated, where your takes are closest, or furthest apart."],
               ]}
@@ -468,8 +468,8 @@ function WinsPart() {
       <Facts
         rows={[
           ["Counts", "A game someone won and someone else didn't. Co-op games count for the table instead, and a game with no winner (a teach game, one you didn't finish) or nothing said counts for nothing."],
-          ["Fair share", "What someone would win if everyone at the table had the same chance: a quarter of a win at a table of four, half each for two winners of four. Stats shows wins next to it, so winning 3 of 10 games of four is more than a fair share (2.5)."],
-          ["Who wins", `On Stats, for anyone with ${MIN_CONTESTS} or more games with a winner: their wins, a fair share, and the game they win most beyond it (${BEST_GAME_MIN} games or more, won twice or more).`],
+          ["Even odds", "What someone would win if everyone at the table had the same chance: a quarter of a win at a table of four, half each for two winners of four. Winning 3 of 10 games of four is about 1 more than even odds (2.5)."],
+          ["Who wins", `On Stats, for anyone with ${MIN_CONTESTS} or more games with a winner: their wins, how they compare with even odds, and the game they win most beyond them (${BEST_GAME_MIN} games or more, won twice or more).`],
           ["Most wins in a row", "Games with a winner that someone played, in a row, all won by them."],
           ["A game's page", "Each player's plays and wins, who won each play, and how often you've won it together if it's a co-op game."],
         ]}

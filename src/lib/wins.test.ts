@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ResultPlay, bestGames, isContest, isTogether, togetherRecord, winRecords, winStreak } from "./wins";
+import { type ResultPlay, bestGames, isContest, isTogether, togetherRecord, winRecords, winStreak, againstEvenOdds } from "./wins";
 
 // Sam 1, Alex 2, Jordan 3, Casey 4
 const play = (game: string, date: string, players: number[], winners: number[], outcome: ResultPlay["outcome"] = "won"): ResultPlay => ({ game, date, players, winners, outcome });
@@ -75,5 +75,13 @@ describe("winStreak", () => {
 
   it("is nothing until someone wins two in a row", () => {
     expect(winStreak([play("azul", "2026-01-01", [1, 2], [1]), play("azul", "2026-01-02", [1, 2], [2])])).toBeNull();
+  });
+});
+
+describe("againstEvenOdds", () => {
+  it("says how someone's wins compare with even odds", () => {
+    expect(againstEvenOdds(12, 8.6)).toBe("about 3 more than even odds");
+    expect(againstEvenOdds(2, 3.4)).toBe("about 1 fewer than even odds");
+    expect(againstEvenOdds(3, 2.7)).toBe("about what even odds would give");
   });
 });

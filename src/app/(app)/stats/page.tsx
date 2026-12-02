@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import clsx from "clsx";
-import { HEAVY_WEIGHT, TRACK_WINS } from "@/config";
+import { HEAVY_WEIGHT, NIGHT_NAMES, TRACK_WINS } from "@/config";
 import type { Night } from "@/db/enums";
 import { MonthColumns, Stat } from "@/components/charts";
 import { ShowMore } from "@/components/show-more";
@@ -14,7 +14,8 @@ import { MIN_EVIDENCE, getTasteInsights } from "@/lib/recommend";
 import { nightsFor, requireUser } from "@/lib/session";
 import { type StatEvent, type StatPlay, buildStats, yearRows } from "@/lib/play-stats";
 import { TIER_LABEL } from "@/lib/tier";
-import { MIN_CONTESTS, bestGames, togetherRecord, winRecords, winStreak } from "@/lib/wins";
+import { inSentence } from "@/lib/text";
+import { MIN_CONTESTS, type WinRecord, bestGames, togetherRecord, winRecords, winStreak } from "@/lib/wins";
 
 export const metadata: Metadata = { title: "Stats" };
 
@@ -260,73 +261,108 @@ function GameTile({ game: g, lead, children }: { game: Games extends Map<string,
 }
 
 /**
- * Everyone with an account, and guests who came more than once: events as a bar split by kind of
- * night, and under it their plays, games, the game they play most and their longest run.
+ * Everyone with an account, and guests who came more than once, as one table, most events first:
+ * events as a bar on one scale, split by kind of night (with a key when there are two), then their
+ * plays, games, longest event streak and the game they've played most.
  */
 function People({ people, players, games, nights }: { people: ReturnType<typeof buildStats>["people"]; players: Players; games: Games; nights: Night[] }) {
   const shown = people.filter((p) => players.get(p.id)?.userId || p.events > 1);
   if (!shown.length) return <Empty>Nobody has come to more than one event yet.</Empty>;
   const max = Math.max(...shown.map((p) => p.events));
   const both = nights.length > 1;
+  const fill = (n: Night) => (n === "core" ? "bg-night-core" : "bg-night-casual");
   return (
-    <ShowMore first={8} listClassName="grid gap-x-10 gap-y-4 lg:grid-cols-2">
-      {shown.map((p) => {
-        const who = players.get(p.id)!;
-        const top = p.top && games.get(p.top.game);
-        return (
-          <li key={p.id} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Meeple color={who.color} className="size-4 shrink-0" />
-              {who.userId ? (
-                <Link href={`/people/${who.userId}`} className="truncate font-medium hover:underline">
-                  {who.name}
-                </Link>
-              ) : (
-                <span className="truncate font-medium">{who.name}</span>
-              )}
+    <div className="space-y-2">
+      {both && (
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate">
+          {nights.map((n) => (
+            <span key={n} className="inline-flex items-center gap-1.5">
+              <span className={clsx("size-2.5 rounded-[3px]", fill(n))} aria-hidden />
+              {NIGHT_NAMES[n]}
             </span>
-            <span className="flex h-3 gap-[2px]" aria-hidden>
-              {nights.map((n) =>
-                p.byNight[n] ? (
-                  <span
-                    key={n}
-                    className={clsx("block h-full", n === "core" ? "bg-night-core" : "bg-night-casual", (n === nights.at(-1) || !both || !p.byNight.casual) && "rounded-r-[4px]")}
-                    style={{ width: `${(p.byNight[n] / max) * 100}%` }}
-                  />
-                ) : null,
-              )}
-            </span>
-            <span className="tabular text-right">
-              <span className="font-semibold">{p.events}</span> <span className="text-slate">{p.events === 1 ? "event" : "events"}</span>
-            </span>
-            <span className="col-span-3 text-xs text-slate sm:col-span-2 sm:col-start-2">
-              {[count(p.plays, "play"), count(p.games, "game"), p.run > 1 && `${p.run} in a row`].filter(Boolean).join(" · ")}
-              {top && p.top!.plays > 1 && (
-                <>
-                  {" · most: "}
-                  {top.id ? (
-                    <Link href={`/games/${top.id}`} className="text-ink hover:underline">
-                      {top.name}
-                    </Link>
-                  ) : (
-                    top.name
-                  )}{" "}
-                  ×{p.top!.plays}
-                </>
-              )}
-            </span>
-          </li>
-        );
-      })}
-    </ShowMore>
+          ))}
+        </p>
+      )}
+      <Panel className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-line text-right text-xs text-slate">
+              <th className="py-2.5 pl-4 text-left font-medium">Player</th>
+              <th className="px-3 py-2.5 font-medium">Events</th>
+              <th className="w-2/5 py-2.5 pr-3 font-medium">
+                <span className="sr-only">{both ? "Events by kind of night" : "Events, as a bar"}</span>
+              </th>
+              <th className="px-3 py-2.5 font-medium">Plays</th>
+              <th className="hidden px-3 py-2.5 font-medium sm:table-cell">Games</th>
+              <th className="hidden px-3 py-2.5 font-medium md:table-cell" title="The most events in a row they came to">
+                Event streak
+              </th>
+              <th className="hidden py-2.5 pr-4 pl-3 text-left font-medium lg:table-cell">Most played</th>
+            </tr>
+          </thead>
+          <tbody className="tabular divide-y divide-line text-right">
+            {shown.map((p) => {
+              const who = players.get(p.id)!;
+              const top = p.top && p.top.plays > 1 ? games.get(p.top.game) : undefined;
+              const parts = nights.filter((n) => p.byNight[n]);
+              return (
+                <tr key={p.id}>
+                  <td className="py-2.5 pl-4 text-left">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Meeple color={who.color} className="size-4 shrink-0" />
+                      {who.userId ? (
+                        <Link href={`/people/${who.userId}`} className="truncate font-medium hover:underline">
+                          {who.name}
+                        </Link>
+                      ) : (
+                        <span className="truncate font-medium">{who.name}</span>
+                      )}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5 font-semibold">{p.events}</td>
+                  <td className="py-2.5 pr-3">
+                    <span className="flex h-3 gap-[2px]">
+                      {parts.map((n, i) => (
+                        <span
+                          key={n}
+                          title={`${p.byNight[n]} ${inSentence(NIGHT_NAMES[n])}${p.byNight[n] === 1 ? "" : "s"}`}
+                          className={clsx("block h-full", fill(n), i === 0 && "rounded-l-[3px]", i === parts.length - 1 && "rounded-r-[3px]")}
+                          style={{ width: `${(p.byNight[n] / max) * 100}%` }}
+                        />
+                      ))}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5">{p.plays}</td>
+                  <td className="hidden px-3 py-2.5 sm:table-cell">{p.games}</td>
+                  <td className="hidden px-3 py-2.5 md:table-cell">{p.run}</td>
+                  <td className="hidden max-w-56 truncate py-2.5 pr-4 pl-3 text-left text-slate lg:table-cell">
+                    {top ? (
+                      <>
+                        {top.id ? (
+                          <Link href={`/games/${top.id}`} className="text-ink hover:underline">
+                            {top.name}
+                          </Link>
+                        ) : (
+                          <span className="text-ink">{top.name}</span>
+                        )}{" "}
+                        ×{p.top!.plays}
+                      </>
+                    ) : (
+                      "–"
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Panel>
+    </div>
   );
 }
 
-/** "8", "8.5" */
-const tenths = (n: number) => String(Math.round(n * 10) / 10);
-
 /**
- * Who wins, for a group that tracks it: each person's wins against a fair share of them (wins.ts),
+ * Who wins, for a group that tracks it: each person's wins against even odds (wins.ts),
  * the games they win most, the longest run of wins and how the table does at co-op games.
  */
 function WhoWins({ plays, players, games }: { plays: StatPlay[]; players: Players; games: Games }) {
@@ -354,51 +390,93 @@ function WhoWins({ plays, players, games }: { plays: StatPlay[]; players: Player
       ) : (
         <div className="space-y-4">
           {tiles.length > 0 && <dl className={clsx("grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3", FILL_ROW)}>{tiles}</dl>}
-          {records.length > 0 && (
-            <>
-              <p className="text-sm text-slate">A fair share is what someone would win if everyone at the table had the same chance: a quarter of a win at a table of four.</p>
-              <ShowMore first={8} listClassName="grid gap-x-10 gap-y-4 lg:grid-cols-2">
-                {records.map((r) => {
-                  const who = players.get(r.id)!;
-                  const [best] = bestGames(plays, r.id);
-                  return (
-                    <li key={r.id} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <Meeple color={who.color} className="size-4 shrink-0" />
-                        {who.userId ? (
-                          <Link href={`/people/${who.userId}`} className="truncate font-medium hover:underline">
-                            {who.name}
-                          </Link>
-                        ) : (
-                          <span className="truncate font-medium">{who.name}</span>
-                        )}
-                      </span>
-                      {/* Wins out of their games, with a mark at a fair share */}
-                      <span className="relative h-3 rounded-[4px] bg-line/60" aria-hidden>
-                        <span className="absolute inset-y-0 left-0 rounded-[4px] bg-meeple-yellow" style={{ width: `${(r.wins / r.contests) * 100}%` }} />
-                        <span className="absolute -inset-y-0.5 w-0.5 rounded-full bg-ink" style={{ left: `${(r.fair / r.contests) * 100}%` }} />
-                      </span>
-                      <span className="tabular text-right">
-                        <span className="font-semibold">{r.wins}</span> <span className="text-slate">{r.wins === 1 ? "win" : "wins"}</span>
-                      </span>
-                      <span className="col-span-3 text-xs text-slate sm:col-span-2 sm:col-start-2">
-                        of {count(r.contests, "game")} · a fair share is {tenths(r.fair)}
-                        {best && (
-                          <>
-                            {" · best at "}
-                            {gameLink(best.game)} ({best.wins} of {best.contests})
-                          </>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ShowMore>
-            </>
-          )}
+          {records.length > 0 && <WinTable records={records} plays={plays} players={players} gameLink={gameLink} />}
         </div>
       )}
     </Section>
+  );
+}
+
+/**
+ * Each person's wins against even odds, as one table ranked by it: a bar either side of a shared
+ * middle line (even odds), on one scale, so the rows compare at a glance. The count of wins and
+ * games sits beside it, and the game each wins most.
+ */
+function WinTable({ records, plays, players, gameLink }: { records: WinRecord[]; plays: StatPlay[]; players: Players; gameLink: (key: string) => ReactNode }) {
+  const diff = (r: WinRecord) => r.wins - r.fair;
+  // The scale: the furthest anyone is from even odds, so the bars share it
+  const most = Math.max(1, ...records.map((r) => Math.abs(diff(r))));
+  const signed = (d: number) => (Math.abs(d) < 0.5 ? "0" : `${d > 0 ? "+" : "−"}${Math.round(Math.abs(d))}`);
+  return (
+    <Panel className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-line text-xs text-slate">
+            <th className="py-2.5 pl-4 text-left font-medium">Player</th>
+            <th className="px-3 py-2.5 text-right font-medium">Won</th>
+            <th className="w-1/2 px-3 py-2.5 font-medium">
+              <span className="sr-only">Wins against even odds</span>
+              <span aria-hidden className="grid grid-cols-[1fr_auto_1fr] gap-2">
+                <span className="whitespace-nowrap text-left max-sm:invisible">← Fewer</span>
+                <span className="whitespace-nowrap text-ink">Even odds</span>
+                <span className="whitespace-nowrap text-right max-sm:invisible">More →</span>
+              </span>
+            </th>
+            <th className="w-10 py-2.5 pr-3 text-right font-medium">
+              <span className="sr-only">Wins more or fewer</span>
+            </th>
+            <th className="hidden py-2.5 pr-4 pl-3 text-left font-medium md:table-cell">Wins most at</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {records.map((r) => {
+            const who = players.get(r.id)!;
+            const [best] = bestGames(plays, r.id);
+            const d = diff(r);
+            const width = `${(Math.abs(d) / most) * 50}%`;
+            return (
+              <tr key={r.id}>
+                <td className="py-2.5 pl-4">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Meeple color={who.color} className="size-4 shrink-0" />
+                    {who.userId ? (
+                      <Link href={`/people/${who.userId}`} className="truncate font-medium hover:underline">
+                        {who.name}
+                      </Link>
+                    ) : (
+                      <span className="truncate font-medium">{who.name}</span>
+                    )}
+                  </span>
+                </td>
+                <td className="tabular px-3 py-2.5 text-right whitespace-nowrap">
+                  {r.wins} <span className="text-slate">of {r.contests}</span>
+                </td>
+                <td className="px-3 py-2.5">
+                  {/* Out from the middle line: right for more wins than even odds would give, left for fewer */}
+                  <span className="relative block h-3" title={`${r.wins} wins; even odds would give ${r.fair.toFixed(1)}`}>
+                    <span className="absolute -inset-y-1.5 left-1/2 w-px -translate-x-1/2 bg-slate" />
+                    <span
+                      className={clsx("absolute inset-y-0 rounded-[3px]", d >= 0 ? "left-1/2 bg-accent" : "right-1/2 bg-slate/45")}
+                      style={{ width }}
+                    />
+                  </span>
+                </td>
+                <td className={clsx("tabular py-2.5 pr-3 text-right font-semibold", d < -0.5 && "text-slate")}>{signed(d)}</td>
+                <td className="hidden py-2.5 pr-4 pl-3 text-slate md:table-cell">
+                  {best ? (
+                    <>
+                      {gameLink(best.game)} <span className="tabular">({best.wins} of {best.contests})</span>
+                    </>
+                  ) : (
+                    "–"
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Panel>
   );
 }
 
