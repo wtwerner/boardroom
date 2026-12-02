@@ -6,7 +6,8 @@ import { Empty, Face, GameCover, PageHeader, Panel, Section, Skeleton, TextLink 
 import { requireUser } from "@/lib/session";
 import { MIN_EVIDENCE, type TasteInsights, getTasteInsights } from "@/lib/recommend";
 import { AlikeGrid, LeaningChips, WeightChart, crowdWords } from "@/components/taste";
-import { MIN_GAMES, leaningPhrase } from "@/lib/taste-insights";
+import { leaningPhrase } from "@/lib/taste-insights";
+import { andList } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Group taste" };
 
@@ -33,6 +34,7 @@ async function GroupTaste() {
 function Taste({ insights: i, members }: { insights: TasteInsights; members: Member[] }) {
   const m = (id: string) => members.find((x) => x.id === id);
   const counted = members.filter((x) => (i.evidence[x.id] ?? 0) >= MIN_EVIDENCE);
+  const waiting = members.filter((x) => !counted.includes(x));
   if (counted.length < 2) {
     return (
       <Empty>
@@ -45,7 +47,7 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
 
   return (
     <div className="space-y-10">
-      <p className="max-w-2xl text-slate">What everyone&apos;s ratings say about the group. An early sign says &ldquo;maybe&rdquo;.</p>
+      <p className="max-w-2xl text-slate">What everyone&apos;s ratings say about the group.</p>
 
       <div className="grid gap-8 lg:grid-cols-2">
         <Section title="How alike you are">
@@ -123,9 +125,8 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
       </div>
 
       <p className="text-xs text-slate">
-        Based on {members.map((x) => `${x.name}'s ${i.evidence[x.id] ?? 0}`).join(", ")} games rated, ranked or rated on BGG. People with fewer
-        than {MIN_EVIDENCE} don&apos;t count yet. A leaning needs {MIN_GAMES} games or more, and only one in ten of the clear ones should be
-        luck, however many mechanics, designers and themes were checked. <TextLink href="/about#taste">How it works</TextLink>
+        {waiting.length > 0 && `${andList(waiting.map((x) => x.name))} ${waiting.length === 1 ? "shows" : "show"} up here after rating ${MIN_EVIDENCE} games. `}
+        <TextLink href="/about#taste">How it works</TextLink>
       </p>
     </div>
   );
