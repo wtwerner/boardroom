@@ -291,6 +291,30 @@ export async function getPastNights(limit: number, kind?: Night) {
   return { nights: await loadNights(rows.slice(0, limit)), more: rows.length > limit };
 }
 
+/**
+ * Every event with a date from `from` on, of these kinds, for the Events page's calendar: only what
+ * a day's mark needs (calendar-marks.ts), canceled ones too
+ */
+export async function getCalendarNights(from: Date, kinds: Night[]) {
+  const n = schema.gameNight;
+  const rows = await db
+    .select({ id: n.id, night: n.night, title: n.title, startsAt: n.startsAt, cancelled: n.cancelled, repeat: n.repeat, nextId: n.nextId, createdBy: n.createdBy })
+    .from(n)
+    .where(and(eq(n.findingDate, false), gte(n.startsAt, from), inArray(n.night, kinds)))
+    .orderBy(asc(n.startsAt));
+  return rows.map((r) => ({
+    id: r.id,
+    night: r.night,
+    title: r.title || NIGHT_NAMES[r.night],
+    date: r.startsAt.toLocaleDateString("en-CA", { timeZone: TIME_ZONE }),
+    time: r.startsAt.toLocaleTimeString("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+    fromPlays: r.createdBy === null,
+    cancelled: r.cancelled,
+    repeat: r.repeat,
+    nextId: r.nextId,
+  }));
+}
+
 export type NightSummary = { id: number; title: string; startsAt: string };
 
 /** Each night by its kind and date ("core:2026-10-18"), for linking plays to their night */
