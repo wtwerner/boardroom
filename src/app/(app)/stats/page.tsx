@@ -263,7 +263,7 @@ function GameTile({ game: g, lead, children }: { game: Games extends Map<string,
 /**
  * Everyone with an account, and guests who came more than once, as one table, most events first:
  * events as a bar on one scale, split by kind of night (with a key when there are two), then their
- * plays, games, longest run and the game they play most.
+ * plays, games, longest event streak and the game they've played most.
  */
 function People({ people, players, games, nights }: { people: ReturnType<typeof buildStats>["people"]; players: Players; games: Games; nights: Night[] }) {
   const shown = people.filter((p) => players.get(p.id)?.userId || p.events > 1);
@@ -295,9 +295,9 @@ function People({ people, players, games, nights }: { people: ReturnType<typeof 
               <th className="px-3 py-2.5 font-medium">Plays</th>
               <th className="hidden px-3 py-2.5 font-medium sm:table-cell">Games</th>
               <th className="hidden px-3 py-2.5 font-medium md:table-cell" title="The most events in a row they came to">
-                Most in a row
+                Event streak
               </th>
-              <th className="hidden py-2.5 pr-4 pl-3 text-left font-medium lg:table-cell">Plays most</th>
+              <th className="hidden py-2.5 pr-4 pl-3 text-left font-medium lg:table-cell">Most played</th>
             </tr>
           </thead>
           <tbody className="tabular divide-y divide-line text-right">
