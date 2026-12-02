@@ -110,6 +110,8 @@ function TableRow({ t, myPlayerId, people, form }: { t: TableView; myPlayerId: n
   const open = t.seats === null ? null : Math.max(0, t.seats - t.seated.length);
   const g = t.game;
   const name = g?.name ?? "Game to be decided";
+  // On before I get there or after I've gone: greyed out, though I can still sit down (I might come early)
+  const away = t.misses && !here && !waiting ? (t.misses === "before" ? "Before you arrive" : "After you leave") : null;
 
   const status = [
     t.needed > 0 ? `Needs ${t.needed} more to start` : open === null ? `${t.seated.length} sitting` : open === 0 ? "Full" : `${open} ${open === 1 ? "seat" : "seats"} open`,
@@ -119,8 +121,8 @@ function TableRow({ t, myPlayerId, people, form }: { t: TableView; myPlayerId: n
     .join(" · ");
 
   return (
-    <li className={clsx("rounded-xl border bg-card p-3 sm:p-4", here ? "border-ink/70 shadow-token" : "border-line")}>
-      <div className="flex gap-3">
+    <li className={clsx("rounded-xl border p-3 sm:p-4", here ? "border-ink/70 bg-card shadow-token" : away ? "border-dashed border-line bg-card/50" : "border-line bg-card")}>
+      <div className={clsx("flex gap-3", away && "opacity-55 grayscale")}>
         {g ? (
           <Link href={`/games/${g.id}`} className="shrink-0" aria-label={g.name}>
             <GameCover src={g.thumbnail} name={g.name} size="md" />
@@ -133,7 +135,13 @@ function TableRow({ t, myPlayerId, people, form }: { t: TableView; myPlayerId: n
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              {t.timeLabel && <p className="text-xs font-semibold tracking-wide text-slate tabular uppercase">{t.timeLabel}</p>}
+              {(t.timeLabel || away) && (
+                <p className="text-xs font-semibold tracking-wide text-slate tabular">
+                  <span className="uppercase">{t.timeLabel}</span>
+                  {t.timeLabel && away && " · "}
+                  {away}
+                </p>
+              )}
               <h3 className="font-semibold">{g ? <Link href={`/games/${g.id}`} className="hover:underline">{name}</Link> : <span className="text-slate">{name}</span>}</h3>
             </div>
             <ActionMenu
@@ -174,7 +182,7 @@ function TableRow({ t, myPlayerId, people, form }: { t: TableView; myPlayerId: n
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className={clsx("flex min-w-0 items-center gap-2.5", away && "opacity-55 grayscale")}>
           <Seats t={t} people={people} />
           <span className={clsx("text-sm", t.needed > 0 ? "font-medium text-accent" : "text-slate")}>{status}</span>
         </div>
@@ -205,7 +213,7 @@ function TableRow({ t, myPlayerId, people, form }: { t: TableView; myPlayerId: n
             </>
           ) : (
             <span className="flex flex-col items-start gap-1 sm:items-end">
-              <button type="button" disabled={pending} onClick={() => run(() => sitAtTable(t.id))} className={buttonClass(full ? "secondary" : "primary", "px-3 py-1.5")}>
+              <button type="button" disabled={pending} onClick={() => run(() => sitAtTable(t.id))} className={buttonClass(full || away ? "secondary" : "primary", "px-3 py-1.5")}>
                 {full ? "Wait for a seat" : t.leaves.length ? "Move here" : "Sit here"}
               </button>
               {t.leaves.length > 0 && <span className="text-xs text-slate">You&apos;d leave {t.leaves.join(" and ")}</span>}
@@ -213,9 +221,6 @@ function TableRow({ t, myPlayerId, people, form }: { t: TableView; myPlayerId: n
           )}
         </div>
       </div>
-      {t.misses && !here && !waiting && (
-        <p className="mt-2 text-sm text-slate">{t.misses === "before" ? "It starts before you get there." : "It starts after you leave."}</p>
-      )}
       {result && !result.ok && (
         <p role="alert" className="mt-2 text-sm text-meeple-red">
           {result.error}
