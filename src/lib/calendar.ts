@@ -15,6 +15,8 @@ export type CalendarEvent = {
   location: string | null;
   /** Where to plan it: shown in the event's notes */
   url: string | null;
+  /** Lines for its notes before the link, like the table someone's at */
+  details?: string[];
   cancelled: boolean;
   updatedAt: Date;
 };
@@ -45,8 +47,8 @@ function fold(line: string) {
   return out.join("\r\n");
 }
 
-/** Where it says to go to plan the night, in its notes */
-const notes = (e: CalendarEvent) => (e.url ? `Plan it: ${e.url}` : null);
+/** Its notes: anything about it (the tables), then where to go to plan it */
+const notes = (e: CalendarEvent) => [...(e.details ?? []), e.url && `Plan it: ${e.url}`].filter(Boolean).join("\n") || null;
 
 function eventLines(e: CalendarEvent, host: string) {
   const description = notes(e);
