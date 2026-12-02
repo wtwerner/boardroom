@@ -6,7 +6,7 @@ A private site for a board game group that plays together regularly. It keeps th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/home-dark.jpg">
-  <img alt="Home: what's waiting on you, the event happening now and the two after it, last time's games, the year so far, what people want to play, the group's favorites and the most played games" src="docs/assets/screenshots/home.jpg">
+  <img alt="Home: what's waiting on you (finishing setup, reading up on the locked-in game, picking a table for game day), the event happening now and the two after it, last time's games, the year so far, what people want to play, the group's favorites and the most played games" src="docs/assets/screenshots/home.jpg">
 </picture>
 
 Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) · Better Auth (invites and passwords, or Discord)
@@ -26,7 +26,7 @@ Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) �
 - **Discover.** Games nobody owns, scored against everyone's taste with a calibrated "chance you'd like it", for the group or just for you.
 - **A casual night too, if you have one.** A second, lighter night with guests, with its own recommendations (and channels). Instead of voting on a game, people say what they're bringing, or ask whoever owns a game to bring it, who gets an email or a DM to answer. Casual regulars can have accounts of their own for that night, and when one wants in on the core group's nights, an admin moves them up.
 - **Online.** Which of your games are on Board Game Arena, and who's up for playing them there.
-- **Stats.** The group's numbers for all time or any year: plays by month, records like the most weeks in a row and the biggest event, the games played most, and who comes.
+- **Stats.** The group's numbers for all time or any year: plays by month, records like the most weeks in a row and the biggest event, the games played most, who comes, and who wins against even odds if the group tracks it.
 
 [docs/how-it-works.md](docs/how-it-works.md) covers all of it in detail, and the site's own *How it works* page explains every number to members.
 
@@ -42,12 +42,32 @@ Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) �
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/event-dark.png">
-  <img alt="An event's page: the game the group locked in with its rules and videos, the other games proposed, and who's coming" src="docs/assets/screenshots/event.png">
+  <img alt="An event's page: it repeats every week on Friday, the game the group locked in with its rules and videos, the other games proposed, and who's coming" src="docs/assets/screenshots/event.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/series-dark.png">
+  <img alt="A repeating event's next dates: one skipped, one that's already an event, and one moved to a Saturday afternoon, each with Undo, Move or Skip" src="docs/assets/screenshots/series.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/events-dark.png">
+  <img alt="Events: the night happening now, a night still picking its date with everyone's answers, what's coming up, and a month's calendar beside them with events, repeats, a skipped week and dates on offer" src="docs/assets/screenshots/events.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/tables-dark.png">
+  <img alt="A game day with three tables: two at 1pm, greyed out because you arrive at 3, one teaching Cascadia, and a 4pm table whose game is still to be decided, with who's going and when they get there" src="docs/assets/screenshots/tables.png">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/casual-event-dark.png">
   <img alt="A casual night's page: the games people are bringing, with one owner asked to bring theirs, and who's coming" src="docs/assets/screenshots/casual-event.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/stats-dark.png">
+  <img alt="Stats: who comes, as a table of events by kind of night with plays, games, event streak and most played, and who wins, each person's wins against even odds" src="docs/assets/screenshots/stats.png">
 </picture>
 
 ## What you need
