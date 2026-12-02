@@ -139,6 +139,7 @@ export function capabilities(
     { area: "Events", what: "Vote on and prep the game", admin: "yes", member: "yes", casual: "casual", actions: ["setPlanVote", "setPrepped"] },
     { area: "Events", what: "Add a table when they're going, sit at one, and host one nobody's hosting", admin: "yes", member: "yes", casual: "casual", actions: ["addTable", "sitAtTable", "leaveTable", "hostTable"] },
     { area: "Events", what: "Change or take away a table", admin: "yes", member: "yes", casual: "own", actions: ["updateTable", "setTableGame", "removeTable"] },
+    { area: "Events", what: "Add the suggested tables, sitting everyone at theirs", admin: "yes", member: "yes", casual: "no", actions: ["addSuggestedTables"] },
     {
       area: "Events",
       what: "Make, edit, date, call off or delete events, and lock in the game",

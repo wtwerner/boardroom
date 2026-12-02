@@ -52,6 +52,7 @@ export function Tables({
   people,
   canAdd,
   form,
+  suggest,
 }: {
   tables: TableView[];
   myPlayerId: number | null;
@@ -60,6 +61,8 @@ export function Tables({
   /** I'm going (or a member), so I can add one */
   canAdd: boolean;
   form: TableFormProps;
+  /** Suggested tables for the people not at one yet */
+  suggest?: ReactNode;
 }) {
   return (
     <div className="space-y-3">
@@ -68,7 +71,12 @@ export function Tables({
           <TableRow key={t.id} t={t} myPlayerId={myPlayerId} people={people} form={form} />
         ))}
       </ol>
-      {canAdd && <AddTable form={form} className={buttonClass("secondary")} />}
+      {(canAdd || suggest) && (
+        <div className="flex flex-wrap gap-2">
+          {canAdd && <AddTable form={form} className={buttonClass("secondary")} />}
+          {suggest}
+        </div>
+      )}
     </div>
   );
 }
