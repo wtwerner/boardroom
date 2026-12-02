@@ -169,6 +169,8 @@ async function loadNights(nights: (typeof schema.gameNight.$inferSelect)[]) {
               /** Its game's prep links */
               links: (t.game && t.links) || [],
               startTime: t.startTime,
+              /** When it starts, as a time of day in the group's time zone ("13:00") */
+              time: t.startTime ?? n.startsAt.toLocaleTimeString("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
               start: t.start,
               minutes: t.minutes,
               seats,

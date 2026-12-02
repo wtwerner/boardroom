@@ -5,13 +5,14 @@ import { db, schema } from "@/db";
 import type { Night } from "@/db/enums";
 import { auth } from "./auth";
 import { buildCalendar } from "./calendar";
-import { calendarEvent, calendarHost, nightKey } from "./calendar-store";
+import { calendarEvent, calendarHost, nightKey, withTables } from "./calendar-store";
 import { postsNights } from "./discord";
 import { emailReady, sendEmails } from "./email";
 import * as say from "./email-message";
 import type { Draft, Frame } from "./email-message";
 import { signStopKey } from "./email-stop";
-import { loadNight } from "./events";
+import { type NightDetail, loadNight } from "./events";
+import { myTableText, tableBrief } from "./table-text";
 import { waitingFor } from "./night-store";
 import { type PollDetail, pollForNight } from "./poll-store";
 import { getNightPeople } from "./queries";
@@ -72,7 +73,7 @@ async function frame(nightId: number, hash = ""): Promise<Frame> {
     url: `${SITE_URL}/events/${nightId}${hash}`,
     calendar:
       row && !row.findingDate && !row.cancelled
-        ? { url: `${SITE_URL}/calendar/${await nightKey(nightId)}`, ics: buildCalendar([calendarEvent(row)], { host: calendarHost() }) }
+        ? { url: `${SITE_URL}/calendar/${await nightKey(nightId)}`, ics: buildCalendar([await withTables(calendarEvent(row))], { host: calendarHost() }) }
         : null,
   };
 }
@@ -238,9 +239,16 @@ export const emailReminder = (nightId: number, inDiscord: boolean) =>
       n.night,
       inDiscord,
       (a) => a.playerId !== null && (going.has(a.playerId) || maybe.has(a.playerId)),
-      (a) => say.reminder({ ...n, status: going.has(a.playerId!) ? "going" : "maybe", bringing: bringing(a) }, f),
+      (a) => say.reminder({ ...n, status: going.has(a.playerId!) ? "going" : "maybe", bringing: bringing(a), table: myTable(n, a.playerId!) }, f),
     );
   });
+
+/** Someone's table at an event with tables: theirs in words, "pick" when they haven't sat down, or null without tables */
+function myTable(n: NightDetail, playerId: number) {
+  if (!n.tables.length) return null;
+  const mine = n.tables.find((t) => t.seated.some((s) => s.playerId === playerId));
+  return mine ? myTableText(tableBrief(mine)) : "pick";
+}
 
 /**
  * A message for one person that Discord would send as a DM. Emailed when the bot isn't there,

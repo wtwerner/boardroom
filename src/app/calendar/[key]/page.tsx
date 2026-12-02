@@ -9,7 +9,7 @@ import { SITE_NAME, TIME_ZONE } from "@/config";
 import { Panel, Skeleton, buttonClass } from "@/components/ui";
 import { auth } from "@/lib/auth";
 import { deviceFrom, googleCalendarUrl, isFeedToken, outlookCalendarUrl } from "@/lib/calendar";
-import { calendarEvent, nightFromKey, nightIsOver } from "@/lib/calendar-store";
+import { calendarEvent, nightFromKey, nightIsOver, withTables } from "@/lib/calendar-store";
 import { discordAppUrl } from "@/lib/discord-components";
 import { nightWhen } from "@/lib/nights";
 import { loadSettings } from "@/lib/settings-store";
@@ -42,7 +42,7 @@ async function AddToCalendar({ params, searchParams }: Pick<PageProps<"/calendar
 
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
-  const event = calendarEvent(night);
+  const event = await withTables(calendarEvent(night));
   const when = nightWhen(event.startsAt.toISOString(), TIME_ZONE);
   const closed = night.findingDate ? "This event doesn't have a date yet. Come back once it's set." : night.cancelled ? "This event was canceled." : nightIsOver(night) ? "This event is over." : null;
   const device = deviceFrom(requestHeaders.get("user-agent"));
