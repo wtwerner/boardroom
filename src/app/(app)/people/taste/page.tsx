@@ -49,15 +49,11 @@ function Taste({ insights: i, members }: { insights: TasteInsights; members: Mem
 
       <div className="grid gap-8 lg:grid-cols-2">
         <Section title="How alike you are">
-          <p className="mb-3 text-sm text-slate">
-            From the games each pair has both rated. &ldquo;?&rdquo; means it could still go either way.
-            {alike.length > 0 && (
-              <>
-                {" "}
-                Most alike: {m(alike[0].a)?.name} &amp; {m(alike[0].b)?.name}.
-              </>
-            )}
-          </p>
+          {alike.length > 0 && (
+            <p className="mb-3 text-sm text-slate">
+              Most alike: {m(alike[0].a)?.name} &amp; {m(alike[0].b)?.name}.
+            </p>
+          )}
           <AlikeGrid people={counted} pairs={i.pairs} />
         </Section>
 
