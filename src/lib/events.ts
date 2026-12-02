@@ -136,6 +136,8 @@ async function loadNights(nights: (typeof schema.gameNight.$inferSelect)[]) {
       /** Made from logged plays: its start time is a guess, so it isn't shown */
       fromPlays: n.createdBy === null,
       capacity: n.capacity,
+      /** How it repeats: the next one's made once it's over */
+      repeat: n.repeat,
       /** Everyone coming who isn't named: people's guests, and others counted by hand */
       guests: n.guests + going.reduce((sum, a) => sum + (a.guests ?? 0), 0),
       /** Others coming, counted by hand on the night's page */

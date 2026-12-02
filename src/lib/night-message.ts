@@ -35,6 +35,8 @@ export type NightCard = {
   /** ISO timestamp */
   startsAt: string;
   location: string | null;
+  /** How it repeats ("Every week"), or nothing when it doesn't */
+  repeats?: string | null;
   capacity: number | null;
   cancelled: boolean;
   kind: Night;
@@ -69,7 +71,7 @@ export function buildNightMessage(n: NightCard, ping?: NightPing | null): { flag
   const card: Component[] = [
     lockedIn?.imageUrl ? withBox(header, lockedIn.name, lockedIn.imageUrl) : { type: TEXT, content: header },
     // The symbols say what each line is, so no headings
-    { type: TEXT, content: [`${icon(e, "date")} <t:${unix}:F>`, `${icon(e, "countdown")} <t:${unix}:R>`, n.location && `${icon(e, "place")} ${escape(n.location)}`].filter(Boolean).join("\n") },
+    { type: TEXT, content: [`${icon(e, "date")} <t:${unix}:F>`, `${icon(e, "countdown")} <t:${unix}:R>`, n.location && `${icon(e, "place")} ${escape(n.location)}`, !n.cancelled && n.repeats && `${icon(e, "repeat")} ${n.repeats}`].filter(Boolean).join("\n") },
     { type: SEPARATOR, divider: true, spacing: 2 },
     // Names in a quote under each answer: going a name to a line; maybe and can't make it run on, being read less
     { type: TEXT, content: goingBlock(`${icon(e, "going")} **Going** · ${seats(n, count)}`, n.going, n.others) },

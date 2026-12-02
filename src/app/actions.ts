@@ -8,7 +8,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { AUTH_SECRET, CASUAL_NIGHT, DEMO, DISCORD_BOT, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TABLES, TIME_ZONE, TRACK_WINS } from "@/config";
 import { db, schema } from "@/db";
-import { ACCESS, type Access, DATE_ANSWERS, MEEPLE_COLORS, MUST_PLAY_LIMIT, NIGHTS, type Night, OUTCOMES, type Outcome, POLL_MAX_DATES, RSVP_STATUSES, type RsvpStatus, SENTIMENTS, TIERS, type Tier } from "@/db/enums";
+import { ACCESS, type Access, DATE_ANSWERS, MEEPLE_COLORS, MUST_PLAY_LIMIT, NIGHTS, type Night, OUTCOMES, type Outcome, POLL_MAX_DATES, REPEATS, RSVP_STATUSES, type RsvpStatus, SENTIMENTS, TIERS, type Tier } from "@/db/enums";
 import { fetchGameDetails, hasBggToken, searchGames } from "@/lib/bgg";
 import { canPostToDiscord, discordCode, getServerMember, giveMemberRole, hasInteractions, hasMemberRole, listGuildMembers, registerCommands, sendDirectMessage, takeMemberRole } from "@/lib/discord";
 import type { ParsedPlayer } from "@/lib/play-parser";
@@ -1146,6 +1146,8 @@ const NightInput = z.object({
   location: z.string().trim().max(200).nullable(),
   /** Seats; null for no limit */
   capacity: z.number().int().min(1).max(100).nullable(),
+  /** How it repeats, or null for once */
+  repeat: z.enum(REPEATS).nullable().optional(),
 });
 
 const NIGHT_INPUT_ERROR = "It needs a name, a date and a time, and seats (if any) between 1 and 100.";
@@ -1154,10 +1156,10 @@ export async function addNight(input: z.infer<typeof NightInput>): Promise<Actio
   const me = await requireMember();
   const parsed = NightInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: NIGHT_INPUT_ERROR };
-  const { night, title, date, time, location, capacity } = parsed.data;
+  const { night, title, date, time, location, capacity, repeat = null } = parsed.data;
   let id: number;
   try {
-    ({ id } = await createNight({ night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity }, me.id));
+    ({ id } = await createNight({ night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity, repeat }, me.id));
     // Not marked going, but added to the thread to follow it
     syncNightPostLater(id, { creator: await playerForUser(me), news: { what: "new", by: { name: me.name, userId: me.id } } });
   } catch (err) {
@@ -1171,9 +1173,9 @@ export async function updateNight(id: number, input: z.infer<typeof NightInput>)
   const parsed = NightInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: NIGHT_INPUT_ERROR };
   try {
-    const { night, title, date, time, location, capacity } = parsed.data;
+    const { night, title, date, time, location, capacity, repeat } = parsed.data;
     const waiting = await waitingFor(id);
-    const before = await editNight(id, { night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity });
+    const before = await editNight(id, { night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity, ...(repeat !== undefined ? { repeat } : {}) });
     const discordId = (await db.query.user.findFirst({ where: eq(schema.user.id, me.id), columns: { discordId: true } }))?.discordId;
     syncNightPostLater(id, { note: { before, by: { name: me.name, discordId }, userId: me.id }, waiting });
   } catch (err) {

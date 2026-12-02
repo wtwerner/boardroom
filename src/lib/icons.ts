@@ -21,6 +21,7 @@ const ICONS = {
   first: "🎉",
   won: "🏆",
   notes: "📝",
+  repeat: "🔁",
 } as const;
 
 export type IconName = keyof typeof ICONS;

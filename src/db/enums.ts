@@ -21,6 +21,10 @@ export const MUST_PLAY_LIMIT = 3;
 export const NIGHTS = ["core", "casual"] as const;
 export type Night = (typeof NIGHTS)[number];
 
+/** How an event repeats: the next one's made once it's over (src/lib/repeat.ts) */
+export const REPEATS = ["weekly", "biweekly", "monthly"] as const;
+export type Repeat = (typeof REPEATS)[number];
+
 /**
  * How a play ended, when the group tracks who won (TRACK_WINS): the players marked `won` won (all
  * of them, for a co-op game the table beat), everyone lost (a co-op game that beat the table), or

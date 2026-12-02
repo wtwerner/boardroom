@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, useTransition } from "react";
 import { Ban, CalendarSync, Pencil, RotateCcw, Trash2 } from "lucide-react";
-import type { Night } from "@/db/enums";
+import type { Night, Repeat } from "@/db/enums";
 import { type ActionResult, cancelEvent, deleteNight, findNewDate, reopenEvent, updateNightDetails } from "@/app/actions";
 import { buttonClass } from "@/components/ui";
 import { ActionMenu } from "@/components/menu";
@@ -28,7 +28,7 @@ export function NightActions({
   setup,
 }: {
   id: number;
-  initial: { night: Night; title: string; date: string; time: string; location: string; capacity: number | null };
+  initial: { night: Night; title: string; date: string; time: string; location: string; capacity: number | null; repeat: Repeat | null };
   /** Its date isn't set yet; `named` when its name was given by hand, and the day to decide by (YYYY-MM-DD) or "" */
   findingDate: { named: boolean; decideBy: string } | null;
   canDelete: boolean;
@@ -81,7 +81,9 @@ export function NightActions({
             disabled: pending,
             onSelect: () => {
               const also = posted ? ", the games planned for it, and its post in Discord" : ", and the games planned for it";
-              if (confirm(`Delete ${initial.title}${also}?`)) start(async () => void (await deleteNight(id)));
+              // A repeating event's next one is made from it, so deleting it ends the repeats; canceling skips one
+              const repeats = initial.repeat ? " It repeats, and deleting it stops that: to skip this one, cancel it instead." : "";
+              if (confirm(`Delete ${initial.title}${also}?${repeats}`)) start(async () => void (await deleteNight(id)));
             },
           },
         ]}

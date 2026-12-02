@@ -22,5 +22,6 @@ The answers carry the site's meeple colors, and first plays and wins the gold of
 | `first.png` | `star` | `#c9960f` |
 | `won.png` | `trophy` | `#c9960f` |
 | `notes.png` | `note-sticky` | `#80868e` |
+| `repeat.png` | `repeat` | `#80868e` |
 
 A file's name is the emoji's name in Discord, and how the play-log parser recognizes a line. To change one, replace the file and delete the old emoji on the app's **Emojis** page in the Developer Portal, then run `pnpm discord:commands` again.
