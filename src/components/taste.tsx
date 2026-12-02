@@ -104,8 +104,8 @@ export function WeightChart({ people, curves }: { people: Person[]; curves: Curv
   const shown = curves.filter((c) => c.curve.length >= 2);
   if (!shown.length) return <Empty>Not enough rated games with a BGG weight yet.</Empty>;
   const W = 460;
-  const H = 210;
-  const pad = { l: 40, r: 64, t: 12, b: 26 };
+  const H = 230;
+  const pad = { l: 40, r: 64, t: 12, b: 46 };
   const extent = Math.max(0.6, ...shown.flatMap((c) => c.curve.map((p) => Math.abs(p.mean))));
   const x = (w: number) => pad.l + ((w - 1) / 4) * (W - pad.l - pad.r);
   const y = (z: number) => pad.t + ((extent - z) / (2 * extent)) * (H - pad.t - pad.b);
@@ -130,6 +130,9 @@ export function WeightChart({ people, curves }: { people: Person[]; curves: Curv
             </text>
           </g>
         ))}
+        <text x={(pad.l + W - pad.r) / 2} y={H - 6} textAnchor="middle" className="fill-slate text-[12px]">
+          BGG weight
+        </text>
         <line x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} className="stroke-slate/60" strokeDasharray="4 3" strokeWidth={1} />
         <text x={pad.l - 6} y={y(0) + 4} textAnchor="end" className="fill-slate text-[12px]">
           usual
@@ -164,7 +167,6 @@ export function WeightChart({ people, curves }: { people: Person[]; curves: Curv
         ))}
       </svg>
       <figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate">
-        <span>BGG weight: 1 light, 5 heavy.</span>
         {shown.map((c) => {
           const p = person(c.userId);
           return (
