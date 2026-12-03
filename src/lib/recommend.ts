@@ -66,9 +66,9 @@ export type Candidate = {
 
 /** One person and one game: what they've said about it, or the model's guess (taste-model.ts). */
 export type MemberFit = {
-  /** 0–1: the chance they'd put it above their usual game */
+  /** 0–1: the chance they'd put it above their average game */
   chance: number;
-  /** Expected score on their own scale: 0 their usual game, +1 a step above */
+  /** Expected score on their own scale: 0 their average game, +1 a step above */
   z: number;
   /** What they've said about it, when they have: then the chance isn't a guess */
   said: SaidWords | null;

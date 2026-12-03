@@ -14,14 +14,14 @@ export function LeaningChips({ leanings, empty }: { leanings: Pick<Leaning, "key
       {leanings.map((l) => (
         <li
           key={l.key}
-          title={`${l.clear ? "Clear" : "An early sign, could still be chance"}: ${Math.abs(l.mean).toFixed(1)} steps ${l.mean > 0 ? "above" : "below"} their usual over ${l.n} games`}
+          title={`${l.clear ? "Clear" : "An early sign, could still be chance"}: ${Math.abs(l.mean).toFixed(1)} steps ${l.mean > 0 ? "above" : "below"} their average over ${l.n} games`}
           className={clsx(
             "rounded-full px-2.5 py-1 text-sm text-ink",
             !l.clear ? "border border-dashed border-slate/50" : l.mean > 0 ? "bg-meeple-green/15" : "bg-meeple-red/12",
           )}
         >
           <span aria-hidden>{l.mean > 0 ? "↑ " : "↓ "}</span>
-          <span className="sr-only">{l.mean > 0 ? "Above their usual: " : "Below their usual: "}</span>
+          <span className="sr-only">{l.mean > 0 ? "Above their average: " : "Below their average: "}</span>
           {leaningPhrase(l)} <span className="tabular text-xs text-slate">({l.n})</span>
           {!l.clear && <span className="text-xs text-slate"> maybe</span>}
         </li>
@@ -97,7 +97,7 @@ type Curve = { userId: string; curve: { weight: number; mean: number; games: num
 
 /**
  * How each person rates games by weight: one line each, above the middle line for weights they
- * rate above their usual, below for under it. Each line is named at its end and in the legend,
+ * rate above their average, below for under it. Each line is named at its end and in the legend,
  * since meeple colors can repeat; a dot marks each sweet spot. A table under it says the same.
  */
 export function WeightChart({ people, curves }: { people: Person[]; curves: Curve[] }) {
@@ -121,7 +121,7 @@ export function WeightChart({ people, curves }: { people: Person[]; curves: Curv
   return (
     <figure className="space-y-2">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="How each person rates games by BGG weight, from 1 (light) to 5 (heavy)">
-        {/* Recessive grid: the weights, and the middle line (their usual game) */}
+        {/* Recessive grid: the weights, and the middle line (their average game) */}
         {[1, 2, 3, 4, 5].map((w) => (
           <g key={w}>
             <line x1={x(w)} x2={x(w)} y1={pad.t} y2={H - pad.b} className="stroke-line" strokeWidth={1} />

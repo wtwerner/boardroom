@@ -61,7 +61,7 @@ export function describeTaste(r: TasteReason, who: string | null, nameOf: (userI
     case "designer":
       return r.tone === "good"
         ? `${you ? "You rate" : `${who} rates`} ${r.designer}'s games highly (${r.games})`
-        : `${you ? "You rate" : `${who} rates`} ${r.designer}'s games below ${you ? "your" : "their"} usual (${r.games})`;
+        : `${you ? "You rate" : `${who} rates`} ${r.designer}'s games below ${you ? "your" : "their"} average (${r.games})`;
   }
 }
 

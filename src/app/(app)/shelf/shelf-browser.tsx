@@ -404,7 +404,7 @@ export function ShelfBrowser({
                       {[g.weight ? `Weight ${formatWeight(g.weight)}` : null, g.plays ? `${g.plays}× played` : "Unplayed"].filter(Boolean).join(" · ")}
                     </div>
                     {f.shame && chanceOf.get(g.id) != null && (
-                      <div className="tabular mt-1 text-xs font-semibold text-accent">{Math.round(chanceOf.get(g.id)! * 100)}% likely to enjoy it</div>
+                      <div className="tabular mt-1 text-xs font-semibold text-accent">{Math.round(chanceOf.get(g.id)! * 100)}% chance it beats their average</div>
                     )}
                     {sentiments.length > 0 && (
                       <div className="mt-1 flex gap-1 text-sm leading-none">
@@ -956,7 +956,7 @@ function ShelfTable({
                   ) : (
                     <span className="text-slate/60">never</span>
                   )}
-                  {chance != null && <span className="block text-xs font-semibold text-accent">{Math.round(chance * 100)}% likely to enjoy it</span>}
+                  {chance != null && <span className="block text-xs font-semibold text-accent">{Math.round(chance * 100)}% chance it beats their average</span>}
                 </td>
                 <td className="px-2">
                   <span className="flex gap-1">

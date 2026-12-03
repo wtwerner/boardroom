@@ -146,7 +146,7 @@ function GameList({ title, games, members, empty }: { title: string; games: Tast
                   {Object.entries(scores).map(([id, v]) => {
                     const who = members.find((x) => x.id === id);
                     return (
-                      <span key={id} className="inline-flex items-center gap-0.5" title={`${who?.name}: ${v > 0.3 ? "above" : v < -0.3 ? "below" : "about"} their usual`}>
+                      <span key={id} className="inline-flex items-center gap-0.5" title={`${who?.name}: ${v > 0.3 ? "above" : v < -0.3 ? "below" : "about"} their average`}>
                         <Face src={who?.image ?? null} name={who?.name ?? "?"} color={who?.color ?? null} className="size-4" />
                         {v > 0.3 ? "▲" : v < -0.3 ? "▼" : "–"}
                       </span>

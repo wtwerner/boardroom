@@ -153,7 +153,7 @@ async function About() {
 
           <Part id="discover" title="Discover's percentages">
             <p>
-              A percentage is the chance someone would enjoy a game more than their usual game: rank it in the top half of what they&apos;ve
+              A percentage is the chance someone would enjoy a game more than the average game they&apos;ve rated: rank it in the top half of what they&apos;ve
               rated. 50% means no idea either way, and the card says how sure it is: a <em>good</em>, <em>fair</em> or <em>rough guess</em>.
             </p>
             <p>
@@ -175,7 +175,7 @@ async function About() {
             <Facts
               rows={[
                 ["Who counts", `People who've rated or ranked ${MIN_EVIDENCE} games. With fewer, a guess is mostly the group's taste, not theirs.`],
-                ["The line of faces", "Where each person sits, from unlikely to likely to enjoy it. Bunched up, you agree; spread out, it splits you. A face with a dot is what they've said; a faint one is a rough guess."],
+                ["The line of faces", "Where each person sits, from below their average game to above it. Bunched up, you agree; spread out, it splits you. A face with a dot is what they've said; a faint one is a rough guess."],
                 ["Group number", `The average of everyone's chances. Lists put a game lower when someone is unlikely to enjoy it (under ${Math.round(MISERY_CHANCE * 100)}%, and the model fairly sure), so one unhappy player isn't outvoted.`],
                 ["Why?", "Each card's Why? lists everyone: what they've said, or the guess, how sure it is and its main reason."],
                 ["Quick rate", "Asks about one game at a time, the ones you've likely played that the model is least sure of for you first, so a few answers do the most good."],
@@ -199,7 +199,7 @@ async function About() {
             </p>
             <Facts
               rows={[
-                ["Leans toward", `A mechanic, designer, theme or kind of game someone rates above (↑) or below (↓) their usual, over ${MIN_GAMES} or more games. Clear ones pass a false-discovery check: of everything said this way, about 1 in 10 at most should be luck. A dashed one marked "maybe" is an early sign that could still be chance.`],
+                ["Leans toward", `A mechanic, designer, theme or kind of game someone rates above (↑) or below (↓) their average, over ${MIN_GAMES} or more games. Clear ones pass a false-discovery check: of everything said this way, about 1 in 10 at most should be luck. A dashed one marked "maybe" is an early sign that could still be chance.`],
                 ["How alike you are", `From the games a pair has both rated (${MIN_SHARED} or more). It's only called alike, different or opposite when the likely range of their agreement says so; otherwise "?".`],
                 ["BGG's average", "How closely someone's ratings follow BGG's average rating."],
                 ["Weight", "How each person rates games by BGG weight, smoothed over games near each weight. The dot is where they rate games highest."],
@@ -418,7 +418,7 @@ function CasualAbout({ casual }: { casual: string }) {
 
         <Part id="discover" title="Discover's percentages">
           <p>
-            A percentage on <TextLink href="/discover">Discover</TextLink> is the chance someone would enjoy a game more than their usual game: rank
+            A percentage on <TextLink href="/discover">Discover</TextLink> is the chance someone would enjoy a game more than the average game they&apos;ve rated: rank
             it in the top half of what they&apos;ve rated. It comes from what everyone has said (faces, rankings and BGG ratings, each read against
             how that person usually rates), what the others think of that very game, the games they&apos;ve rated that it&apos;s most like, and
             BGG&apos;s rating; 50% means no idea either way. The big number on a card is the average for {casual}&apos;s people, and the line of

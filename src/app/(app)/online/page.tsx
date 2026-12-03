@@ -202,9 +202,9 @@ function PickRow({ c, bga, members, meId, scoredIds, first }: { c: Candidate; bg
             </span>
           )}
         </span>
-        <span className="shrink-0 text-right" title="The average of everyone's chances of enjoying it more than their usual game">
+        <span className="shrink-0 text-right" title="Each person's chance it beats the average game they've rated, averaged over everyone">
           <span className="font-display tabular block text-xl leading-none">{percent(c.group.chance)}</span>
-          <span className="block text-[0.7rem] text-slate">{c.group.of > 1 ? "likely to enjoy it" : "chance of a hit"}</span>
+          <span className="ml-auto block max-w-24 text-[0.7rem] leading-tight text-slate">chance it beats their average</span>
         </span>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 sm:pl-[4.625rem]">
