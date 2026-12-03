@@ -158,9 +158,9 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
           title="Who'd enjoy it"
           action={
             taste && taste.group.of > 0 ? (
-              <span className="text-right" title="The average of everyone's chances of enjoying it more than their usual game">
+              <span className="text-right" title="Each person's chance it beats the average game they've rated, averaged over everyone">
                 <span className="font-display tabular block text-xl leading-none">{percent(taste.group.chance)}</span>
-                <span className="text-xs text-slate">likely to enjoy it</span>
+                <span className="ml-auto block max-w-28 text-xs leading-tight text-slate">chance it beats their average</span>
               </span>
             ) : undefined
           }
@@ -189,7 +189,7 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
                         {SENTIMENT_LABEL[o.sentiment].emoji} {SENTIMENT_LABEL[o.sentiment].label}
                       </span>
                     ) : f && !f.said ? (
-                      <span title="The model's guess: the chance they'd enjoy it more than their usual game">
+                      <span title="The model's guess: the chance it beats the average game they've rated">
                         <span className="tabular text-ink">{percent(f.chance)}</span> <span className="text-xs">{sureness(f.known)}</span>
                       </span>
                     ) : bgg ? null : (

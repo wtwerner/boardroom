@@ -324,11 +324,11 @@ function kernel(a: { userId: string; gameId: number }, b: { userId: string; game
 }
 
 export type Prediction = {
-  /** Expected score: 0 is their usual game, +1 a step above */
+  /** Expected score: 0 is their average game, +1 a step above */
   z: number;
   /** Standard deviation of what they'd actually say, including how much one rating wobbles */
   sd: number;
-  /** The chance they'd put it above their usual game */
+  /** The chance they'd put it above their average game */
   chance: number;
   /** 0–1: how much of the doubt about this game the evidence has cleared (0 = nothing to go on) */
   known: number;

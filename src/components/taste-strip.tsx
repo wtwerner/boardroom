@@ -12,12 +12,12 @@ export const percent = (p: number) => `${Math.round(p * 100)}%`;
 /** One person's fit in words: "Alex: loves it", "Sam: 72%, a good guess" */
 export function fitWords(name: string, f: MemberFit, you = false) {
   if (f.said) return `${name}: ${saidVerb(f.said, you, true)}`;
-  return `${name}: ${percent(f.chance)} likely to enjoy it, ${sureness(f.known)}`;
+  return `${name}: ${percent(f.chance)} chance it beats ${you ? "your" : "their"} average, ${sureness(f.known)}`;
 }
 
 /**
- * Everyone's take on a game at a glance: each face sits along a line from "unlikely to enjoy it" to
- * "likely", where the model puts them (or where what they said puts them). Bunched faces mean the
+ * Everyone's take on a game at a glance: each face sits along a line from below their average game to above it,
+ * where the model puts them (or where what they said puts them). Bunched faces mean the
  * group agrees; spread out, it splits them. A face drawn faint is a rough guess; a solid one with a
  * dot is what they said. Faces that would overlap stack.
  */
@@ -49,7 +49,7 @@ export function TasteStrip({
   return (
     <div className={clsx("w-full", className)} role="img" aria-label={said}>
       <div className="relative mx-2.5 h-7">
-        {/* The line, with its middle marked: their usual game */}
+        {/* The line, with its middle marked: their average game */}
         <div className="absolute inset-x-0 bottom-1 h-1 rounded-full bg-linear-to-r from-meeple-red/35 via-line to-meeple-green/45" />
         <div className="absolute bottom-0 left-1/2 h-2 w-px bg-slate/50" />
         {placed.map(({ p, f }, i) => (
@@ -71,9 +71,9 @@ export function TasteStrip({
       </div>
       {labels && (
         <div className="mt-0.5 flex justify-between text-xs text-slate" aria-hidden>
-          <span>unlikely</span>
-          <span>their usual</span>
-          <span>likely</span>
+          <span>below</span>
+          <span>their average</span>
+          <span>above</span>
         </div>
       )}
     </div>
@@ -170,7 +170,7 @@ export function WhyPopover({
           })}
         </ul>
         <p className="mt-3 border-t border-line pt-2 text-xs text-slate">
-          A percentage is the chance they&apos;d enjoy it more than their usual game; what someone has said shows instead.
+          A percentage is the chance they&apos;d enjoy it more than the average game they&apos;ve rated. Most of what people rate they like, so a game someone likes can still be under 50%. What someone has said shows instead.
         </p>
       </div>
     </>

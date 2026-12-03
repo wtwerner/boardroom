@@ -247,9 +247,9 @@ function PickCard({ c, members, meId, scoredIds, mode, buyList, bga, limited, sl
             {designers && <p className="truncate text-xs text-slate">by {designers}</p>}
           </div>
           {mode === "group" && c.group.of > 0 && !c.unscored && (
-            <div className="shrink-0 text-right" title="The average of everyone's chances of enjoying it more than their usual game">
+            <div className="shrink-0 text-right" title="Each person's chance it beats the average game they've rated, averaged over everyone">
               <div className="font-display tabular text-2xl leading-none">{percent(c.group.chance)}</div>
-              <div className="text-[0.7rem] text-slate">{c.group.of > 1 ? "likely to enjoy it" : "chance of a hit"}</div>
+              <div className="ml-auto max-w-24 text-[0.7rem] leading-tight text-slate">chance it beats their average</div>
               {counted.length > 1 && <WhyPopover id={slot} people={counted} fits={c.fits} meId={meId} />}
             </div>
           )}
@@ -318,7 +318,7 @@ function HowScored() {
       <summary className="cursor-pointer font-medium text-ink">How the percentages work</summary>
       <div className="mt-2 space-y-2">
         <p>
-          A percentage is the chance someone would enjoy a game more than their usual game. It comes from everything they&apos;ve said (faces,
+          A percentage is the chance someone would enjoy a game more than the average game they&apos;ve rated. Most of what people rate they like, so a game they like but rank low can sit under 50%. It comes from everything they&apos;ve said (faces,
           rankings and their own BGG ratings, each read against how they usually rate), what the others think of that very game, the games
           they&apos;ve rated that it&apos;s most like (by mechanics, designers, themes and weight), and BGG&apos;s rating. With little to go on
           it stays near 50% and says it&apos;s a rough guess. Tested on games people had already rated, as if they were new, a 70% came true
@@ -326,7 +326,7 @@ function HowScored() {
         </p>
         <p>
           The group&apos;s number is the average of everyone&apos;s chances. The line under it puts each person where the model expects them, from
-          unlikely to likely: bunched up, you agree; spread out, it splits you. A face with a dot is what that person has said; a faint one
+          below their average to above it: bunched up, you agree; spread out, it splits you. A face with a dot is what that person has said; a faint one
           is a rough guess. Games someone is unlikely to enjoy sit lower than their average says, so one unhappy player doesn&apos;t get
           outvoted. People count once they&apos;ve rated or ranked {MIN_EVIDENCE} games.
         </p>

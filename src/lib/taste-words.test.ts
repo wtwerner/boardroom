@@ -19,7 +19,7 @@ describe("describeTaste", () => {
 
   it("names a designer with how many of their games it rests on", () => {
     expect(describeTaste({ kind: "designer", designer: "Uwe Rosenberg", games: 3, tone: "good" }, null, names)).toBe("You rate Uwe Rosenberg's games highly (3)");
-    expect(describeTaste({ kind: "designer", designer: "Uwe Rosenberg", games: 2, tone: "bad" }, "Sam", names)).toBe("Sam rates Uwe Rosenberg's games below their usual (2)");
+    expect(describeTaste({ kind: "designer", designer: "Uwe Rosenberg", games: 2, tone: "bad" }, "Sam", names)).toBe("Sam rates Uwe Rosenberg's games below their average (2)");
   });
 
   it("reads a lukewarm face naturally", () => {
