@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Undo2 } from "lucide-react";
@@ -146,7 +147,9 @@ export function ReplayChallenge({ userId, tier, games, current }: { userId: stri
               <li key={id} className="flex items-center gap-3 rounded-lg border border-line bg-card py-1.5 pr-3 pl-2">
                 <span className="font-display tabular w-7 text-right text-lg text-accent">{i + 1}</span>
                 <GameCover src={g.thumbnail} name={g.name} size="sm" />
-                <span className="min-w-0 flex-1 truncate font-medium">{g.name}</span>
+                <Link href={`/games/${g.id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">
+                  {g.name}
+                </Link>
                 <Movement moved={moved} />
               </li>
             );

@@ -1182,7 +1182,7 @@ export type AccessOverview = Awaited<ReturnType<typeof getAccessOverview>>;
  */
 export async function getWeighedGames() {
   const rows = await db
-    .select({ name: game.name, weight: game.weight })
+    .select({ id: game.id, name: game.name, weight: game.weight })
     .from(game)
     .where(
       and(
@@ -1194,6 +1194,6 @@ export async function getWeighedGames() {
       ),
     );
   // BGG gives 0 to a game nobody has weighed yet. Editions of one game share its name: count it once
-  const byName = new Map(rows.map((r) => [r.name, { name: r.name, weight: r.weight || null }]));
+  const byName = new Map(rows.map((r) => [r.name, { id: r.id, name: r.name, weight: r.weight || null }]));
   return [...byName.values()];
 }

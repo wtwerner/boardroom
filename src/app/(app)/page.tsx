@@ -10,7 +10,7 @@ import { DateBadge, NightRow, NightTitle, NightWhen, OnNow, isOn, nightName } fr
 import { RsvpButtons } from "@/components/rsvp-buttons";
 import { type NightDetail, getNightsByDate, getUpcomingNights, loadNight } from "@/lib/events";
 import { findingPolls } from "@/lib/poll-store";
-import { Empty, Face, Faces, GameCover, Panel, ProgressBar, Section, Skeleton, TextLink, buttonClass, formatDate } from "@/components/ui";
+import { Empty, Face, Faces, GameCover, GameNames, Panel, ProgressBar, Section, Skeleton, TextLink, buttonClass, formatDate } from "@/components/ui";
 import { dayWord, localDate, nightWhen, soonLabel } from "@/lib/nights";
 import { canManageGroup, type CurrentUser, requireUser } from "@/lib/session";
 import {
@@ -408,7 +408,7 @@ function NextUp({ next, later, members, myPlayerId, casual = false }: { next: Ni
                   ))}
                 </span>
                 <span className="min-w-0 truncate text-sm">
-                  Played so far: <span className="font-medium">{played.map((p) => p.name).join(", ")}</span>
+                  Played so far: <GameNames games={played.map((p) => ({ id: p.gameId, name: p.name }))} className="font-medium" />
                 </span>
               </span>
             ) : (
@@ -445,7 +445,10 @@ function NextUp({ next, later, members, myPlayerId, casual = false }: { next: Ni
                 <span className="flex items-center gap-2">
                   <GameCover src={chosen.game.thumbnail} name={chosen.game.name} size="sm" />
                   <span>
-                    <span className="font-semibold">{chosen.game.name}</span> is locked in
+                    <Link href={`/games/${chosen.game.id}`} className="font-semibold hover:underline">
+                      {chosen.game.name}
+                    </Link>{" "}
+                    is locked in
                   </span>
                 </span>
               ) : next.night === "core" ? (

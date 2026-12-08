@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import clsx from "clsx";
 import { Sparkles } from "lucide-react";
@@ -136,7 +137,11 @@ function Suggestion(props: SuggestProps) {
               <div className="flex gap-3">
                 <GameCover src={t.game.thumbnail} name={t.game.name} size="md" />
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <p className="font-semibold">{t.game.name}</p>
+                  <p className="font-semibold">
+                    <Link href={`/games/${t.gameId}`} className="hover:underline">
+                      {t.game.name}
+                    </Link>
+                  </p>
                   <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
                     {t.who.map((u) => {
                       const m = u.userId ? people.get(u.userId) : undefined;

@@ -3,7 +3,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import type { MeepleColor } from "@/db/enums";
 import type { NightDetail } from "@/lib/events";
-import { Empty, Face, GameCover, Panel, Section, TextLink } from "@/components/ui";
+import { Empty, Face, GameCover, GameNames, Panel, Section, TextLink } from "@/components/ui";
 
 type Member = { id: string; name: string; color: MeepleColor | null; image?: string | null; playerId?: number | null };
 
@@ -104,7 +104,11 @@ export function PastNight({ n, members, log }: { n: NightDetail; members: Member
               );
             })}
           </ul>
-          {plan.alsoProposed.length > 0 && <p className="mt-3 text-sm text-slate">Also proposed: {plan.alsoProposed.map((g) => g.game.name).join(", ")}</p>}
+          {plan.alsoProposed.length > 0 && (
+            <p className="mt-3 text-sm text-slate">
+              Also proposed: <GameNames games={plan.alsoProposed.map((g) => g.game)} />
+            </p>
+          )}
         </Section>
       )}
     </>
@@ -164,7 +168,12 @@ function planSummary(n: NightDetail, playedIds: Set<number>) {
   if (n.night === "core") {
     const chosen = n.games.find((g) => g.chosen);
     if (!chosen) return "Nothing was locked in.";
-    return playedIds.has(chosen.game.id) ? `${chosen.game.name} was locked in, and played.` : `${chosen.game.name} was locked in, but isn't in the logs.`;
+    const name = (
+      <Link href={`/games/${chosen.game.id}`} className="text-ink hover:underline">
+        {chosen.game.name}
+      </Link>
+    );
+    return playedIds.has(chosen.game.id) ? <>{name} was locked in, and played.</> : <>{name} was locked in, but isn&apos;t in the logs.</>;
   }
   const played = n.games.filter((g) => playedIds.has(g.game.id)).length;
   return `${played} of the ${n.games.length} ${n.games.length === 1 ? "game" : "games"} brought ${played === 1 ? "was" : "were"} played.`;
