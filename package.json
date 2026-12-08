@@ -60,7 +60,7 @@
     "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
-    "typescript": "^6",
+    "typescript": "^7",
     "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.25.1",
