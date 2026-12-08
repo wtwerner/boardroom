@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore, useTransition } from "react";
 import clsx from "clsx";
+import Link from "next/link";
 import { type ActionResult, setAdmin } from "@/app/actions";
 import { buttonClass } from "@/components/ui";
 import type { GroupSettings } from "@/lib/settings";
@@ -306,7 +307,7 @@ function JoiningFields({ settings: s, discordSignIn }: { settings: GroupSettings
 // Rankings
 
 /** A game the group has, and its BGG weight (null until BGG has one), to show where the line falls */
-export type Weighed = { name: string; weight: number | null };
+export type Weighed = { id: number; name: string; weight: number | null };
 
 /** What the two ranking lists are called (TIER_LABEL, which the client can't import) */
 type Lists = { heavy: string; light: string };
@@ -325,7 +326,7 @@ function RankingsFields({ settings: s, games, lists }: { settings: GroupSettings
   const line = Number(weight);
   const valid = weight !== "" && Number.isFinite(line);
   // As gameTier has it: a game BGG hasn't weighed is ranked with the light ones
-  const weighed = games.filter((g): g is { name: string; weight: number } => g.weight !== null);
+  const weighed = games.filter((g): g is Weighed & { weight: number } => g.weight !== null);
   const heavy = valid ? weighed.filter((g) => g.weight >= line) : [];
   const light = valid ? weighed.filter((g) => g.weight < line) : [];
   const unweighed = games.length - weighed.length;
@@ -353,12 +354,12 @@ function RankingsFields({ settings: s, games, lists }: { settings: GroupSettings
               <ul className="mt-1.5 space-y-0.5 text-xs text-slate">
                 {lightestHeavy && (
                   <li>
-                    Lightest of the {inSentence(lists.heavy)}: <span className="text-ink">{lightestHeavy.name}</span> <span className="tabular">({lightestHeavy.weight!.toFixed(2)})</span>
+                    Lightest of the {inSentence(lists.heavy)}: <Link href={`/games/${lightestHeavy.id}`} className="text-ink hover:underline">{lightestHeavy.name}</Link> <span className="tabular">({lightestHeavy.weight!.toFixed(2)})</span>
                   </li>
                 )}
                 {heaviestLight && (
                   <li>
-                    Heaviest of the {inSentence(lists.light)}: <span className="text-ink">{heaviestLight.name}</span> <span className="tabular">({heaviestLight.weight!.toFixed(2)})</span>
+                    Heaviest of the {inSentence(lists.light)}: <Link href={`/games/${heaviestLight.id}`} className="text-ink hover:underline">{heaviestLight.name}</Link> <span className="tabular">({heaviestLight.weight!.toFixed(2)})</span>
                   </li>
                 )}
               </ul>

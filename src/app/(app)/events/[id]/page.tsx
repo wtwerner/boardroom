@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import clsx from "clsx";
@@ -532,7 +533,9 @@ function RulesAndTeach({ n }: { n: NightDetail }) {
             <li key={g.id} className="rounded-xl border border-line bg-card p-3">
               <div className="mb-2 flex items-center gap-3">
                 <GameCover src={g.game.thumbnail} name={g.game.name} size="sm" />
-                <span className="font-semibold">{g.game.name}</span>
+                <Link href={`/games/${g.game.id}`} className="font-semibold hover:underline">
+                  {g.game.name}
+                </Link>
               </div>
               <ul className="space-y-1 text-sm">
                 {links.map((l) => (

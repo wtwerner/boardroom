@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import {
   DndContext,
@@ -281,7 +282,9 @@ function RankedItem({ game, position, group, onRemove }: { game: Game; position:
       <span className="font-display tabular w-7 text-right text-lg text-accent">{position}</span>
       <GameCover src={game.thumbnail} name={game.name} size="sm" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{game.name}</span>
+        <Link href={`/games/${game.id}`} className="block truncate font-medium hover:underline">
+          {game.name}
+        </Link>
         {/* Phones: under the name, which needs the width */}
         {group !== undefined && <span className="tabular block text-xs text-slate sm:hidden">Group&apos;s #{group}</span>}
       </span>

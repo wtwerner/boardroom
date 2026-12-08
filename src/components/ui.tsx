@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, Fragment, type ReactNode } from "react";
 import clsx from "clsx";
 import { twMerge } from "tailwind-merge";
 import type { MeepleColor } from "@/db/enums";
@@ -299,6 +299,26 @@ export const buttonClass = (variant: "primary" | "secondary" | "ghost" = "primar
     ),
     className,
   );
+
+/** Games in a line, "Inis, Root, Arcs", each a link to its page (one logged by a name BGG doesn't know stays text) */
+export function GameNames({ games, className }: { games: { id: number | null; name: string }[]; className?: string }) {
+  return (
+    <span className={className}>
+      {games.map((g, i) => (
+        <Fragment key={g.id ?? g.name}>
+          {i > 0 && ", "}
+          {g.id ? (
+            <Link href={`/games/${g.id}`} className="hover:underline">
+              {g.name}
+            </Link>
+          ) : (
+            g.name
+          )}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
 
 export function TextLink({ className, ...props }: ComponentProps<typeof Link>) {
   return <Link className={clsx("text-sm font-medium text-accent underline-offset-4 hover:underline", className)} {...props} />;

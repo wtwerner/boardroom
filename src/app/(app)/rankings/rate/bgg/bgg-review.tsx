@@ -179,7 +179,9 @@ function Row({ row: r, choice, onChoose }: { row: ReviewRow; choice: Choice; onC
       <div className={clsx("flex min-w-0 flex-1 items-center gap-3", skipped && "opacity-50")}>
         <GameCover src={r.thumbnail} name={r.name} size="sm" />
         <span className="min-w-0">
-          <span className="block truncate text-sm font-medium">{r.name}</span>
+          <Link href={`/games/${r.id}`} className="block truncate text-sm font-medium hover:underline">
+            {r.name}
+          </Link>
           <span className="block truncate text-xs text-slate">
             <span className="tabular font-semibold text-ink">{formatBggRating(r.bggRating)}</span> on BGG · {r.where}
             {!skipped && choice !== r.suggested && ` · suggested ${SENTIMENT_LABEL[r.suggested].emoji}`}
