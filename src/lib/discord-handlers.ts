@@ -561,9 +561,10 @@ async function pollButton(i: Interaction, action: PollAction) {
 
   if (action.kind === "pollVote") {
     const player = await playerForDiscordUser(i.member!.user.id, memberName(i));
-    const answer = toggleWorks(await answerOf(action.optionId, player.id));
+    // Older posts' Works for me toggles; the buttons under each date say which
+    const answer = action.answer ?? toggleWorks(await answerOf(action.optionId, player.id));
     await setDateAnswer(action.optionId, player.id, answer);
-    answeredLater(nightId, row.id, answer === "yes" ? player.id : undefined);
+    answeredLater(nightId, row.id, answer === "no" ? undefined : player.id);
     return deferUpdate();
   }
 
@@ -586,7 +587,7 @@ async function pollButton(i: Interaction, action: PollAction) {
     await noDatesWork(row.id, player.id);
     answeredLater(nightId, row.id);
     if (action.here) return updatePanel(await answersPanel(row.id, player.id));
-    return reply("Got it: none of those work for you. If one does after all, tap **Works for me** beside it.");
+    return reply("Got it: none of those work for you. If one does after all, say so on the post.");
   }
 
   // Suggesting a date is anyone's who can answer (checked above); reopening, setting the date and

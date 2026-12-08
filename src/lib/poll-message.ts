@@ -58,14 +58,36 @@ export type PollCard = {
 const unix = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 const onOffer = (d: PollDate) => !d.past && !d.fellThrough;
 
+/** Discord's most components in a message, counting each one inside another */
+const MAX_PARTS = 40;
+
+function countParts(components: Component[]): number {
+  return components.reduce<number>((n, c) => {
+    const node = c as { accessory?: Component; components?: Component[] };
+    return n + 1 + (node.accessory ? countParts([node.accessory]) : 0) + countParts(node.components ?? []);
+  }, 0);
+}
+
+/**
+ * The post, with Works, If I have to and Can't under each date on offer; when there are too many
+ * dates for those to fit Discord's 40 components, Works for me beside each instead, and My
+ * answers for the rest
+ */
 export function buildPollMessage(p: PollCard, ping?: NightPing | null): { flags: number; components: Component[] } {
+  return pollMessage(p, ping, threeFit(p));
+}
+
+/** Whether three buttons a date fit the post, counting the ping the first post has so it reads the same after */
+const threeFit = (p: PollCard) => countParts(pollMessage(p, { text: "", allowedMentions: { parse: [] } }, true).components) <= MAX_PARTS;
+
+function pollMessage(p: PollCard, ping: NightPing | null | undefined, three: boolean): { flags: number; components: Component[] } {
   const e = p.emoji ?? {};
   const open = p.status === "open";
   const title = p.status === "cancelled" ? `## ~~${escape(p.title)}~~\n${icon(e, "cancelled")} **Called off**` : `## ${escape(p.title)}`;
   const sub = ["Date TBD", p.kindName && escape(p.kindName)].filter(Boolean).join(" · ");
   const intro = [
     p.location && `${icon(e, "place")} ${escape(p.location)}`,
-    open && "Tap **Works for me** on each date you could make. The rest count as can't.",
+    open && (three ? "Say **Works**, **If I have to** or **Can't** on each date. Any you leave count as can't." : "Tap **Works for me** on each date you could make. The rest count as can't."),
     open && progressLine(p),
     open && p.decideBy && `-# Decide by <t:${unix(p.decideBy)}:D>`,
     p.status === "closed" && "-# Every date's gone by. Suggest another, or call it off.",
@@ -76,7 +98,7 @@ export function buildPollMessage(p: PollCard, ping?: NightPing | null): { flags:
     { type: TEXT, content: `${title}\n-# ${sub}` },
     ...(intro.length ? [{ type: TEXT, content: intro.join("\n") }] : []),
     { type: SEPARATOR, divider: true, spacing: 2 },
-    ...p.dates.filter(onOffer).map((d) => dateRow(d, open, e, p.min)),
+    ...p.dates.filter(onOffer).flatMap((d) => dateRow(d, open, e, p.min, three)),
     ...(done ? [{ type: TEXT, content: done }] : []),
   ];
 
@@ -137,17 +159,34 @@ function doneLines(dates: PollDate[]) {
  * can come, and the buttons, and doesn't read as the post twice
  */
 export function buildPollThreadCopy(p: PollCard): { flags: number; components: Component[] } {
+  return pollThreadCopy(p, threeFit(p));
+}
+
+function pollThreadCopy(p: PollCard, three: boolean): { flags: number; components: Component[] } {
   const e = p.emoji ?? {};
   const row = pollRow(p, e);
-  const dates =
+  const dates: Component[] =
     p.status === "open"
-      ? p.dates.filter(onOffer).map((d) => ({
-          type: SECTION,
-          components: [{ type: TEXT, content: `${icon(e, "date")} <t:${unix(d.startsAt)}:F> · ${comingLine(d, p.min, false)}` }],
-          accessory: button({ kind: "pollVote", optionId: d.id }, "Works for me", buttonEmoji(e, "going")),
-        }))
+      ? p.dates.filter(onOffer).flatMap((d) => {
+          const content = `${icon(e, "date")} <t:${unix(d.startsAt)}:F> · ${comingLine(d, p.min, false)}`;
+          return three
+            ? [{ type: TEXT, content }, answerRow(d.id, e)]
+            : [{ type: SECTION, components: [{ type: TEXT, content }], accessory: button({ kind: "pollVote", optionId: d.id }, "Works for me", buttonEmoji(e, "going")) }];
+        })
       : [{ type: TEXT, content: p.status === "cancelled" ? `-# ${icon(e, "cancelled")} Called off` : "-# Every date's gone by" }];
   return { flags: COMPONENTS_V2, components: [...dates, ...(row.length ? [{ type: ACTION_ROW, components: row }] : [])] };
+}
+
+/** Works, If I have to and Can't, under one date on offer */
+function answerRow(optionId: number, e: AppEmoji): Component {
+  return {
+    type: ACTION_ROW,
+    components: [
+      button({ kind: "pollVote", optionId, answer: "yes" }, "Works", buttonEmoji(e, "going")),
+      button({ kind: "pollVote", optionId, answer: "maybe" }, "If I have to", buttonEmoji(e, "maybe")),
+      button({ kind: "pollVote", optionId, answer: "no" }, "Can't", buttonEmoji(e, "declined")),
+    ],
+  };
 }
 
 /** The buttons under the dates: suggest, set, none work or call off while it's open; reopen once it's called off */
@@ -169,18 +208,24 @@ function pollRow(p: PollCard, e: AppEmoji): Component[] {
   return p.dates.some(onOffer) ? [button({ kind: "pollReopen", pollId: p.id }, "Reopen", buttonEmoji(e, "vote"))] : [];
 }
 
-/** One date on offer: when, how many can come and who, with the button beside it while it's open */
-function dateRow(d: PollDate, open: boolean, e: AppEmoji, min?: number): Component {
+/**
+ * One date on offer: when, how many can come and who, with Works, If I have to and Can't under it
+ * while it's open (or Works for me beside it, when three don't fit)
+ */
+function dateRow(d: PollDate, open: boolean, e: AppEmoji, min: number | undefined, three: boolean): Component[] {
   const at = `<t:${unix(d.startsAt)}:F>`;
   const count = comingLine(d, min);
   const who = [d.yes.length && `> ${d.yes.map(person).join(", ")}`, d.maybe.length && `-# If they have to: ${d.maybe.map(person).join(", ")}`].filter(Boolean);
   const content = `${icon(e, "date")} **${at}** · ${count}\n${who.length ? who.join("\n") : "-# Nobody yet"}`;
-  if (!open) return { type: TEXT, content };
-  return {
-    type: SECTION,
-    components: [{ type: TEXT, content }],
-    accessory: button({ kind: "pollVote", optionId: d.id }, "Works for me", buttonEmoji(e, "going")),
-  };
+  if (!open) return [{ type: TEXT, content }];
+  if (three) return [{ type: TEXT, content }, answerRow(d.id, e)];
+  return [
+    {
+      type: SECTION,
+      components: [{ type: TEXT, content }],
+      accessory: button({ kind: "pollVote", optionId: d.id }, "Works for me", buttonEmoji(e, "going")),
+    },
+  ];
 }
 
 function button(action: Action, label: string, emoji: { id?: string; name: string }): Component {

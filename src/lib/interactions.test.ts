@@ -48,6 +48,9 @@ describe("action ids", () => {
       { kind: "bring", planId: 41, yes: false },
       { kind: "newPoll" },
       { kind: "pollVote", optionId: 88 },
+      { kind: "pollVote", optionId: 88, answer: "yes" },
+      { kind: "pollVote", optionId: 88, answer: "maybe" },
+      { kind: "pollVote", optionId: 88, answer: "no" },
       { kind: "pollAdd", pollId: 3 },
       { kind: "pollPick", pollId: 3 },
       { kind: "pollNone", pollId: 3 },
@@ -79,6 +82,7 @@ describe("action ids", () => {
     expect(parseActionId("v1:bring:41")).toBeNull();
     expect(parseActionId("v1:bring:0:y")).toBeNull();
     expect(parseActionId("v1:pv:0")).toBeNull();
+    expect(parseActionId("v1:pv:88:x")).toBeNull();
     expect(parseActionId("v1:ppick:abc")).toBeNull();
   });
 });

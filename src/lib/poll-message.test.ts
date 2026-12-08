@@ -54,32 +54,36 @@ describe("buildPollMessage", () => {
   it("lists each date in each reader's own time zone, with who can come and who only if they have to", () => {
     const text = componentText(buildPollMessage(base).components);
     expect(text).toContain("## November heavy\n-# Date TBD");
-    expect(text).toContain("📍 Sam's place\nTap **Works for me** on each date you could make. The rest count as can't.");
+    expect(text).toContain("📍 Sam's place\nSay **Works**, **If I have to** or **Can't** on each date. Any you leave count as can't.");
     expect(text).toContain("📅 **<t:1793926800:F>** · 2 can come\n> <@10000000000000001>\n-# If they have to: <@10000000000000002>");
     expect(text).toContain("📅 **<t:1794081600:F>** · 0 can come\n-# Nobody yet");
   });
 
-  it("puts Works for me beside each date, and suggest, set, my answers, call off and the site's link below", () => {
+  it("puts Works, If I have to and Can't under each date, and suggest, set, my answers, call off and the site's link below", () => {
     const buttons = allButtons(buildPollMessage(base));
-    expect(buttons.filter((b) => b.label === "Works for me").map((b) => parseActionId(b.custom_id))).toEqual([
-      { kind: "pollVote", optionId: 21 },
-      { kind: "pollVote", optionId: 22 },
+    expect(buttons.slice(0, 6).map((b) => [b.label, parseActionId(b.custom_id)])).toEqual([
+      ["Works", { kind: "pollVote", optionId: 21, answer: "yes" }],
+      ["If I have to", { kind: "pollVote", optionId: 21, answer: "maybe" }],
+      ["Can't", { kind: "pollVote", optionId: 21, answer: "no" }],
+      ["Works", { kind: "pollVote", optionId: 22, answer: "yes" }],
+      ["If I have to", { kind: "pollVote", optionId: 22, answer: "maybe" }],
+      ["Can't", { kind: "pollVote", optionId: 22, answer: "no" }],
     ]);
-    expect(buttons.slice(2).map((b) => b.label)).toEqual(["Suggest a date", "Set the date", "My answers", "Call it off", "Open in Boardroom"]);
-    expect(parseActionId(buttons[3].custom_id)).toEqual({ kind: "pollPick", pollId: 3 });
-    expect(parseActionId(buttons[4].custom_id)).toEqual({ kind: "pollMine", pollId: 3 });
+    expect(buttons.slice(6).map((b) => b.label)).toEqual(["Suggest a date", "Set the date", "My answers", "Call it off", "Open in Boardroom"]);
+    expect(parseActionId(buttons[7].custom_id)).toEqual({ kind: "pollPick", pollId: 3 });
+    expect(parseActionId(buttons[8].custom_id)).toEqual({ kind: "pollMine", pollId: 3 });
     expect(buttons.at(-1)?.url).toBe("https://boardroom.example/events/12");
   });
 
   it("leaves the site's link off when there's none to give, as for a casual night", () => {
-    expect(allButtons(buildPollMessage({ ...base, pollUrl: null })).map((b) => b.label)).toEqual(["Works for me", "Works for me", "Suggest a date", "Set the date", "My answers", "Call it off"]);
+    expect(allButtons(buildPollMessage({ ...base, pollUrl: null })).map((b) => b.label).slice(6)).toEqual(["Suggest a date", "Set the date", "My answers", "Call it off"]);
   });
 
   it("moves a date that's gone by or fell through below, small, without a button", () => {
     const m = buildPollMessage({ ...base, dates: [{ ...base.dates[0], past: true }, base.dates[1], { id: 23, startsAt: "2026-10-30T00:00:00.000Z", past: true, fellThrough: true, yes: [sam], maybe: [] }] });
     const text = componentText(m.components);
     expect(text).toContain("-# ~~<t:1793318400:F>~~ fell through\n-# Gone by: <t:1793926800:f>");
-    expect(allButtons(m).filter((b) => b.label === "Works for me")).toHaveLength(1);
+    expect(allButtons(m).filter((b) => b.label === "Works")).toHaveLength(1);
   });
 
   it("shows one called off with only Reopen, and one that ran out of dates with suggest and call off", () => {
@@ -110,7 +114,21 @@ describe("buildPollMessage", () => {
       ...Array.from({ length: 8 }, (_, i) => ({ id: i + 1, startsAt: `2026-11-${10 + i}T01:00:00.000Z`, past: false, yes: [sam], maybe: [alex] })),
       ...Array.from({ length: 4 }, (_, i) => ({ id: i + 20, startsAt: `2026-11-0${1 + i}T01:00:00.000Z`, past: true, fellThrough: true, yes: [], maybe: [] })),
     ];
-    expect(countParts(buildPollMessage({ ...base, dates }, nightPing("here")))).toBeLessThanOrEqual(40);
+    const m = buildPollMessage({ ...base, dates }, nightPing("here"));
+    expect(countParts(m)).toBeLessThanOrEqual(40);
+    // Too many for three buttons a date: Works for me beside each, and My answers for the rest
+    expect(allButtons(m).filter((b) => b.label === "Works for me")).toHaveLength(8);
+    expect(componentText(m.components)).toContain("Tap **Works for me** on each date you could make.");
+  });
+
+  it("keeps three buttons a date up to five dates, with a ping and some that fell through", () => {
+    const dates = [
+      ...Array.from({ length: 5 }, (_, i) => ({ id: i + 1, startsAt: `2026-11-${10 + i}T01:00:00.000Z`, past: false, yes: [sam], maybe: [alex] })),
+      ...Array.from({ length: 4 }, (_, i) => ({ id: i + 20, startsAt: `2026-11-0${1 + i}T01:00:00.000Z`, past: true, fellThrough: true, yes: [], maybe: [] })),
+    ];
+    const m = buildPollMessage({ ...base, dates }, nightPing("here"));
+    expect(countParts(m)).toBeLessThanOrEqual(40);
+    expect(allButtons(m).filter((b) => b.label === "If I have to")).toHaveLength(5);
   });
 });
 

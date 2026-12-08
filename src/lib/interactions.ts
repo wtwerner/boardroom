@@ -4,7 +4,7 @@
  * Pure (signature checks, ids, response shapes), so it's tested without Discord.
  */
 
-import type { RsvpStatus } from "@/db/enums";
+import type { DateAnswer, RsvpStatus } from "@/db/enums";
 import { COMPONENTS_V2 } from "./discord-components";
 
 // Interaction types Discord sends
@@ -111,8 +111,11 @@ export type Action =
   | { kind: "bring"; planId: number; yes: boolean }
   /** A poll to find a date: the form /event poll opens */
   | { kind: "newPoll" }
-  /** Works for me, on one of a poll's dates */
-  | { kind: "pollVote"; optionId: number }
+  /**
+   * An answer to one of a poll's dates, from the buttons beside it on the post; without one, it's
+   * the older Works for me toggle, which posts too long for three buttons a date still use
+   */
+  | { kind: "pollVote"; optionId: number; answer?: DateAnswer }
   /** Suggest a date and Set the date on a poll's post, and the forms they open */
   | { kind: "pollAdd"; pollId: number }
   | { kind: "pollPick"; pollId: number }
@@ -128,6 +131,9 @@ export type Action =
   | { kind: "pollReopen"; pollId: number };
 
 const RSVP_CODES: Record<string, RsvpStatus> = { y: "going", m: "maybe", n: "declined" };
+
+/** A date's answers in custom_ids */
+const ANSWER_CODES: Record<DateAnswer, string> = { yes: "y", maybe: "m", no: "n" };
 
 /** A poll's actions in custom_ids, kept short */
 const POLL_CODES = { pollVote: "pv", pollAdd: "padd", pollPick: "ppick", pollNone: "pnone", pollMine: "pmine", pollAns: "pans", pollOff: "poff", pollReopen: "preo" } as const;
@@ -145,6 +151,7 @@ export function actionId(a: Action): string {
     case "newPoll":
       return "v1:newpoll";
     case "pollVote":
+      return `v1:${POLL_CODES.pollVote}:${a.optionId}${a.answer ? `:${ANSWER_CODES[a.answer]}` : ""}`;
     case "pollAns":
       return `v1:${POLL_CODES[a.kind]}:${a.optionId}`;
     case "pollNone":
@@ -175,7 +182,12 @@ export function parseActionId(id: string | undefined): Action | null {
   if (poll) {
     const id = Number(rawNight);
     if (!Number.isInteger(id) || id <= 0) return null;
-    if (poll === "pollVote" || poll === "pollAns") return { kind: poll, optionId: id };
+    if (poll === "pollVote") {
+      if (code === undefined) return { kind: poll, optionId: id };
+      const answer = (Object.entries(ANSWER_CODES) as [DateAnswer, string][]).find(([, c]) => c === code)?.[0];
+      return answer ? { kind: poll, optionId: id, answer } : null;
+    }
+    if (poll === "pollAns") return { kind: poll, optionId: id };
     if (poll === "pollNone") return code === "p" ? { kind: poll, pollId: id, here: true } : { kind: poll, pollId: id };
     if (poll === "pollOff") return code === "y" ? { kind: poll, pollId: id, sure: true } : { kind: poll, pollId: id };
     return { kind: poll, pollId: id };
