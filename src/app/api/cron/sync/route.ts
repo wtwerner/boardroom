@@ -4,6 +4,7 @@ import { hasBggToken } from "@/lib/bgg";
 import { refreshBgaDetails, refreshCatalog, refreshUpcoming } from "@/lib/catalog";
 import { resetDemo } from "@/lib/demo-seed";
 import { SETTINGS_TAG, loadSettings } from "@/lib/settings-store";
+import { recordRun } from "@/lib/site-setup-store";
 import { syncBgaGames, syncBggCollections, syncDiscordPlays } from "@/lib/sync";
 
 export const maxDuration = 300;
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
   }
 
   await loadSettings({ fresh: true });
+  await recordRun("sync");
   const results: Record<string, unknown> = {};
   if (DEMO) {
     try {
@@ -42,10 +44,12 @@ export async function GET(request: Request) {
 }
 
 async function syncGroup(results: Record<string, unknown>) {
-  try {
-    results.discord = await syncDiscordPlays();
-  } catch (err) {
-    results.discord = { error: String(err) };
+  if (process.env.DISCORD_BOT_TOKEN) {
+    try {
+      results.discord = await syncDiscordPlays();
+    } catch (err) {
+      results.discord = { error: String(err) };
+    }
   }
   if (hasBggToken()) {
     try {

@@ -1,9 +1,8 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, isNull, like, lt, lte, ne, or, sql } from "drizzle-orm";
-import { TIME_ZONE } from "@/config";
+import { TIME_ZONE, TRACK_WINS } from "@/config";
 import { db, schema } from "@/db";
-import type { Night } from "@/db/enums";
-import { claudeReady, parsePlayWithClaude } from "./ai";
+import type { Night, Outcome } from "@/db/enums";
 import {
   type BggCollectionEntry,
   type BggGameDetails,
@@ -20,7 +19,7 @@ import { type DiscordMessage, compareSnowflakes, fetchChannelMessagesAfter, play
 import { componentText } from "./discord-message";
 import { nightTitle, zonedToUtc } from "./nights";
 import { matchByName } from "./players";
-import { type ParsedPlay, type ParsedPlayer, parsePlayMessage, toLocalDate } from "./play-parser";
+import { type ParsedPlay, type ParsedPlayer, parsePlayMessage } from "./play-parser";
 
 /** Sync state keys per night; the core channel's keep the names they had before there were two */
 const stateKey = (night: Night, key: string) => (night === "core" ? `discord:${key}` : `discord:${night}:${key}`);
@@ -81,14 +80,13 @@ async function syncChannel(night: Night, result: SyncResult) {
 /**
  * Bring the plays imported from a post in line with what it says now: a game added in
  * an edit, or "A + B" that an older parser read as just A. Posts that never gave a
- * play are left alone, as are plays someone deleted. Only the template parser is
- * used here, so re-reading never sends old posts to Claude.
+ * play are left alone, as are plays someone deleted.
  */
 async function reconcileMessage(msg: DiscordMessage, night: Night, result: SyncResult) {
   // The app's own posts are written from the database, not the other way round
   if (msg.author.bot) return;
   const existing = await db
-    .select({ id: schema.play.id, sourceRef: schema.play.sourceRef, gameId: schema.play.gameId, gameName: schema.play.gameName, night: schema.play.night })
+    .select({ id: schema.play.id, sourceRef: schema.play.sourceRef, gameId: schema.play.gameId, gameName: schema.play.gameName, night: schema.play.night, outcome: schema.play.outcome })
     .from(schema.play)
     .where(and(eq(schema.play.source, "discord"), like(schema.play.sourceRef, `${msg.id}:%`)));
   if (existing.length === 0) return;
@@ -104,16 +102,66 @@ async function reconcileMessage(msg: DiscordMessage, night: Night, result: SyncR
       const { status } = await savePlay(p, { source: "discord", sourceRef: ref, night });
       if (status === "saved") result.imported++;
       if (status === "needs-review") result.needsReview++;
-    } else if (p.bggId ? current.gameId !== p.bggId : normalizeTitle(current.gameName) !== normalizeTitle(p.gameName)) {
-      const gameId = p.bggId ? await ensureGame(p.bggId, p.gameName) : await resolveGame(p.gameName);
-      await db
-        .update(schema.play)
-        .set({ gameId, gameName: p.gameName, needsReview: gameId === null })
-        .where(eq(schema.play.id, current.id));
-      await afterPlaySaved(current.id, gameId, p.playedOn, current.night);
-      result.corrected++;
+    } else {
+      let corrected = false;
+      if (p.bggId ? current.gameId !== p.bggId : normalizeTitle(current.gameName) !== normalizeTitle(p.gameName)) {
+        const gameId = p.bggId ? await ensureGame(p.bggId, p.gameName) : await resolveGame(p.gameName);
+        await db
+          .update(schema.play)
+          .set({ gameId, gameName: p.gameName, needsReview: gameId === null })
+          .where(eq(schema.play.id, current.id));
+        await afterPlaySaved(current.id, gameId, p.playedOn, current.night);
+        corrected = true;
+      }
+      // Who won, added in an edit. Only while the site has no result for it: one said on the site
+      // since isn't undone by the post, which the bot can't edit. A 🏆 line taken out leaves it too.
+      const said = resultOf(p);
+      if (said.outcome && current.outcome === null) {
+        // Winners are found among the people at it, so a name nobody knows doesn't make a new player
+        const seats = await db
+          .select({ playerId: schema.player.id, name: schema.player.name, aliases: schema.player.aliases, discordId: schema.player.discordId, ambiguousName: schema.playPlayer.ambiguousName })
+          .from(schema.playPlayer)
+          .innerJoin(schema.player, eq(schema.player.id, schema.playPlayer.playerId))
+          .where(eq(schema.playPlayer.playId, current.id));
+        const named = (pl: ParsedPlayer) => {
+          const name = pl.name.trim().toLowerCase();
+          return seats.find((s) => (pl.discordId && s.discordId === pl.discordId) || [s.name.toLowerCase(), s.ambiguousName?.toLowerCase(), ...s.aliases].includes(name));
+        };
+        const winners = said.players.flatMap((pl) => (pl.won ? (named(pl)?.playerId ?? []) : []));
+        if (await setResult(current.id, said.outcome, winners)) corrected = true;
+      }
+      if (corrected) result.corrected++;
     }
   }
+}
+
+/**
+ * Who won, as the site keeps it: nothing while the group doesn't track it, and a player marked
+ * a winner only when the play's outcome is "won".
+ */
+function resultOf(p: ParsedPlay): { outcome: Outcome | null | undefined; players: ParsedPlayer[] } {
+  const outcome = TRACK_WINS ? p.outcome : undefined;
+  return { outcome, players: outcome === "won" ? p.players : p.players.map((pl) => ({ ...pl, won: undefined })) };
+}
+
+/**
+ * Say how a play ended: the players in `winners` won (everyone at it, for a co-op win), everyone
+ * lost, nobody won, or null for not recorded. Winners who weren't at it are left out, and a win
+ * with no winners left is not recorded. Whether it changed anything.
+ */
+export async function setResult(playId: number, outcome: Outcome | null, winners: number[]): Promise<boolean> {
+  const [play, seats] = await Promise.all([
+    db.query.play.findFirst({ where: eq(schema.play.id, playId), columns: { outcome: true } }),
+    db.select({ playerId: schema.playPlayer.playerId, won: schema.playPlayer.won }).from(schema.playPlayer).where(eq(schema.playPlayer.playId, playId)),
+  ]);
+  if (!play) return false;
+  const won = new Set(outcome === "won" ? winners.filter((id) => seats.some((s) => s.playerId === id)) : []);
+  const next = outcome === "won" && won.size === 0 ? null : outcome;
+  if (play.outcome === next && seats.every((s) => s.won === won.has(s.playerId))) return false;
+  await db.update(schema.play).set({ outcome: next }).where(eq(schema.play.id, playId));
+  await db.update(schema.playPlayer).set({ won: false }).where(eq(schema.playPlayer.playId, playId));
+  if (won.size) await db.update(schema.playPlayer).set({ won: true }).where(and(eq(schema.playPlayer.playId, playId), inArray(schema.playPlayer.playerId, [...won])));
+  return true;
 }
 
 const deletedKey = (sourceRef: string) => `discord:deleted:${sourceRef}`;
@@ -126,15 +174,12 @@ export async function rememberDeletedDiscordPlays(sourceRefs: (string | null)[])
 async function parseMessage(msg: DiscordMessage): Promise<ParsedPlay[] | null> {
   const content = msg.content.trim() || componentText(msg.components);
   if (!content.trim()) return null;
-  const parsed = parsePlayMessage({
+  return parsePlayMessage({
     content,
     timestamp: msg.timestamp,
     mentions: msg.mentions,
     timeZone: TIME_ZONE,
   });
-  if (parsed) return parsed;
-  if (!claudeReady()) return null;
-  return parsePlayWithClaude(content, toLocalDate(msg.timestamp, TIME_ZONE));
 }
 
 type SaveOpts = { source: "discord" | "manual"; sourceRef?: string; createdBy?: string; gameId?: number; night?: Night };
@@ -150,6 +195,7 @@ export async function savePlay(
 
   const gameId = opts.gameId ?? (p.bggId ? await ensureGame(p.bggId, p.gameName) : await resolveGame(p.gameName));
   const night = opts.night ?? "core";
+  const said = resultOf(p);
 
   // Someone logged it here and someone else also posted it in Discord by hand, or it was
   // posted in both nights' channels. (Two posts in one channel can be two real plays.)
@@ -178,30 +224,60 @@ export async function savePlay(
       sourceRef: opts.sourceRef,
       createdBy: opts.createdBy,
       needsReview: gameId === null,
+      outcome: said.outcome,
     })
     .returning({ id: schema.play.id });
 
-  await seatPlayers(row.id, p.players);
+  const seated = await seatPlayers(row.id, said.players);
+  // A win whose winners all fell away isn't one
+  if (said.outcome === "won" && !seated.some((s) => s.won)) await db.update(schema.play).set({ outcome: null }).where(eq(schema.play.id, row.id));
   await afterPlaySaved(row.id, gameId, p.playedOn, night);
   return { status: gameId === null ? "needs-review" : "saved", playId: row.id };
 }
 
-/** Overwrite a logged play with corrected details and players. */
+/**
+ * Overwrite a logged play with corrected details and players. Without an outcome (the group
+ * doesn't track who won, or the form didn't say), the result it had stays, for whoever's still at
+ * it; someone added to a co-op game the table won won it too.
+ */
 export async function replacePlay(playId: number, p: ParsedPlay, gameId: number, night: Night) {
+  const said = resultOf(p);
+  const keep = said.outcome === undefined;
+  const [old, before] = keep
+    ? await Promise.all([
+        db.query.play.findFirst({ where: eq(schema.play.id, playId), columns: { outcome: true } }),
+        db.select({ playerId: schema.playPlayer.playerId, won: schema.playPlayer.won }).from(schema.playPlayer).where(eq(schema.playPlayer.playId, playId)),
+      ])
+    : [null, []];
+  const wonTogether = old?.outcome === "won" && before.length > 0 && before.every((b) => b.won);
   await db
     .update(schema.play)
     .set({ gameId, gameName: p.gameName, playedOn: p.playedOn, location: p.location ?? null, notes: p.notes ?? null, night, needsReview: false })
     .where(eq(schema.play.id, playId));
   await db.delete(schema.playPlayer).where(eq(schema.playPlayer.playId, playId));
-  await seatPlayers(playId, p.players);
+  const seated = await seatPlayers(playId, said.players);
+  await setResult(
+    playId,
+    keep ? (old?.outcome ?? null) : said.outcome!,
+    !keep ? seated.filter((s) => s.won).map((s) => s.playerId) : wonTogether ? seated.map((s) => s.playerId) : before.filter((b) => b.won).map((b) => b.playerId),
+  );
   await afterPlaySaved(playId, gameId, p.playedOn, night);
 }
 
+/** Seat the players, once each: someone written two ways (a mention and a name) is one seat, a winner if either won */
 async function seatPlayers(playId: number, players: ParsedPlayer[]) {
+  const seated = new Map<number, boolean>();
   for (const pl of players) {
     const { playerId, ambiguousName } = await resolvePlayer(pl);
-    await db.insert(schema.playPlayer).values({ playId, playerId, ambiguousName }).onConflictDoNothing();
+    const won = Boolean(pl.won) || Boolean(seated.get(playerId));
+    if (seated.has(playerId)) {
+      if (won) await db.update(schema.playPlayer).set({ won: true }).where(and(eq(schema.playPlayer.playId, playId), eq(schema.playPlayer.playerId, playerId)));
+    } else {
+      await db.insert(schema.playPlayer).values({ playId, playerId, ambiguousName, won }).onConflictDoNothing();
+    }
+    seated.set(playerId, won);
   }
+  return [...seated].map(([playerId, won]) => ({ playerId, won }));
 }
 
 /**
@@ -429,6 +505,7 @@ async function replaceCollection(userId: string, all: BggCollectionEntry[]) {
         prevOwned: e.prevOwned,
         bggUserRating: e.userRating,
         bggPlays: e.plays,
+        wishlistPriority: e.wishlistPriority,
       })),
     );
   });
@@ -436,14 +513,24 @@ async function replaceCollection(userId: string, all: BggCollectionEntry[]) {
 
 /**
  * Pull full /thing details for games we've never detailed, haven't refreshed in 30 days, or detailed
- * before we kept their editions or advised player counts. Games on the shelf (owned or played) go
- * first, so its editions come together before the catalog's games are caught up.
+ * before we kept their editions, advised player counts or designers. Games on the shelf (owned or
+ * played) and games someone has rated or ranked go first, so its editions come together and the
+ * taste model has its features before the catalog's games are caught up.
  */
 export async function refreshStaleGameDetails(limit = 60) {
   if (!hasBggToken()) return 0;
+  // The shelf, and every game someone has rated or ranked: the taste model learns from those
   const onShelf = or(
-    inArray(schema.game.id, db.select({ id: schema.collectionItem.gameId }).from(schema.collectionItem).where(eq(schema.collectionItem.own, true))),
+    inArray(
+      schema.game.id,
+      db
+        .select({ id: schema.collectionItem.gameId })
+        .from(schema.collectionItem)
+        .where(or(eq(schema.collectionItem.own, true), isNotNull(schema.collectionItem.bggUserRating))),
+    ),
     inArray(schema.game.id, db.select({ id: schema.play.gameId }).from(schema.play).where(isNotNull(schema.play.gameId))),
+    inArray(schema.game.id, db.select({ id: schema.opinion.gameId }).from(schema.opinion).where(isNotNull(schema.opinion.sentiment))),
+    inArray(schema.game.id, db.select({ id: schema.ranking.gameId }).from(schema.ranking)),
   );
   const stale = await db
     .select({ id: schema.game.id })
@@ -455,6 +542,8 @@ export async function refreshStaleGameDetails(limit = 60) {
         // Detailed before the site kept which player counts BGG's voters advise against
         isNull(schema.game.notRecommendedPlayers),
         isNull(schema.game.containedIn),
+        // Detailed before the site kept designers and families, which the taste model reads
+        isNull(schema.game.designers),
         lt(schema.game.detailsFetchedAt, new Date(Date.now() - 30 * 86_400_000)),
       ),
     )
@@ -485,6 +574,9 @@ export async function upsertGameDetails(details: BggGameDetails[], { markFetched
       ...(d.implementations ? { implementations: d.implementations } : {}),
       ...(d.notRecommendedPlayers ? { notRecommendedPlayers: d.notRecommendedPlayers } : {}),
       ...(d.containedIn ? { containedIn: d.containedIn } : {}),
+      ...(d.designers ? { designers: d.designers } : {}),
+      ...(d.families ? { families: d.families } : {}),
+      ...(d.bggBayes !== undefined ? { bggBayes: d.bggBayes } : {}),
       ...(markFetched ? { detailsFetchedAt: new Date() } : {}),
     };
     await db

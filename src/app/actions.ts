@@ -6,34 +6,40 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
-import { CASUAL_NIGHT, CLAUDE_IDEAS_PER_DAY, DEMO, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TIME_ZONE } from "@/config";
+import { AUTH_SECRET, CASUAL_NIGHT, DEMO, DISCORD_BOT, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TABLES, TIME_ZONE, TRACK_WINS } from "@/config";
 import { db, schema } from "@/db";
-import { ACCESS, type Access, DATE_ANSWERS, MEEPLE_COLORS, MUST_PLAY_LIMIT, NIGHTS, type Night, POLL_MAX_DATES, RSVP_STATUSES, type RsvpStatus, SENTIMENTS, TIERS, type Tier } from "@/db/enums";
-import { claudeReady, pickForNight, recommendPurchases, type NightPicks } from "@/lib/ai";
-import { type BggGameDetails, fetchGameDetails, hasBggToken, searchGames } from "@/lib/bgg";
+import { ACCESS, type Access, DATE_ANSWERS, MEEPLE_COLORS, MUST_PLAY_LIMIT, NIGHTS, type Night, OUTCOMES, type Outcome, POLL_MAX_DATES, RSVP_STATUSES, type RsvpStatus, SENTIMENTS, TIERS, type Tier } from "@/db/enums";
+import { fetchGameDetails, hasBggToken, searchGames } from "@/lib/bgg";
 import { canPostToDiscord, discordCode, getServerMember, giveMemberRole, hasInteractions, hasMemberRole, listGuildMembers, registerCommands, sendDirectMessage, takeMemberRole } from "@/lib/discord";
 import type { ParsedPlayer } from "@/lib/play-parser";
 import { isSyncOrigin } from "@/lib/calendar";
 import { feedTokenFor, replaceFeedToken } from "@/lib/calendar-store";
 import { addToLog, playOrder, refreshLogPost } from "@/lib/log-post";
 import { moveIn } from "@/lib/nights";
-import { buildGroupContext, buildNightContext } from "@/lib/insights";
-import { describeTaste, getRecommendations, getTasteChances } from "@/lib/recommend";
-import { PICK_COUNT, askFor, choosePicks } from "@/lib/picks";
 import { refreshCatalog } from "@/lib/catalog";
-import { type SeatNight, getGameTiers, getPlayerNights, inCrowd } from "@/lib/queries";
-import { nightsVersion } from "@/lib/events";
+import { type SeatNight, getGameTiers, getPlayerNights } from "@/lib/queries";
+import { loadNight, nightsVersion } from "@/lib/events";
+import { MAX_NOTE, MAX_SEATS, clashesWith } from "@/lib/tables";
+import { MAX_TABLES } from "@/lib/split-tables";
 import { replaceTier } from "@/lib/tier";
 import { type CurrentUser, PREVIEW_COOKIE, requireAdmin, requireMember, requireUser, seesNight } from "@/lib/session";
 import { SETTING_KEYS, type SettingKey, checkSettings } from "@/lib/settings";
-import { SETTINGS_TAG, saveSettings } from "@/lib/settings-store";
-import { zonedToUtc } from "@/lib/nights";
+import { SETTINGS_TAG, readMailServer, saveMailServer, saveSettings } from "@/lib/settings-store";
+import { MAIL_SERVER_FIELDS, type MailServerField, type StoredMailServer, checkMailServer, resolveMail, savedServer, seal } from "@/lib/mail-server";
+import { emailReady, tryMailServer } from "@/lib/email";
+import { buildEmail, mailServerTest } from "@/lib/email-message";
+import { nightWhen, zonedToUtc } from "@/lib/nights";
+import { changeSlot, cleanRule, legacyOf, ruleOf, seriesOnEdit, slotsAfter } from "@/lib/repeat";
 import { inSentence } from "@/lib/text";
-import { answerBringAsk as saveBringAnswer, cancelNight, createNight, deleteNight as removeNight, editNight, leaveNights, ownNight, playerForDiscordUser, playerForUser, playerNamed, setRsvp as saveRsvp, titleForGame, waitingFor } from "@/lib/night-store";
+import { normalizeQuery } from "@/lib/shelf-filter";
+import { answerBringAsk as saveBringAnswer, cancelNight, reopenNight as saveReopenedNight, createNight, deleteNight as removeNight, editNight, leaveNights, ownNight, playerForDiscordUser, playerForUser, playerNamed, setRsvp as saveRsvp, titleForGame, waitingFor } from "@/lib/night-store";
 import { playerLinkedLater, removePost, syncNightPostLater } from "@/lib/night-post";
 import { canWelcome, welcomeCandidate, welcomeName, welcomeToGroup as welcome } from "@/lib/welcome";
 import { accessChangeRefusal } from "@/lib/access";
-import { addPollDate, createPoll, dateFellThrough as saveFellThrough, noDatesWork as saveNoDates, nudgeWaiting, ownPoll, setDecideBy, reopenPoll as saveReopened, setDateAnswer as saveDateAnswer, setPollDate as saveDate } from "@/lib/poll-store";
+import { changeEmail, closeInvite as saveInviteClosed, makeInvite as saveInvite, makePasswordLink as savePasswordLink, sendConfirmation as emailConfirmation } from "@/lib/account-store";
+import { EmailInput, isPlaceholderEmail } from "@/lib/join";
+import { canEmailAny, emailBeforeDelete, emailBringAsk, emailMadeMember } from "@/lib/event-email";
+import { addPollDate, createPoll, dateFellThrough as saveFellThrough, loadPoll, noDatesWork as saveNoDates, nudgeWaiting, ownPoll, setDecideBy, reopenPoll as saveReopened, setDateAnswer as saveDateAnswer, setPollDate as saveDate } from "@/lib/poll-store";
 import { announceDateSetLater, announceFellThroughLater, answeredLater, nudgeLater } from "@/lib/poll-post";
 import { escape } from "@/lib/discord-components";
 import { welcomeSummary } from "@/lib/welcome-message";
@@ -41,10 +47,10 @@ import { bringAskDm } from "@/lib/bring-message";
 import {
   ensureGame,
   findSamePlay,
-  normalizeTitle,
   importCollectionCsv,
   rememberDeletedDiscordPlays,
   replacePlay,
+  setResult,
   savePlay,
   syncBgaGames,
   syncDiscordPlays,
@@ -54,7 +60,7 @@ import {
 } from "@/lib/sync";
 
 export type ActionResult =
-  | { ok: true; message?: string; /** Players it made (someone new on the log form) */ playerIds?: number[] }
+  | { ok: true; message?: string; /** Players it made (someone new on the log form) */ playerIds?: number[]; /** A link it made, shown this once */ link?: string }
   | { ok: false; error: string; duplicate?: boolean };
 
 /**
@@ -103,6 +109,15 @@ export async function setOpinion(gameId: number, patch: z.infer<typeof OpinionPa
     .values({ userId: me.id, gameId, ...values })
     .onConflictDoUpdate({ target: [schema.opinion.userId, schema.opinion.gameId], set: values });
   refresh();
+  return { ok: true };
+}
+
+/** "I haven't played it", from Quick rate: it won't be asked about again. `undo` takes that back. */
+export async function setNotPlayed(gameId: number, notPlayed: boolean): Promise<ActionResult> {
+  const me = await requireUser();
+  const id = z.number().int().positive().parse(gameId);
+  if (notPlayed) await db.insert(schema.notPlayed).values({ userId: me.id, gameId: id }).onConflictDoNothing();
+  else await db.delete(schema.notPlayed).where(and(eq(schema.notPlayed.userId, me.id), eq(schema.notPlayed.gameId, id)));
   return { ok: true };
 }
 
@@ -203,7 +218,25 @@ function readPlayForm(form: FormData) {
     newGuests,
     location: String(form.get("location") ?? "").trim() || undefined,
     notes: String(form.get("notes") ?? "").trim() || undefined,
+    ...readResult(form, gameIds.length),
   };
+}
+
+/**
+ * Who won, from the form: `outcome` (won, lost, none, or unknown to clear it) and a `winner` for
+ * each, "p:<player id>" or "g:<name>" for someone typed in. Only for one game, and only while the
+ * group tracks it; otherwise it isn't said, and an edited play keeps the result it had.
+ */
+function readResult(form: FormData, games: number): { outcome?: Outcome | null; winners: Set<string> } {
+  const raw = form.get("outcome");
+  if (!TRACK_WINS || games !== 1 || typeof raw !== "string") return { winners: new Set() };
+  const outcome = (OUTCOMES as readonly string[]).includes(raw) ? (raw as Outcome) : null;
+  // A typed-in name is cut down as the guests' names are, so it still finds them
+  const key = (w: FormDataEntryValue) => {
+    const k = String(w).toLowerCase();
+    return k.startsWith("g:") ? `g:${k.slice(2).trim().replace(/\s+/g, " ").slice(0, 40)}` : k;
+  };
+  return { outcome, winners: new Set(outcome === "won" ? form.getAll("winner").map(key) : []) };
 }
 
 const MISSING_PLAY_FIELDS = "Pick a game (or find it on BGG), a date, and who played.";
@@ -221,18 +254,19 @@ async function nightFromForm(f: NonNullable<ReturnType<typeof readPlayForm>>) {
       name: p.name,
       discordId: p.discordId ?? undefined,
       playerId: p.id,
+      won: f.winners.has(`p:${p.id}`),
     })),
-    ...f.guests.map((name) => ({ name })),
+    ...f.guests.map((name) => ({ name, won: f.winners.has(`g:${name.toLowerCase()}`) })),
   ];
-  const shared = { playedOn: f.playedOn, location: f.location, notes: f.notes, players };
+  const shared = { playedOn: f.playedOn, location: f.location, notes: f.notes, players, ...(f.outcome !== undefined ? { outcome: f.outcome } : {}) };
   return { games, shared };
 }
 
 /** The night with its new guests made players, once for all its games. Only when it's being saved. */
-async function withNewGuests<T extends { players: ParsedPlayer[] }>(shared: T, newGuests: string[]): Promise<T> {
+async function withNewGuests<T extends { players: ParsedPlayer[] }>(shared: T, newGuests: string[], winners = new Set<string>()): Promise<T> {
   if (newGuests.length === 0) return shared;
   const made = await db.insert(schema.player).values(newGuests.map((name) => ({ name }))).returning({ id: schema.player.id, name: schema.player.name });
-  return { ...shared, players: [...shared.players, ...made.map((p) => ({ name: p.name, playerId: p.id }))] };
+  return { ...shared, players: [...shared.players, ...made.map((p) => ({ name: p.name, playerId: p.id, won: winners.has(`g:${p.name.toLowerCase()}`) }))] };
 }
 
 /** "A", "A and B", "A, B and C" */
@@ -274,7 +308,7 @@ export async function logPlay(_prev: ActionResult | null, form: FormData): Promi
       }
     }
 
-    const seated = await withNewGuests(shared, f.newGuests);
+    const seated = await withNewGuests(shared, f.newGuests, f.winners);
     const playIds: number[] = [];
     for (const g of games) {
       const { playId } = await savePlay(
@@ -282,6 +316,16 @@ export async function logPlay(_prev: ActionResult | null, form: FormData): Promi
         { source: "manual", createdBy: me.id, gameId: g.gameId, night: f.night },
       );
       playIds.push(playId);
+    }
+    // Played at one of the event's tables
+    const tableId = Number(form.get("table"));
+    if (TABLES && Number.isInteger(tableId) && tableId > 0) {
+      const [t] = await db
+        .select({ id: schema.eventTable.id })
+        .from(schema.eventTable)
+        .innerJoin(schema.gameNight, eq(schema.gameNight.id, schema.eventTable.gameNightId))
+        .where(and(eq(schema.eventTable.id, tableId), eq(schema.gameNight.night, f.night), eq(schema.gameNight.date, f.playedOn)));
+      if (t) await db.update(schema.play).set({ tableId: t.id }).where(inArray(schema.play.id, playIds));
     }
 
     let posted = "";
@@ -320,7 +364,7 @@ export async function updatePlay(playId: number, form: FormData): Promise<Action
     const { games: [game], shared } = await nightFromForm(f);
     // A play posted in Discord belongs to the night of the channel it's in
     const night = existing.sourceRef ? existing.night : f.night;
-    await replacePlay(playId, { ...(await withNewGuests(shared, f.newGuests)), gameName: game.gameName, bggId: game.gameId }, game.gameId, night);
+    await replacePlay(playId, { ...(await withNewGuests(shared, f.newGuests, f.winners)), gameName: game.gameName, bggId: game.gameId }, game.gameId, night);
 
     let discord = "";
     if (existing.source === "manual" && existing.sourceRef && canPostToDiscord(night)) {
@@ -352,6 +396,29 @@ export async function deletePlay(id: number) {
     await refreshLogPost(deleted.sourceRef.split(":")[0], deleted.night, deleted.playedOn).catch((err) => console.error("Updating Discord post failed", err));
   }
   refresh();
+}
+
+/**
+ * Say who won a play (`winners`, player ids, for "won"), that everyone lost, that nobody won, or
+ * null to clear it. Its log post in Discord says so too. Anyone logging the night can, like its order.
+ */
+export async function setPlayResult(id: number, outcome: Outcome | null, winners: number[]): Promise<ActionResult> {
+  const me = await requireUser();
+  if (!TRACK_WINS) return { ok: false, error: "This group doesn't track who won." };
+  const p = await db.query.play.findFirst({ where: eq(schema.play.id, id) });
+  if (!p || !casualMayChange(me, p, { own: false })) return { ok: false, error: "That play is gone." };
+  const parsed = z.object({ outcome: z.enum(OUTCOMES).nullable(), winners: z.array(z.number().int()).max(100) }).safeParse({ outcome, winners });
+  if (!parsed.success) return { ok: false, error: "That doesn't look right." };
+  try {
+    const changed = await setResult(id, parsed.data.outcome, parsed.data.winners);
+    if (changed && p.source === "manual" && p.sourceRef && canPostToDiscord(p.night)) {
+      await refreshLogPost(p.sourceRef.split(":")[0], p.night).catch((err) => console.error("Updating Discord post failed", err));
+    }
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true };
 }
 
 /** Move a play up or down its night's order, and its log post in Discord with it */
@@ -495,6 +562,36 @@ export async function saveBgaProfile(_prev: ActionResult | null, form: FormData)
   return { ok: true, message: username ? "Saved." : "Removed." };
 }
 
+/** Plenty for anyone; it keeps the row of saved searches on Shelf from growing without end */
+const SAVED_FILTER_LIMIT = 30;
+
+/** Save a search of the Shelf under a name, or replace the one saved under that name */
+export async function saveShelfFilter(rawName: string, rawQuery: string): Promise<ActionResult> {
+  const me = await requireUser();
+  const name = String(rawName).trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, error: "Give it a name." };
+  if (name.length > 40) return { ok: false, error: "Keep the name to 40 characters." };
+  const query = normalizeQuery(String(rawQuery).slice(0, 2000));
+  if (!query) return { ok: false, error: "Pick a filter or sort to save first." };
+  const mine = await db.select({ name: schema.savedFilter.name }).from(schema.savedFilter).where(eq(schema.savedFilter.userId, me.id));
+  if (!mine.some((f) => f.name === name) && mine.length >= SAVED_FILTER_LIMIT) {
+    return { ok: false, error: `You have ${SAVED_FILTER_LIMIT} saved already. Delete one to save this.` };
+  }
+  await db
+    .insert(schema.savedFilter)
+    .values({ userId: me.id, name, query })
+    .onConflictDoUpdate({ target: [schema.savedFilter.userId, schema.savedFilter.name], set: { query } });
+  refresh();
+  return { ok: true, message: "Saved." };
+}
+
+export async function deleteShelfFilter(id: number): Promise<ActionResult> {
+  const me = await requireUser();
+  await db.delete(schema.savedFilter).where(and(eq(schema.savedFilter.id, id), eq(schema.savedFilter.userId, me.id)));
+  refresh();
+  return { ok: true };
+}
+
 /** Load BGA's game list now rather than waiting for the nightly sync. */
 export async function loadBgaGames(): Promise<ActionResult> {
   await requireMember();
@@ -535,6 +632,54 @@ export async function saveGroupSettings(_prev: GroupSettingsResult | null, form:
       }
     }
     return { ok: true, message: "Saved." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export type MailServerResult = ActionResult | { ok: false; error: string; fields: Partial<Record<MailServerField, string>> };
+
+/**
+ * Save the mail server from Group settings. It's tried first, with a test email to the admin
+ * saving it, and only saved if that works. The password is sealed with the site's secret.
+ */
+export async function saveMailServerSettings(_prev: MailServerResult | null, form: FormData): Promise<MailServerResult> {
+  try {
+    const me = await requireAdmin();
+    if (!AUTH_SECRET) return { ok: false, error: "The site needs BETTER_AUTH_SECRET set before it can keep a password." };
+    if (!SITE_URL) return { ok: false, error: "The site needs its address (BETTER_AUTH_URL) before it can send email, for the links in them." };
+
+    const input = Object.fromEntries(MAIL_SERVER_FIELDS.map((k) => [k, form.get(k)]));
+    const checked = checkMailServer(input, savedServer(await readMailServer(), AUTH_SECRET));
+    if (!checked.ok) return { ok: false, error: "Some of those need fixing first.", fields: checked.errors };
+
+    const server = checked.server;
+    const sealed: StoredMailServer = { ...server, pass: seal(server.pass, AUTH_SECRET) };
+    const mail = resolveMail(sealed, {}, { secret: AUTH_SECRET, siteUrl: SITE_URL, siteName: SITE_NAME })!;
+
+    const [u] = await db.select({ name: schema.user.name, email: schema.user.email }).from(schema.user).where(eq(schema.user.id, me.id));
+    const to = u && !isPlaceholderEmail(u.email) ? u.email : null;
+    const problem = await tryMailServer(
+      mail,
+      to ? { address: to, email: buildEmail(mailServerTest({ name: u.name, siteName: SITE_NAME }, { url: `${SITE_URL}/settings#mail-server` }), { siteName: SITE_NAME }) } : null,
+    );
+    if (problem) return { ok: false, error: `Not saved. ${problem}` };
+
+    await saveMailServer(sealed);
+    updateTag(SETTINGS_TAG);
+    return { ok: true, message: to ? `Saved. A test email is on its way to ${to}.` : "Saved. The server signed you in fine." };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Stop using the mail server saved on Group settings. With SMTP_URL set, the site goes back to that */
+export async function removeMailServer(): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    await saveMailServer(null);
+    updateTag(SETTINGS_TAG);
+    return { ok: true, message: emailReady() ? "Removed. The site's back to SMTP_URL." : "Removed. The site won't email anyone." };
   } catch (err) {
     return fail(err);
   }
@@ -585,6 +730,47 @@ export async function setMyColor(color: string) {
   if (!me.playerId) return;
   await db.update(schema.player).set({ color: c }).where(eq(schema.player.id, me.playerId));
   refresh();
+}
+
+/** The email I sign in with, and hear about events at. Changing it takes my password */
+export async function saveEmail(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const me = await requireUser();
+  if (DEMO) return { ok: false, error: "The demo's members don't have emails." };
+  const parsed = EmailInput.safeParse({ email: form.get("email") ?? "" });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  try {
+    await changeEmail(me.id, parsed.data.email, String(form.get("password") ?? ""));
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true, message: "Saved." };
+}
+
+/** Another email to confirm my address with */
+export async function sendConfirmation(): Promise<ActionResult> {
+  const me = await requireUser();
+  const sent = await emailConfirmation(me.id);
+  if (sent === "confirmed") refresh();
+  return {
+    sent: { ok: true, message: "Sent. Check your inbox, including spam." },
+    recently: { ok: false, error: "A confirmation email was sent a few minutes ago. Check your inbox, including spam." },
+    confirmed: { ok: true, message: "Your email is already confirmed." },
+    "no email": { ok: false, error: "This site isn't sending email right now." },
+    "no address": { ok: false, error: "Add an email address first." },
+    failed: { ok: false, error: "The email didn't send. Try again in a few minutes." },
+  }[sent] as ActionResult;
+}
+
+export type EmailChoice = "discord" | "both" | "off";
+
+/** Whether I get emails about events: only what Discord doesn't tell me, all of them, or none (reach.ts) */
+export async function setEmailChoice(choice: EmailChoice): Promise<ActionResult> {
+  const me = await requireUser();
+  if (!["discord", "both", "off"].includes(choice)) return { ok: false, error: "Pick one." };
+  await db.update(schema.user).set({ emailUpdates: choice !== "off", emailToo: choice === "both" }).where(eq(schema.user.id, me.id));
+  refresh();
+  return { ok: true };
 }
 
 /** Off to the page for subscribing to their events, making their feed's secret if it's the first time */
@@ -719,7 +905,12 @@ export async function settleWhich(night: Night, playedOn: string, name: string, 
       const where = and(eq(schema.playPlayer.playId, seat.playId), eq(schema.playPlayer.playerId, seat.playerId));
       // Already at that play under their own name: one seat is enough
       const there = seat.playerId !== to.id && (await tx.query.playPlayer.findFirst({ where: and(eq(schema.playPlayer.playId, seat.playId), eq(schema.playPlayer.playerId, to.id)) }));
-      if (there) await tx.delete(schema.playPlayer).where(where);
+      if (there) {
+        // Their win goes with them to the seat they keep
+        const won = await tx.query.playPlayer.findFirst({ where, columns: { won: true } });
+        if (won?.won) await tx.update(schema.playPlayer).set({ won: true }).where(and(eq(schema.playPlayer.playId, seat.playId), eq(schema.playPlayer.playerId, to.id)));
+        await tx.delete(schema.playPlayer).where(where);
+      }
       else await tx.update(schema.playPlayer).set({ playerId: to.id, ambiguousName: null }).where(where);
     }
   });
@@ -738,13 +929,19 @@ export async function mergePlayers(fromId: number, intoId: number): Promise<Acti
   if (from.userId && into.userId) return { ok: false, error: "Both players are signed-in members; they can't be merged." };
 
   await db.transaction(async (tx) => {
-    // Seats where both appear in the same play would collide on the primary key
+    // Seats where both appear in the same play would collide on the primary key. A win either had is kept.
+    await tx.run(sql`
+      update play_player set won = 1 where player_id = ${intoId}
+      and play_id in (select play_id from play_player where player_id = ${fromId} and won = 1)`);
     await tx.run(sql`
       delete from play_player where player_id = ${fromId}
       and play_id in (select play_id from play_player where player_id = ${intoId})`);
     await tx.update(schema.playPlayer).set({ playerId: intoId }).where(eq(schema.playPlayer.playerId, fromId));
     // Dates they said work for them; one both already said works stays as it is
     await tx.run(sql`update or ignore date_poll_vote set player_id = ${intoId} where player_id = ${fromId}`);
+    // Their seats at tables, and the tables they're running
+    await tx.run(sql`update or ignore table_seat set player_id = ${intoId} where player_id = ${fromId}`);
+    await tx.update(schema.eventTable).set({ hostId: intoId }).where(eq(schema.eventTable.hostId, fromId));
     await tx.delete(schema.player).where(eq(schema.player.id, fromId));
     await tx
       .update(schema.player)
@@ -791,7 +988,7 @@ export async function setAccess(userId: string, to: Access): Promise<ActionResul
   try {
     const me = await requireAdmin();
     if (!ACCESS.includes(to)) return { ok: false, error: "Pick member, casual or removed." };
-    if (to === "casual" && !CASUAL_NIGHT) return { ok: false, error: 'Turn on "A casual night too" on Group settings first: without it, there\'s nothing for them to see.' };
+    if (to === "casual" && !CASUAL_NIGHT) return { ok: false, error: 'Turn on "A casual night too" on Group settings → Events first: without it, there\'s nothing for them to see.' };
     const target = await db.query.user.findFirst({ where: eq(schema.user.id, userId) });
     if (!target) return { ok: false, error: "They're not on the site." };
     const refusal = accessChangeRefusal(me.id, target, to);
@@ -833,10 +1030,76 @@ export async function setAccess(userId: string, to: Access): Promise<ActionResul
     }
 
     const discord = await matchRole(target.discordId, to, me.name);
-    return { ok: true, message: [said + events, discord].filter(Boolean).join(" ") };
+    // Nobody welcomed them in Discord, so they hear it by email if they can
+    const emailed = to === "member" && target.access === "casual" && (await emailMadeMember(userId, me.name));
+    return { ok: true, message: [said + events, emailed && "They've been notified by email.", discord].filter(Boolean).join(" ") };
   } catch (err) {
     return fail(err);
   }
+}
+
+const InviteInput = z.object({
+  access: z.enum(["member", "casual"]),
+  /** One link for everyone in a chat, rather than for one person */
+  group: z.boolean(),
+  label: z.string().trim().max(60),
+  playerId: z.number().int().nullable(),
+});
+
+/** A link someone can make an account from, without Discord. Shown once, for the admin to send however the group talks */
+export async function makeInvite(input: z.infer<typeof InviteInput>): Promise<ActionResult> {
+  try {
+    const me = await requireAdmin();
+    const parsed = InviteInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "Keep who it's for under 61 characters." };
+    const { label, ...rest } = parsed.data;
+    const path = await saveInvite({ ...rest, label: label || null }, me.id);
+    refresh();
+    return { ok: true, link: `${SITE_URL ?? ""}${path}` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** Turn an invite off. Accounts already made from it stay */
+export async function closeInvite(id: number): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    await saveInviteClosed(id);
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** A link for someone who's forgotten their password, or only ever used Discord, to choose one. Shown once */
+export async function makePasswordLink(userId: string): Promise<ActionResult> {
+  try {
+    const me = await requireAdmin();
+    const path = await savePasswordLink(userId, me.id);
+    return { ok: true, link: `${SITE_URL ?? ""}${path}` };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/**
+ * A first password for someone who signs in with Discord, on a site that uses them: the same link an
+ * admin would make, opened straight away, since they're signed in already
+ */
+export async function setMyPassword(): Promise<ActionResult> {
+  let path: string;
+  try {
+    const me = await requireUser();
+    if (DEMO) return { ok: false, error: "The demo's members don't have passwords." };
+    const has = await db.query.account.findFirst({ where: and(eq(schema.account.userId, me.id), eq(schema.account.providerId, "credential")), columns: { id: true } });
+    if (has) return { ok: false, error: "You have a password already. Change it above." };
+    path = await savePasswordLink(me.id, me.id);
+  } catch (err) {
+    return fail(err);
+  }
+  redirect(path);
 }
 
 /** Give or take Discord's member role to match someone's access here, for a mismatch on People and access */
@@ -885,6 +1148,10 @@ const NightInput = z.object({
   location: z.string().trim().max(200).nullable(),
   /** Seats; null for no limit */
   capacity: z.number().int().min(1).max(100).nullable(),
+  /** How it repeats (repeat.ts cleanRule), or null for once */
+  rule: z.unknown().optional(),
+  /** Moving a repeating event: only this one, or this one and the ones after */
+  scope: z.enum(["one", "after"]).optional(),
 });
 
 const NIGHT_INPUT_ERROR = "It needs a name, a date and a time, and seats (if any) between 1 and 100.";
@@ -893,12 +1160,14 @@ export async function addNight(input: z.infer<typeof NightInput>): Promise<Actio
   const me = await requireMember();
   const parsed = NightInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: NIGHT_INPUT_ERROR };
-  const { night, title, date, time, location, capacity } = parsed.data;
+  const { night, title, date, time, location, capacity, rule } = parsed.data;
+  const repeatRule = cleanRule(rule);
   let id: number;
   try {
-    ({ id } = await createNight({ night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity }, me.id));
+    const series = repeatRule ? { repeatRule, repeat: legacyOf(repeatRule, date), repeatIndex: 1 } : {};
+    ({ id } = await createNight({ night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity, ...series }, me.id));
     // Not marked going, but added to the thread to follow it
-    syncNightPostLater(id, { creator: await playerForUser(me) });
+    syncNightPostLater(id, { creator: await playerForUser(me), news: { what: "new", by: { name: me.name, userId: me.id } } });
   } catch (err) {
     return fail(err);
   }
@@ -910,11 +1179,17 @@ export async function updateNight(id: number, input: z.infer<typeof NightInput>)
   const parsed = NightInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: NIGHT_INPUT_ERROR };
   try {
-    const { night, title, date, time, location, capacity } = parsed.data;
+    const { night, title, date, time, location, capacity, rule, scope = "after" } = parsed.data;
+    const old = await ownNight(id);
+    const series = seriesOnEdit(
+      { repeatRule: ruleOf(old), slotDate: old.slotDate, repeatIndex: old.repeatIndex, repeatChanges: old.repeatChanges, date: old.date ?? date, time: nightWhen(old.startsAt.toISOString(), TIME_ZONE).clock },
+      { rule: cleanRule(rule), date, time, scope },
+    );
+    const repeat = series.repeatRule ? legacyOf(series.repeatRule, series.slotDate ?? date) : null;
     const waiting = await waitingFor(id);
-    const before = await editNight(id, { night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity });
+    const before = await editNight(id, { night, title, startsAt: zonedToUtc(date, time, TIME_ZONE), location, capacity, ...series, repeat });
     const discordId = (await db.query.user.findFirst({ where: eq(schema.user.id, me.id), columns: { discordId: true } }))?.discordId;
-    syncNightPostLater(id, { note: { before, by: { name: me.name, discordId } }, waiting });
+    syncNightPostLater(id, { note: { before, by: { name: me.name, discordId }, userId: me.id }, waiting });
   } catch (err) {
     return fail(err);
   }
@@ -945,15 +1220,75 @@ export async function updateNightDetails(id: number, input: z.infer<typeof Detai
   return { ok: true, message: "Saved." };
 }
 
-export async function deleteNight(id: number): Promise<ActionResult> {
+const SlotChangeInput = z.union([
+  z.object({ skip: z.literal(true) }),
+  z.object({ move: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^\d{2}:\d{2}$/) }) }),
+  z.object({ undo: z.literal(true) }),
+]);
+
+/** Skip one event ahead in a series, move it to another date or time, or put it back as it was */
+export async function changeSeriesDate(id: number, slot: string, change: z.infer<typeof SlotChangeInput>): Promise<ActionResult> {
   await requireMember();
+  const parsed = SlotChangeInput.safeParse(change);
+  if (!parsed.success) return { ok: false, error: "That needs a date and a time." };
   try {
-    const n = await removeNight(id);
-    after(() => removePost(n).catch((err) => console.error("Couldn't take the night's post down", err)));
+    const n = await ownNight(id);
+    const rule = ruleOf(n);
+    if (!rule || n.nextId !== null || !n.date) return { ok: false, error: "That's no longer the latest in its series." };
+    const ahead = slotsAfter(rule, { slot: n.slotDate ?? n.date, index: n.repeatIndex ?? 1, time: nightWhen(n.startsAt.toISOString(), TIME_ZONE).clock }, n.repeatChanges ?? {}, { max: 60 });
+    if (!ahead.some((s) => s.slot === slot)) return { ok: false, error: "That isn't one of its dates ahead." };
+    if ("move" in parsed.data && parsed.data.move.date <= n.date) return { ok: false, error: `Move it to a day after ${n.title}.` };
+    await db.update(schema.gameNight).set({ repeatChanges: changeSlot(n.repeatChanges, slot, parsed.data) }).where(eq(schema.gameNight.id, id));
   } catch (err) {
     return fail(err);
   }
-  redirect("/plan");
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteNight(id: number): Promise<ActionResult> {
+  const me = await requireMember();
+  try {
+    const tell = await emailBeforeDelete(id, { name: me.name, userId: me.id });
+    const n = await removeNight(id);
+    after(async () => {
+      await removePost(n).catch((err) => console.error("Couldn't take the night's post down", err));
+      await tell();
+    });
+  } catch (err) {
+    return fail(err);
+  }
+  redirect("/events");
+}
+
+/** Called off for everyone. Its answers stay, so it can be reopened as it was. A night finding its date calls off its poll instead */
+export async function cancelEvent(nightId: number): Promise<ActionResult> {
+  const me = await requireMember();
+  try {
+    const n = await ownNight(nightId);
+    if (n.cancelled) return { ok: true };
+    if (n.findingDate) return { ok: false, error: "It's still finding a date. Call off its date poll instead." };
+    if (n.startsAt.getTime() <= Date.now()) return { ok: false, error: "It's already started." };
+    await cancelNight(nightId);
+    syncNightPostLater(nightId, { say: `❌ ${await mentionMe(me)} canceled the event.`, news: { what: "off", by: { name: me.name, userId: me.id } } });
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true };
+}
+
+/** Back on after being canceled, answers and all */
+export async function reopenEvent(nightId: number): Promise<ActionResult> {
+  const me = await requireMember();
+  try {
+    await saveReopenedNight(nightId);
+    syncNightPostLater(nightId, { say: `↩️ ${await mentionMe(me)} reopened it.`, news: { what: "on", by: { name: me.name, userId: me.id } } });
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true };
 }
 
 // Finding a night's date: it changes here or in Discord, and its post follows
@@ -983,7 +1318,7 @@ export async function startPoll(input: z.infer<typeof PollInput>): Promise<Actio
   let nightId: number;
   try {
     ({ nightId } = await createPoll({ night: GROUP_NIGHTS.includes(night) ? night : "core", title: title || null, location, dates: dates.map((d) => zonedToUtc(d.date, d.time, TIME_ZONE)), decideBy: decideAt(decideBy) }, me.id));
-    syncNightPostLater(nightId, { creator: await playerForUser(me) });
+    syncNightPostLater(nightId, { creator: await playerForUser(me), news: { what: "new", by: { name: me.name, userId: me.id } } });
   } catch (err) {
     return fail(err);
   }
@@ -1072,7 +1407,7 @@ export async function findNewDate(nightId: number, dates: z.infer<typeof NewDate
   if (!parsed.success) return { ok: false, error: `Give up to ${POLL_MAX_DATES} dates, each with a time.` };
   try {
     const found = await saveFellThrough(nightId, parsed.data.map((d) => zonedToUtc(d.date, d.time, TIME_ZONE)), me.id);
-    announceFellThroughLater(nightId, { by: await mentionMe(me), was: found.was.toISOString(), going: found.going });
+    announceFellThroughLater(nightId, { by: await mentionMe(me), was: found.was.toISOString(), going: found.going }, { going: found.going.map((g) => g.playerId), by: { name: me.name, userId: me.id } });
   } catch (err) {
     return fail(err);
   }
@@ -1100,14 +1435,17 @@ export async function nudgeForDates(pollId: number): Promise<ActionResult> {
   try {
     const poll = await ownPoll(pollId);
     const n = await ownNight(poll.gameNightId);
-    if (!n.threadId) return { ok: false, error: "It isn't posted in Discord, so there's nowhere to nudge them." };
+    const { waiting: late = [] } = (await loadPoll(pollId)) ?? {};
+    if (!n.threadId && !(await canEmailAny(late.map((w) => w.userId), false))) {
+      return { ok: false, error: DISCORD_BOT ? "It isn't posted in Discord, so there's nowhere to nudge them." : "None of them get emails from the site, so there's nowhere to nudge them." };
+    }
     const { nightId, waiting } = await nudgeWaiting(pollId);
-    nudgeLater(nightId, waiting, await mentionMe(me));
+    nudgeLater(nightId, waiting, await mentionMe(me), { name: me.name, userId: me.id });
   } catch (err) {
     return fail(err);
   }
   refresh();
-  return { ok: true, message: "Nudged them in the event's thread." };
+  return { ok: true, message: "Nudged them." };
 }
 
 /** Call off a night that's finding its date */
@@ -1116,7 +1454,7 @@ export async function callOffPoll(pollId: number): Promise<ActionResult> {
   try {
     const poll = await ownPoll(pollId);
     await cancelNight(poll.gameNightId);
-    syncNightPostLater(poll.gameNightId, { say: `❌ ${await mentionMe(me)} called it off.` });
+    syncNightPostLater(poll.gameNightId, { say: `❌ ${await mentionMe(me)} called it off.`, news: { what: "off", by: { name: me.name, userId: me.id } } });
   } catch (err) {
     return fail(err);
   }
@@ -1129,7 +1467,7 @@ export async function reopenPoll(pollId: number): Promise<ActionResult> {
   const me = await requireMember();
   try {
     const n = await saveReopened(pollId);
-    syncNightPostLater(n.id, { say: `↩️ ${await mentionMe(me)} reopened it.` });
+    syncNightPostLater(n.id, { say: `↩️ ${await mentionMe(me)} reopened it.`, news: { what: "on", by: { name: me.name, userId: me.id } } });
   } catch (err) {
     return fail(err);
   }
@@ -1141,6 +1479,31 @@ export async function reopenPoll(pollId: number): Promise<ActionResult> {
 export async function getNightsVersion(nightId?: number): Promise<string> {
   await requireUser();
   return nightsVersion(Number.isInteger(nightId) ? nightId : undefined);
+}
+
+const ClockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable();
+
+/** When I get there and leave, for a long event with tables; null for the whole time */
+export async function setMyTimes(nightId: number, times: { arrives: string | null; leaves: string | null }): Promise<ActionResult> {
+  const me = await requireNight(await nightKind(nightId));
+  try {
+    const arrives = ClockTime.parse(times.arrives || null);
+    const leaves = ClockTime.parse(times.leaves || null);
+    if (arrives && leaves && leaves <= arrives) throw new Error("Leaving has to be after getting there.");
+    const n = await loadNight(nightId);
+    if (!n || n.cancelled || n.past) throw new Error("That's been and gone.");
+    const playerId = await playerForUser(me);
+    const [row] = await db
+      .update(schema.nightRsvp)
+      .set({ arrives, leaves })
+      .where(and(eq(schema.nightRsvp.gameNightId, n.id), eq(schema.nightRsvp.playerId, playerId)))
+      .returning({ playerId: schema.nightRsvp.playerId });
+    if (!row) throw new Error("Say you're going first.");
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true };
 }
 
 /**
@@ -1302,20 +1665,25 @@ export async function askToBring(nightId: number, gameId: number, ownerId: strin
   syncNightPostLater(n.id);
   refresh();
 
-  // Without the bot (or their Discord account), they'll see it on the event's page
-  if (!owner.discordId || !process.env.DISCORD_BOT_TOKEN || !hasInteractions()) {
-    return { ok: true, message: `Asked ${owner.name}. They'll see it on the event's page.` };
+  // Without the bot (or their Discord account), they get an email, or see it on the event's page
+  if (!owner.discordId || !DISCORD_BOT || !hasInteractions()) {
+    // No DM goes out, so Discord hasn't told them: they're emailed whatever they chose
+    const emailed = await emailBringAsk(owner.id, n, g.name, me.name, { noDm: true });
+    return { ok: true, message: emailed ? `Asked ${owner.name} by email.` : `Asked ${owner.name}. They'll see it on the event's page.` };
   }
   try {
     await sendDirectMessage(
       owner.discordId,
       bringAskDm({ planId, game: g.name, night: { title: n.title, startsAt: n.startsAt.toISOString() }, by: me.name, url: SITE_URL ? `${SITE_URL}/events/${n.id}` : null }),
     );
+    // Asked for email as well
+    await emailBringAsk(owner.id, n, g.name, me.name);
     return { ok: true, message: `Asked ${owner.name}. They've got a DM to answer.` };
   } catch (err) {
     if (discordCode(err) !== 50007) console.error(`Couldn't DM ${owner.id} about bringing ${gameId}`, err);
+    if (await emailBringAsk(owner.id, n, g.name, me.name, { noDm: true })) return { ok: true, message: `Asked ${owner.name} by email, since Discord couldn't deliver the DM.` };
     const why = discordCode(err) === 50007 ? "they don't take DMs" : "the DM didn't go through";
-    return { ok: true, message: `Asked ${owner.name}, but ${why}, so give them a nudge.` };
+    return { ok: true, message: `Asked ${owner.name}, but ${why}. It's on the event's page, but you might want to nudge them.` };
   }
 }
 
@@ -1424,26 +1792,283 @@ export async function dropPlan(id: number) {
 }
 
 // ---------------------------------------------------------------------------
-// AI
+// Tables at an event
 // ---------------------------------------------------------------------------
 
-export async function askClaudeForNight(input: {
-  night: Night;
-  presentUserIds: string[];
-  others: number;
-  minutes: number | null;
-  candidateIds: number[];
-}): Promise<{ ok: true; picks: NightPicks } | { ok: false; error: string }> {
-  // Its context is the night's own (buildGroupContext), so it's for anyone who sees the night
-  await requireNight(input.night);
-  if (!claudeReady()) return { ok: false, error: "Claude's picks are off. An admin can turn them on in Group settings, once the site has an ANTHROPIC_API_KEY." };
-  const night: Night = input.night === "casual" ? "casual" : "core";
+const TableInput = z.object({
+  /** Its game (a BGG id), or none while the people at it decide */
+  gameId: z.number().int().positive().nullable(),
+  /** "16:00" in the group's time zone, or none to start with the event */
+  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
+  /** None for the game's most players */
+  seats: z.number().int().min(1).max(MAX_SEATS).nullable(),
+  note: z.string().nullable(),
+});
+
+const TABLES_OFF = "The group doesn't use tables at events.";
+
+/** A table's event gets its post updated, since it lists the tables (night-post.ts) */
+async function syncTablePostLater(tableId: number) {
+  const t = await db.query.eventTable.findFirst({ where: eq(schema.eventTable.id, tableId), columns: { gameNightId: true } });
+  if (t) syncNightPostLater(t.gameNightId);
+}
+
+const tableKind = async (tableId: number) =>
+  (
+    await db
+      .select({ night: schema.gameNight.night })
+      .from(schema.eventTable)
+      .innerJoin(schema.gameNight, eq(schema.gameNight.id, schema.eventTable.gameNightId))
+      .where(eq(schema.eventTable.id, tableId))
+  )[0]?.night;
+
+/** A table and its event, refusing one on an event that's canceled or over, or one someone can't see */
+async function tableFor(me: CurrentUser, tableId: number) {
+  if (!TABLES) throw new Error(TABLES_OFF);
+  const t = await db.query.eventTable.findFirst({ where: eq(schema.eventTable.id, tableId) });
+  const n = t && (await loadNight(t.gameNightId));
+  if (!t || !n || !seesNight(me, n.night)) throw new Error("That table is gone.");
+  if (n.cancelled) throw new Error("That event was canceled.");
+  if (n.past) throw new Error("That's been and gone.");
+  return { t, n };
+}
+
+/** Its host, whoever added it, or a member (who runs events) can change a table; anyone else only sits at it */
+function mayChangeTable(me: CurrentUser, t: { hostId: number | null; createdBy: string | null }) {
+  return me.access === "member" || t.createdBy === me.id || (t.hostId !== null && t.hostId === me.playerId);
+}
+
+async function readTable(input: z.infer<typeof TableInput>) {
+  const v = TableInput.parse(input);
+  const note = v.note?.trim().replace(/\s+/g, " ").slice(0, MAX_NOTE) || null;
+  // A game found on BGG that the site hasn't seen yet
+  const gameId = v.gameId === null ? null : await ensureGame(v.gameId, `BGG #${v.gameId}`);
+  return { gameId, startTime: v.startTime, seats: v.seats, note };
+}
+
+/**
+ * Add a table to an event: anyone going can, and runs it, sitting at it first. A member can set
+ * one up without going, for the people who are, and it has no host until someone takes it.
+ */
+export async function addTable(nightId: number, input: z.infer<typeof TableInput>): Promise<ActionResult> {
+  const me = await requireNight(await nightKind(nightId));
   try {
-    const context = await buildNightContext({ ...input, night, others: Math.max(0, Math.min(20, Math.trunc(input.others) || 0)) });
-    return { ok: true, picks: await pickForNight(context, night) };
+    if (!TABLES) throw new Error(TABLES_OFF);
+    const n = await loadNight(nightId);
+    if (!n) throw new Error("That event is gone.");
+    if (n.cancelled) throw new Error("That event was canceled.");
+    if (n.findingDate) throw new Error("Tables come once its date is set.");
+    if (n.past) throw new Error("That's been and gone.");
+    const playerId = await playerForUser(me);
+    const going = n.going.some((a) => a.playerId === playerId);
+    if (!going && me.access !== "member") throw new Error("Say you're going first.");
+    const v = await readTable(input);
+    // A game night's first table: the game locked in is a table too, with everyone going at it,
+    // since that's where they were all sitting. Whoever adds one moves to theirs below.
+    const locked = n.night === "core" && n.tables.length === 0 ? n.games.find((g) => g.chosen) : null;
+    if (locked && locked.game.id !== v.gameId && n.going.length) {
+      const [first] = await db.insert(schema.eventTable).values({ gameNightId: n.id, gameId: locked.game.id, createdBy: me.id }).returning({ id: schema.eventTable.id });
+      const now = Date.now();
+      // In the order they said they're going, so the seats fill as the event's did
+      await db.insert(schema.tableSeat).values(n.going.map((a, i) => ({ tableId: first.id, playerId: a.playerId, satAt: new Date(now + i) })));
+    }
+    const [t] = await db
+      .insert(schema.eventTable)
+      .values({ gameNightId: n.id, ...v, hostId: going ? playerId : null, createdBy: me.id })
+      .returning({ id: schema.eventTable.id });
+    if (going) {
+      // Running it means sitting at it, and not at another that's on at the same time
+      const now = await loadNight(n.id);
+      const added = now?.tables.find((x) => x.id === t.id);
+      await db.transaction(async (tx) => {
+        if (now && added) await leaveClashing(tx, now, added, playerId);
+        await tx.insert(schema.tableSeat).values({ tableId: t.id, playerId, satAt: new Date() });
+      });
+    }
   } catch (err) {
-    return fail(err) as { ok: false; error: string };
+    return fail(err);
   }
+  // Its post lists the tables
+  syncNightPostLater(nightId);
+  refresh();
+  return { ok: true, message: "Table added." };
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Take someone off the tables they're at that are on when `target` is */
+async function leaveClashing(tx: Tx, n: NonNullable<Awaited<ReturnType<typeof loadNight>>>, target: { id: number; start: string; minutes: number | null }, playerId: number) {
+  const timed = (x: { id: number; start: string; minutes: number | null }) => ({ ...x, start: new Date(x.start) });
+  const mine = n.tables.filter((x) => [...x.seated, ...x.waiting].some((s) => s.playerId === playerId));
+  const leaving = clashesWith(timed(target), mine.map(timed));
+  if (leaving.length === 0) return;
+  await tx.delete(schema.tableSeat).where(and(eq(schema.tableSeat.playerId, playerId), inArray(schema.tableSeat.tableId, leaving.map((x) => x.id))));
+  // Running a table means being at it: leaving it leaves it without a host
+  await tx.update(schema.eventTable).set({ hostId: null }).where(and(eq(schema.eventTable.hostId, playerId), inArray(schema.eventTable.id, leaving.map((x) => x.id))));
+}
+
+export async function updateTable(tableId: number, input: z.infer<typeof TableInput>): Promise<ActionResult> {
+  const me = await requireUser();
+  try {
+    const { t } = await tableFor(me, tableId);
+    if (!mayChangeTable(me, t)) throw new Error("Only its host can change it.");
+    await db.update(schema.eventTable).set(await readTable(input)).where(eq(schema.eventTable.id, t.id));
+  } catch (err) {
+    return fail(err);
+  }
+  await syncTablePostLater(tableId);
+  refresh();
+  return { ok: true, message: "Saved." };
+}
+
+const SuggestedTables = z
+  .array(z.object({ gameId: z.number().int().positive(), playerIds: z.array(z.number().int().positive()).min(1).max(MAX_SEATS), hostId: z.number().int().positive().nullable() }))
+  .min(1)
+  .max(MAX_TABLES);
+
+/**
+ * Add the tables suggested for the people going who aren't at one yet, each with its game, and sit
+ * them there. Seating other people is running the event, so it's the members'; anyone can move after.
+ */
+export async function addSuggestedTables(nightId: number, input: z.infer<typeof SuggestedTables>): Promise<ActionResult> {
+  const me = await requireMember();
+  try {
+    if (!TABLES) throw new Error(TABLES_OFF);
+    const tables = SuggestedTables.parse(input);
+    const n = await loadNight(nightId);
+    if (!n) throw new Error("That event is gone.");
+    if (n.cancelled || n.findingDate || n.past) throw new Error("That event can't have tables now.");
+    // Only people going who aren't at a table: anyone who's sat down since keeps their seat
+    const going = new Set(n.going.map((a) => a.playerId));
+    const seated = new Set(n.tables.flatMap((t) => [...t.seated, ...t.waiting].map((s) => s.playerId)));
+    const now = Date.now();
+    let order = 0;
+    await db.transaction(async (tx) => {
+      for (const t of tables) {
+        const who = t.playerIds.filter((id) => going.has(id) && !seated.has(id));
+        if (!who.length) continue;
+        const [row] = await tx
+          .insert(schema.eventTable)
+          .values({ gameNightId: n.id, gameId: t.gameId, hostId: t.hostId && who.includes(t.hostId) ? t.hostId : null, createdBy: me.id })
+          .returning({ id: schema.eventTable.id });
+        await tx.insert(schema.tableSeat).values(who.map((playerId) => ({ tableId: row.id, playerId, satAt: new Date(now + order++) })));
+        for (const id of who) seated.add(id);
+      }
+    });
+    syncNightPostLater(n.id);
+  } catch (err) {
+    return fail(err);
+  }
+  refresh();
+  return { ok: true, message: "Tables added." };
+}
+
+/** Pick the game for a table that hasn't got one: from the recommendations for the people at it */
+export async function setTableGame(tableId: number, gameId: number): Promise<ActionResult> {
+  const me = await requireUser();
+  try {
+    const { t } = await tableFor(me, tableId);
+    if (!mayChangeTable(me, t)) throw new Error("Only its host can change it.");
+    const id = await ensureGame(z.number().int().positive().parse(gameId), `BGG #${gameId}`);
+    await db.update(schema.eventTable).set({ gameId: id }).where(eq(schema.eventTable.id, t.id));
+  } catch (err) {
+    return fail(err);
+  }
+  await syncTablePostLater(tableId);
+  refresh();
+  return { ok: true };
+}
+
+/** Take a table away; anything played at it stays played, at no table */
+export async function removeTable(tableId: number): Promise<ActionResult> {
+  const me = await requireUser();
+  let nightId: number;
+  try {
+    const { t } = await tableFor(me, tableId);
+    nightId = t.gameNightId;
+    if (!mayChangeTable(me, t)) throw new Error("Only its host can take it away.");
+    await db.transaction(async (tx) => {
+      await tx.update(schema.play).set({ tableId: null }).where(eq(schema.play.tableId, t.id));
+      await tx.delete(schema.eventTable).where(eq(schema.eventTable.id, t.id));
+    });
+  } catch (err) {
+    return fail(err);
+  }
+  syncNightPostLater(nightId);
+  refresh();
+  return { ok: true, message: "Table taken away." };
+}
+
+/**
+ * Sit at a table, leaving any I'm at that's on at the same time. Someone who hasn't said they're
+ * going is going now, since sitting down is coming; past the table's seats, they wait for one.
+ */
+export async function sitAtTable(tableId: number): Promise<ActionResult> {
+  const me = await requireNight(await tableKind(tableId));
+  try {
+    const { t, n } = await tableFor(me, tableId);
+    const playerId = await playerForUser(me);
+    let night = n;
+    if (!n.going.some((a) => a.playerId === playerId)) {
+      const waiting = await waitingFor(n.id);
+      await saveRsvp({ nightId: n.id, playerId, status: "going", via: "site" });
+      syncNightPostLater(n.id, { join: playerId, waiting });
+      night = (await loadNight(n.id)) ?? n;
+      if (!night.going.some((a) => a.playerId === playerId)) {
+        refresh();
+        return { ok: false, error: "The event's full, so you're waiting for a seat there first." };
+      }
+    }
+    const target = night.tables.find((x) => x.id === t.id);
+    if (!target) throw new Error("That table is gone.");
+    // Taking a seat leaves a table on at the same time; waiting for one doesn't
+    const others = target.seated.filter((s) => s.playerId !== playerId).length;
+    const free = target.seats === null || others < target.seats;
+    await db.transaction(async (tx) => {
+      if (free) await leaveClashing(tx, night, target, playerId);
+      await tx.insert(schema.tableSeat).values({ tableId: t.id, playerId, satAt: new Date() }).onConflictDoNothing();
+    });
+  } catch (err) {
+    return fail(err);
+  }
+  await syncTablePostLater(tableId);
+  refresh();
+  return { ok: true };
+}
+
+/** Get up from a table, or stop waiting for a seat at it; whoever ran it leaves it without a host */
+export async function leaveTable(tableId: number): Promise<ActionResult> {
+  const me = await requireNight(await tableKind(tableId));
+  try {
+    const { t } = await tableFor(me, tableId);
+    const playerId = await playerForUser(me);
+    await db.transaction(async (tx) => {
+      await tx.delete(schema.tableSeat).where(and(eq(schema.tableSeat.tableId, t.id), eq(schema.tableSeat.playerId, playerId)));
+      if (t.hostId === playerId) await tx.update(schema.eventTable).set({ hostId: null }).where(eq(schema.eventTable.id, t.id));
+    });
+  } catch (err) {
+    return fail(err);
+  }
+  await syncTablePostLater(tableId);
+  refresh();
+  return { ok: true };
+}
+
+/** Host a table nobody's hosting, from a seat at it */
+export async function hostTable(tableId: number): Promise<ActionResult> {
+  const me = await requireNight(await tableKind(tableId));
+  try {
+    const { t, n } = await tableFor(me, tableId);
+    const playerId = await playerForUser(me);
+    if (t.hostId !== null) throw new Error("Someone's hosting it already.");
+    if (!n.tables.find((x) => x.id === t.id)?.seated.some((s) => s.playerId === playerId)) throw new Error("Sit at it first.");
+    await db.update(schema.eventTable).set({ hostId: playerId }).where(eq(schema.eventTable.id, t.id));
+  } catch (err) {
+    return fail(err);
+  }
+  await syncTablePostLater(tableId);
+  refresh();
+  return { ok: true };
 }
 
 /** Fill the discovery catalog now rather than waiting for the nightly sync. */
@@ -1469,8 +2094,11 @@ export async function wantGame(gameId: number): Promise<ActionResult> {
     [s] = await db
       .insert(schema.suggestion)
       .values({ name: g.name, year: g.year, bggId: g.id, thumbnail: g.thumbnail, source: "member", addedBy: me.id })
-      .onConflictDoUpdate({ target: schema.suggestion.name, set: { bggId: g.id, dismissed: false } })
+      .onConflictDoUpdate({ target: schema.suggestion.name, set: { bggId: g.id, dismissed: false, source: "member", forUserId: null, night: null } })
       .returning();
+  } else if (s.source !== "member") {
+    // Left from before the buy list was members' only (an old deploy's last minute): it's mine now
+    await db.update(schema.suggestion).set({ source: "member", addedBy: me.id, reason: null, forUserId: null, night: null, dismissed: false }).where(eq(schema.suggestion.id, s.id));
   } else if (s.dismissed) {
     await db.update(schema.suggestion).set({ dismissed: false }).where(eq(schema.suggestion.id, s.id));
   }
@@ -1482,184 +2110,40 @@ export async function wantGame(gameId: number): Promise<ActionResult> {
   return { ok: true, message: `${g.name} is on the buy list.` };
 }
 
-/**
- * Take back my "Want it". Once nobody wants a game someone put on the buy list, it comes off;
- * a Claude pick stays in Claude's list, which it only left the buy list for.
- */
+/** Take back my "Want it". Once nobody wants a game, it comes off the buy list. */
 export async function unwantGame(gameId: number): Promise<ActionResult> {
   const me = await requireMember();
   const s = await db.query.suggestion.findFirst({ where: eq(schema.suggestion.bggId, gameId) });
   if (!s) return { ok: true };
   await db.delete(schema.suggestionVote).where(and(eq(schema.suggestionVote.suggestionId, s.id), eq(schema.suggestionVote.userId, me.id)));
   const stillWanted = await db.$count(schema.suggestionVote, and(eq(schema.suggestionVote.suggestionId, s.id), eq(schema.suggestionVote.value, 1)));
-  if (!stillWanted && s.source === "member") await db.update(schema.suggestion).set({ dismissed: true }).where(eq(schema.suggestion.id, s.id));
+  if (!stillWanted) await db.update(schema.suggestion).set({ dismissed: true }).where(eq(schema.suggestion.id, s.id));
   refresh();
   return { ok: true, message: stillWanted ? "Your vote's off it." : "Off the buy list." };
 }
 
-/**
- * Take a game off the buy list for everyone: its votes go, and one someone added comes off
- * the list. A Claude pick stays in Claude's list, which is where it came from.
- */
+/** Take a game off the buy list for everyone: its votes go, and it comes off the list. */
 export async function takeOffBuyList(suggestionId: number): Promise<ActionResult> {
   await requireMember();
   const s = await db.query.suggestion.findFirst({ where: eq(schema.suggestion.id, suggestionId) });
   if (!s) return { ok: true };
   await db.transaction(async (tx) => {
     await tx.delete(schema.suggestionVote).where(eq(schema.suggestionVote.suggestionId, s.id));
-    if (s.source === "member") await tx.update(schema.suggestion).set({ dismissed: true }).where(eq(schema.suggestion.id, s.id));
+    await tx.update(schema.suggestion).set({ dismissed: true }).where(eq(schema.suggestion.id, s.id));
   });
   refresh();
   return { ok: true, message: `${s.name} is off the buy list.` };
 }
 
-/**
- * Ask Claude for a fresh list of picks, for the group on one night or just for me. Each one is
- * checked on BGG and scored against everyone's current ratings and rankings, and the most
- * confident replace the list. Earlier picks someone wanted stay on the buy list.
- */
-export async function askClaudeForPicks(scope: "group" | "me", nightInput: Night = "core"): Promise<ActionResult> {
-  const me = await requireMember();
-  if (!claudeReady()) return { ok: false, error: "Claude's picks are off. An admin can turn them on in Group settings, once the site has an ANTHROPIC_API_KEY." };
-  if (!hasBggToken()) return { ok: false, error: "Picks need the BGG API token, so each one can be checked and scored." };
+async function findOnBgg(name: string) {
   try {
-    // A cap per person per day: each run is a large request to Claude
-    const capKey = `claude-ideas:${me.id}:${new Date().toISOString().slice(0, 10)}`;
-    const used = Number((await db.query.syncState.findFirst({ where: eq(schema.syncState.key, capKey) }))?.value ?? 0);
-    if (used >= CLAUDE_IDEAS_PER_DAY) return { ok: false, error: `That's ${CLAUDE_IDEAS_PER_DAY} asks today. More tomorrow.` };
-    await db
-      .insert(schema.syncState)
-      .values({ key: capKey, value: String(used + 1) })
-      .onConflictDoUpdate({ target: schema.syncState.key, set: { value: String(used + 1) } });
-
-    const forUserId = scope === "me" ? me.id : null;
-    // One member's list isn't for a particular night; the group has one per night
-    const night: Night | null = scope === "me" ? null : nightInput === "casual" ? "casual" : "core";
-    const ofThisList = and(
-      eq(schema.suggestion.source, "ai"),
-      eq(schema.suggestion.dismissed, false),
-      forUserId ? eq(schema.suggestion.forUserId, forUserId) : and(isNull(schema.suggestion.forUserId), eq(schema.suggestion.night, night ?? "core")),
-    );
-    const current = await db.select({ id: schema.suggestion.id, bggId: schema.suggestion.bggId, name: schema.suggestion.name }).from(schema.suggestion).where(ofThisList);
-
-    const rec = await getRecommendations(me.id, me.playerId);
-    const context = `${await buildGroupContext({ forPurchases: true, currentPicks: current.map((c) => c.name) })}\n\n${await describeTaste(rec, { forUserId: forUserId ?? undefined, night: night ?? undefined })}`;
-    const { recommendations } = await recommendPurchases(context, {
-      count: askFor(scope),
-      forMember: scope === "me" ? me.name : undefined,
-      night: night ?? undefined,
-      current: current.map((c) => c.name),
-    });
-
-    // Check every id Claude gave in one request; search for the rest (a few, to stay inside BGG's rate limit)
-    const claimed = recommendations.filter((r) => r.bggId);
-    const details = new Map((await fetchGameDetails(claimed.map((r) => r.bggId!))).map((d) => [d.id, d]));
-    let searches = 0;
-    const found = new Map<number, { details: BggGameDetails; reason: string }>();
-    for (const r of recommendations) {
-      let d = r.bggId ? details.get(r.bggId) : undefined;
-      if (!d || !sameTitle(d.name, r.name)) {
-        if (searches++ >= 6) continue;
-        const match = await findOnBgg(r.name, r.year);
-        d = match?.details;
-      }
-      if (d && !found.has(d.id)) found.set(d.id, { details: d, reason: r.reason });
-    }
-    // Stored so each one can be scored against everyone's taste
-    await upsertGameDetails([...found.values()].map((f) => f.details));
-
-    // Score them as Discover does, leaving out anything owned or turned down
-    const ids = [...found.keys()];
-    const [chances, owned, turnedDown] = await Promise.all([
-      getTasteChances(ids),
-      ids.length
-        ? db.selectDistinct({ id: schema.collectionItem.gameId }).from(schema.collectionItem).where(and(eq(schema.collectionItem.own, true), inArray(schema.collectionItem.gameId, ids), inCrowd(schema.collectionItem.userId)))
-        : [],
-      ids.length
-        ? db
-            .selectDistinct({ id: schema.opinion.gameId })
-            .from(schema.opinion)
-            .where(and(eq(schema.opinion.sentiment, "nope"), inArray(schema.opinion.gameId, ids), forUserId ? eq(schema.opinion.userId, forUserId) : inCrowd(schema.opinion.userId)))
-        : [],
-    ]);
-    // A night's list has to seat its usual table and be its kind of game, by weight
-    const wrongForTheNight = (d: BggGameDetails) => night !== null && !rec.nights[night].fits(d);
-    const excluded = new Set([
-      ...[...owned, ...turnedDown].map((r) => r.id),
-      ...[...found.values()].filter((f) => wrongForTheNight(f.details)).map((f) => f.details.id),
-    ]);
-    const chanceOf = (id: number) => {
-      const byMember = chances[id] ?? {};
-      if (forUserId) return byMember[forUserId] ?? null;
-      const all = Object.values(byMember);
-      return all.length ? all.reduce((a, b) => a + b, 0) / all.length : null;
-    };
-    const picks = choosePicks(
-      [...found.values()].filter((f) => !excluded.has(f.details.id)).map((f) => ({ ...f, chance: chanceOf(f.details.id) })),
-      PICK_COUNT[scope],
-    );
-    if (!picks.length) return { ok: false, error: "Claude didn't come back with any confident picks this time, so the current ones stay." };
-
-    // Every pick of this ask shares its time, which is how Discover tells the latest list apart
-    const askedAt = new Date();
-    const existing = new Map(
-      (await db.select().from(schema.suggestion).where(inArray(schema.suggestion.bggId, picks.map((p) => p.details.id)))).map((s) => [s.bggId!, s]),
-    );
-    const kept = new Set<number>();
-    let shown = 0;
-    for (const { details: d, reason } of picks) {
-      const row = existing.get(d.id);
-      if (row) {
-        // Already somewhere else (the buy list, the other list, or put away): leave it be
-        if (row.source !== "ai" || row.forUserId !== forUserId || row.night !== night || row.dismissed) continue;
-        await db.update(schema.suggestion).set({ reason, createdAt: askedAt }).where(eq(schema.suggestion.id, row.id));
-        kept.add(row.id);
-        shown++;
-      } else {
-        const [added] = await db
-          .insert(schema.suggestion)
-          .values({ name: d.name, year: d.year, bggId: d.id, thumbnail: d.thumbnail, reason, source: "ai", forUserId, night, createdAt: askedAt })
-          .onConflictDoNothing()
-          .returning({ id: schema.suggestion.id });
-        if (added) shown++;
-      }
-    }
-
-    // The rest of the old list goes, except picks someone wants: those stay on the buy list
-    const dropped = current.filter((c) => !kept.has(c.id)).map((c) => c.id);
-    if (dropped.length) {
-      const wanted = new Set(
-        (await db.selectDistinct({ id: schema.suggestionVote.suggestionId }).from(schema.suggestionVote).where(inArray(schema.suggestionVote.suggestionId, dropped))).map((r) => r.id),
-      );
-      const unwanted = dropped.filter((id) => !wanted.has(id));
-      if (unwanted.length) await db.delete(schema.suggestion).where(inArray(schema.suggestion.id, unwanted));
-    }
-
-    refresh();
-    return {
-      ok: true,
-      message: `${shown} ${shown === 1 ? "pick" : "picks"}${kept.size ? `, ${kept.size} kept from last time` : ""}.`,
-    };
-  } catch (err) {
-    return fail(err);
-  }
-}
-
-const sameTitle = (a: string, b: string) => {
-  const [x, y] = [normalizeTitle(a), normalizeTitle(b)];
-  return x === y || x.startsWith(y) || y.startsWith(x);
-};
-
-async function findOnBgg(name: string, year: number | null) {
-  try {
-    const hits = await searchGames(name);
-    const hit = hits.find((h) => year && h.year === year) ?? hits[0];
+    const [hit] = await searchGames(name);
     if (!hit) return null;
     const [d] = await fetchGameDetails([hit.id]);
     if (!d) return null;
     // Stored so the game can be scored against everyone's taste
     await upsertGameDetails([d]);
-    return { id: hit.id, name: d.name, year: d.year, thumbnail: d.thumbnail, details: d };
+    return { id: hit.id, name: d.name, year: d.year, thumbnail: d.thumbnail };
   } catch {
     return null;
   }
@@ -1670,7 +2154,7 @@ export async function addSuggestion(_prev: ActionResult | null, form: FormData):
   const name = String(form.get("name") ?? "").trim();
   const reason = String(form.get("reason") ?? "").trim() || null;
   if (!name) return { ok: false, error: "Which game?" };
-  const match = hasBggToken() ? await findOnBgg(name, null) : null;
+  const match = hasBggToken() ? await findOnBgg(name) : null;
   const [row] = await db
     .insert(schema.suggestion)
     .values({

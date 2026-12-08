@@ -1,6 +1,6 @@
 # Discord setup
 
-Boardroom uses one Discord application for two jobs:
+Discord is optional: Boardroom works without it, and you can add it any time. With it, Boardroom uses one Discord application for two jobs:
 
 - **Login** (OAuth2). Members sign in with their Discord account.
 - **A bot user** that reads the plays channel, posts plays logged in the app, checks that people signing in are in the server, and (optionally) posts each game night with a thread and buttons to answer.
@@ -50,7 +50,7 @@ The bot can't do anything beyond those permissions. It only acts in the channels
    DISCORD_GUILD_ID=
    ```
 
-3. Restart `pnpm dev`, choose **Sign in with Discord**, and open **Settings → Group settings**. Make yourself an admin at the bottom, then pick the channels and role from the server's:
+3. Restart `pnpm dev`, choose **Sign in with Discord**, and open **Settings → Group settings**. Make yourself an admin under **Admins**, then pick the channels and role from the server's in the **Discord** section:
    - **Plays channel**: the **core group's**. To log the casual night too, turn on **A casual night too** and pick its channel as well.
    - **Member role**: the role from Part 2, step 5, if you made one. Without it, anyone in the server can sign in, and Settings says so.
 4. Open **Plays → Sync from Discord**.
@@ -61,7 +61,7 @@ The bot can't do anything beyond those permissions. It only acts in the channels
 
 Boardroom can post each night to an events channel: a card with when and where, who's coming and the plan so far, buttons to answer Going, Maybe or Can't make it (the symbols the card heads each list with), to answer for **Someone else…** and to **Edit** it, and a thread for talking it over. In a text channel, the thread starts with a short copy of the post's buttons, since Discord won't let anyone press the buttons on the card shown at the top of a thread; the copy's buttons work, and it stays in step with the post. In a forum, each night is a forum post whose buttons work as they are, and it can be announced in a chat channel too. Members also get `/event new`, `/event poll`, `/event edit` and `/event cancel` (`DISCORD_COMMAND_NAME` picks another word than `event`). `/event poll` makes a night with its date TBD and posts the dates on offer to the events channel for people to answer (with a casual night, the form asks which kind of night it's for, starting on the one whose channel it was run in); setting one turns that same post into the night's card, and one called off can be reopened from its post. Everything goes through the same night on the site, so answering or changing it in either place updates the other.
 
-1. Make a channel for each kind of night, or reuse ones the group already has (a text channel or a forum). Pick them as the **Events channel** on Group settings, one for each kind of night.
+1. Make a channel for each kind of night, or reuse ones the group already has (a text channel or a forum). Pick them as the **Events channel** on Group settings → Discord, one for each kind of night.
    - A **text channel** keeps each night's card in the chat, where people can answer without opening anything, with a thread hanging off it.
    - A **forum** gives each night a post of its own, named after it, with the talk underneath and nothing doubled up. People don't watch a forum the way they watch chat, so pick a chat channel as the **Announcements channel** to announce nights in: the announcement shows when and where, how many are coming and the game, links to the post, and is kept up to date. It takes the night's ping (step 5).
    - Moving a kind of night's events to a different channel later leaves the nights already posted where they are, threads and all; nights made from then on go to the new one. To move the coming ones too, run `pnpm move:posts --move` (without `--move` it lists what would move): each is posted in the new channel without a ping, and the old post and its thread get a note linking to it.
@@ -73,7 +73,7 @@ Boardroom can post each night to an events channel: a card with when and where, 
    node scripts/with-env.mjs .env.production pnpm discord:commands
    ```
 
-5. Optional: to ping people when a night is posted, pick @here, @everyone or a role under **Ping when an event is posted** on Group settings. Only the first post pings (or its announcement, when nights are announced); edits never do. A night still picking its date goes up quietly, with a link to plan it on the site, and the ping comes in the reply when its date's set. `here`, `everyone` and a role that isn't **Allow anyone to @mention this role** need the bot's role to have **Mention @everyone, @here, and All Roles**, which the invite link leaves out; the owner can give it under **Server Settings → Roles**.
+5. Optional: to ping people when a night is posted, pick @here, @everyone or a role under **Ping when an event is posted** on Group settings → Discord. Only the first post pings (or its announcement, when nights are announced); edits never do. A night still picking its date goes up quietly, with a link to plan it on the site, and the ping comes in the reply when its date's set. `here`, `everyone` and a role that isn't **Allow anyone to @mention this role** need the bot's role to have **Mention @everyone, @here, and All Roles**, which the invite link leaves out; the owner can give it under **Server Settings → Roles**.
 6. Optional: for the reminder before each night and the morning-after DM asking for its plays, set up [the tick](../README.md#reminders-and-the-morning-after).
 
 ## Part 5: inviting people to the core group's nights (optional)
@@ -95,7 +95,7 @@ To turn it on:
    https://discord.com/oauth2/authorize?client_id=<CLIENT_ID>&scope=bot&permissions=309506149376
    ```
 
-2. Optional: pick the channel to say hi in as the **Welcome channel** on Group settings. Without it, the hello goes in the core group's events channel, or its plays channel if there's no events channel. It's never posted in one of the casual night's channels.
+2. Optional: pick the channel to say hi in as the **Welcome channel** on Group settings → Discord. Without it, the hello goes in the core group's events channel, or its plays channel if there's no events channel. It's never posted in one of the casual night's channels.
 3. Register the commands again, so **Invite to …** shows up on the right-click menu (Part 4, step 4). After that, saving a new site or night name on Group settings renames it. The site's form works without this; the right-click command also needs `DISCORD_PUBLIC_KEY` and the Interactions Endpoint URL from Part 4.
 4. At first only people with **Manage Roles** see it, so it isn't on everyone's menu, and it only works for the site's admins whoever sees it. The owner can open **Server Settings → Integrations → Boardroom → Invite to …** to show it to others, such as the site's admins without Manage Roles.
 

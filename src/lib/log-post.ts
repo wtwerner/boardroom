@@ -1,20 +1,22 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, isNull, like, lte, sql } from "drizzle-orm";
-import { CASUAL_SIGN_IN, SITE_URL } from "@/config";
+import { CASUAL_SIGN_IN, SITE_URL, TRACK_WINS } from "@/config";
 import { db, schema } from "@/db";
 import type { Night } from "@/db/enums";
-import { deleteMessage, deletePlaysMessage, editMessage, editPlaysMessage, fetchAppEmoji, postMessage, postPlaysMessage } from "./discord";
+import { deleteMessage, deletePlaysMessage, editMessage, editPlaysMessage, fetchAppEmoji, messageExists, playsChannel, postMessage, postPlaysMessage } from "./discord";
 import { buildPlayMessage } from "./discord-message";
-import { type FormattablePlay, formatPlayMessage } from "./play-parser";
+import { type FormattablePlay, type GameResult, formatPlayMessage } from "./play-parser";
+import type { LogPostState } from "./refresh-plan";
 
 /**
  * A night's log post: the one message in its plays channel listing what was played, with box
  * art, who played and links. Games logged later the same night (on the night's page as they're
- * played, or on Plays) are added to it rather than posted again. It links to the night's thread,
+ * played, or on Events) are added to it rather than posted again. It links to the night's thread,
  * and the thread gets a copy of it, kept in step.
  */
 
-type NightGame = { gameId: number; gameName: string };
+/** A game on the card, with who won it when the group tracks that */
+type NightGame = { gameId: number; gameName: string; result?: GameResult | null };
 export type SharedDetails = Omit<FormattablePlay, "games">;
 
 /** The order a night's plays were played in: moved by hand, or else as they were logged */
@@ -42,10 +44,10 @@ const threadOf = (n: Awaited<ReturnType<typeof nightOn>>) => (n?.threadId && !n.
 export async function playCard(games: NightGame[], shared: SharedDetails, night: Night, opts: { loggedBy?: string; threadId?: string | null; nightId?: number | null } = {}) {
   const site = night === "core" || CASUAL_SIGN_IN ? SITE_URL : undefined;
   const posted = await Promise.all(
-    games.map(async ({ gameId, gameName }) => {
+    games.map(async ({ gameId, gameName, result }) => {
       const [g] = await db.select({ image: schema.game.image, thumbnail: schema.game.thumbnail }).from(schema.game).where(eq(schema.game.id, gameId));
       const playNumber = await db.$count(schema.play, and(eq(schema.play.gameId, gameId), lte(schema.play.playedOn, shared.playedOn)));
-      return { gameName, bggId: gameId, imageUrl: g?.image ?? g?.thumbnail, playNumber, appUrl: site ? `${site}/games/${gameId}` : null };
+      return { gameName, bggId: gameId, imageUrl: g?.image ?? g?.thumbnail, playNumber, appUrl: site ? `${site}/games/${gameId}` : null, result };
     }),
   );
   const nightUrl = site && opts.nightId ? `${site}/events/${opts.nightId}` : null;
@@ -64,7 +66,7 @@ function playsIn(messageId: string) {
 /** A message's card from its plays: everyone at any of its games, the notes, and who logged it */
 async function cardFor(plays: (typeof schema.play.$inferSelect)[], night: Night, on: Awaited<ReturnType<typeof nightOn>>) {
   const seats = await db
-    .select({ playId: schema.playPlayer.playId, name: schema.player.name, discordId: schema.player.discordId, playerId: schema.player.id })
+    .select({ playId: schema.playPlayer.playId, name: schema.player.name, discordId: schema.player.discordId, playerId: schema.player.id, won: schema.playPlayer.won })
     .from(schema.playPlayer)
     .innerJoin(schema.player, eq(schema.player.id, schema.playPlayer.playerId))
     .where(inArray(schema.playPlayer.playId, plays.map((p) => p.id)));
@@ -80,14 +82,18 @@ async function cardFor(plays: (typeof schema.play.$inferSelect)[], night: Night,
     notes: [...new Set(plays.map((p) => p.notes).filter(Boolean))].join(" · ") || null,
     players,
   };
-  const games = plays.map((p) => ({ gameId: p.gameId!, gameName: p.gameName })).filter((g) => g.gameId);
+  const result = (p: (typeof plays)[number]): GameResult | null =>
+    TRACK_WINS && p.outcome
+      ? { outcome: p.outcome, winners: seats.filter((s) => s.playId === p.id && s.won).map((s) => ({ name: s.name, discordId: s.discordId })) }
+      : null;
+  const games = plays.map((p) => ({ gameId: p.gameId!, gameName: p.gameName, result: result(p) })).filter((g) => g.gameId);
   const loggedBy = first.createdBy
     ? (await db.query.user.findFirst({ where: eq(schema.user.id, first.createdBy), columns: { name: true } }))?.name
     : undefined;
   return {
     body: await playCard(games, shared, night, { loggedBy, threadId: threadOf(on), nightId: on?.id }),
     copy: await playCard(games, shared, night, { loggedBy, nightId: on?.id }),
-    content: formatPlayMessage({ ...shared, games: games.map((g) => ({ gameName: g.gameName, bggId: g.gameId })) }),
+    content: formatPlayMessage({ ...shared, games: games.map((g) => ({ gameName: g.gameName, bggId: g.gameId, result: g.result })) }),
   };
 }
 
@@ -113,6 +119,22 @@ export async function refreshLogPost(messageId: string, night: Night, date?: str
   // A deleted play is gone from the list, so its date comes with it
   const on = plays[0]?.playedOn ?? date;
   if (on) await syncLogCopy(night, on);
+}
+
+/**
+ * Where a night's log post (`messageIds`, the newest first) and its thread's copy stand in
+ * Discord, for `pnpm refresh:logs --dry-run` (refresh-plan.ts says what refreshing it would do).
+ * Changes nothing.
+ */
+export async function logPostState(messageIds: string[], night: Night, date: string): Promise<LogPostState> {
+  const channelId = playsChannel(night);
+  const n = await nightOn(night, date);
+  const thread = threadOf(n);
+  return {
+    posts: messageIds.length,
+    newestFound: Boolean(channelId) && (await messageExists(channelId!, messageIds[0])),
+    threadCopy: !thread ? "no thread" : !n?.logCopyId ? "none" : (await messageExists(thread, n.logCopyId)) ? "found" : "deleted",
+  };
 }
 
 /** The night's log post: the newest of our messages its plays are in */

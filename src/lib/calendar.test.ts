@@ -35,6 +35,11 @@ describe("buildCalendar", () => {
     expect(unfolded(buildCalendar([{ ...night, cancelled: true }], { host: "h" }))).toContain("STATUS:CANCELLED");
   });
 
+  it("puts its details in the notes before the link", () => {
+    const lines = unfolded(buildCalendar([{ ...night, details: ["Your table: Brass: Birmingham at 1pm"] }], { host: "h" }));
+    expect(lines).toContain("DESCRIPTION:Your table: Brass: Birmingham at 1pm\\nPlan it: https://boardroom.example/events/7");
+  });
+
   it("leaves out what a night doesn't have", () => {
     const ics = buildCalendar([{ ...night, location: null, url: null }], { host: "h" });
     expect(ics).not.toMatch(/LOCATION|DESCRIPTION|URL:/);
@@ -109,10 +114,10 @@ describe("what the calendar pages take from their addresses", () => {
     for (const s of ["short", "", undefined, ["NgJYxxY_0epDI8l6-cQs-SB3c3ZxvQxQ"], "../../settings/aaaaaaaaaaaaaaaaa"]) expect(isFeedToken(s)).toBe(false);
   });
 
-  it("only goes back to Plan or a night's page", () => {
-    expect(isSyncOrigin("plan")).toBe(true);
+  it("only goes back to Events or a night's page", () => {
+    expect(isSyncOrigin("events")).toBe(true);
     expect(isSyncOrigin(signNightKey(12, "secret"))).toBe(true);
-    for (const s of ["https://example.com", "//example.com", "settings", "", undefined, ["plan"]]) expect(isSyncOrigin(s)).toBe(false);
+    for (const s of ["https://example.com", "//example.com", "settings", "plan", "", undefined, ["events"]]) expect(isSyncOrigin(s)).toBe(false);
   });
 });
 

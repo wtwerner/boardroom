@@ -3,27 +3,29 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import clsx from "clsx";
-import { CASUAL_NIGHT, CLAUDE, NIGHT_NAMES } from "@/config";
+import { Plus } from "lucide-react";
+import { CASUAL_NIGHT, NIGHT_NAMES } from "@/config";
 import type { MeepleColor, Night } from "@/db/enums";
 import { nightParam } from "@/components/night-switch";
-import { Empty, Face, GameCover, PageHeader, Section, Skeleton, TextLink, playerRange, playtime } from "@/components/ui";
-import { topFew } from "@/lib/meeple";
+import { Empty, GameCover, PageHeader, Section, Skeleton, TextLink, buttonClass, playerRange, playtime } from "@/components/ui";
+import { SheetButton } from "@/components/sheet";
+import { ShowMore } from "@/components/show-more";
 import { requireUser } from "@/lib/session";
-import { hasAnthropicKey } from "@/lib/ai";
 import { hasBggToken } from "@/lib/bgg";
 import { bggUrl } from "@/lib/bgg-links";
 import { bgaGameUrl } from "@/lib/bga";
 import { getBgaByBggId } from "@/lib/queries";
-import { type Candidate, MIN_EVIDENCE, type MemberFit, getRecommendations } from "@/lib/recommend";
-import { describeReason } from "@/lib/taste";
+import { type Candidate, MIN_EVIDENCE, getRecommendations } from "@/lib/recommend";
+import { describeTaste, saidVerb, sureness } from "@/lib/taste-words";
+import { TasteStrip, WhyPopover, percent } from "@/components/taste-strip";
+import { ReasonText } from "@/components/reason-text";
 import { inSentence } from "@/lib/text";
 import { PRELAUNCH_LIST_URL, UPCOMING_GROUPS } from "@/lib/upcoming";
 import { HEAVY_WEIGHT, TIER_LABEL } from "@/lib/tier";
-import { Sparkles } from "lucide-react";
-import { AddSuggestionForm, CollapsiblePicks, DiscoverTabs, FindIdeasButton, LoadCatalogButton, PickActions, TakeOffBuyList } from "./discover-controls";
+import { AddSuggestionForm, LoadCatalogButton, NightPanels, PickActions, TakeOffBuyList, TwoPlayerToggle } from "./discover-controls";
 
 export const metadata: Metadata = { title: "Discover" };
-// Finding ideas asks Claude, then checks each one on BGG
+// Loading BGG's lists from here can take a while
 export const maxDuration = 300;
 
 type Member = { id: string; name: string; image: string | null; color: MeepleColor | null };
@@ -31,7 +33,17 @@ type Member = { id: string; name: string; image: string | null; color: MeepleCol
 export default function DiscoverPage(props: PageProps<"/discover">) {
   return (
     <>
-      <PageHeader title="Discover" />
+      <PageHeader
+        title="Discover"
+        lede={
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="text-lg text-slate">Games the group doesn&apos;t own yet</p>
+            <Suspense>
+              <TwoPlayerToggle />
+            </Suspense>
+          </div>
+        }
+      />
       <Suspense fallback={<Skeleton className="h-96" />}>
         <Discover searchParams={props.searchParams} />
       </Suspense>
@@ -39,10 +51,14 @@ export default function DiscoverPage(props: PageProps<"/discover">) {
   );
 }
 
+/** Where each of the old tabs' links lands now */
+const OLD_VIEWS: Record<string, string> = { group: "group", upcoming: "group", wanted: "wanted", you: "you" };
+
 /**
- * Picks for the group and for you. A casual account gets the casual night's, scored for its people
- * (getNightPeople) with everyone's games as the shelf. The buy list, adding ideas and Claude's
- * picks are the core group's: Claude's are written from the core group's context.
+ * One page, games nobody owns: what people want (the buy list and BGG wishlists), the group's best
+ * bets for each kind of event's table (and new and upcoming games), then yours. Each game shows up once,
+ * in the first of those it's in. A casual account gets the casual night's picks, scored for its
+ * people (getNightPeople); the buy list is the core group's.
  */
 async function Discover({ searchParams }: { searchParams: PageProps<"/discover">["searchParams"] }) {
   const me = await requireUser();
@@ -51,264 +67,150 @@ async function Discover({ searchParams }: { searchParams: PageProps<"/discover">
   // Group taste has its own page now
   if (params.view === "taste") redirect("/people/taste");
   const twoPlayer = params.two === "1";
+  const night: Night = !member ? "casual" : (CASUAL_NIGHT && nightParam(params.night)) || "core";
+  const old = typeof params.view === "string" ? OLD_VIEWS[params.view] : undefined;
+  if (old) {
+    const q = new URLSearchParams({ ...(twoPlayer && { two: "1" }), ...(night === "casual" && { night }) }).toString();
+    redirect(`/discover${q ? `?${q}` : ""}#${old}`);
+  }
   const [rec, bga] = await Promise.all([getRecommendations(me.id, me.playerId, { twoPlayer, crowd: member ? "core" : "casual" }), getBgaByBggId()]);
   const members: Member[] = rec.members.map((m) => ({ id: m.id, name: m.name, image: m.image, color: m.color }));
-  const canFind = hasAnthropicKey() && hasBggToken();
-  const evidenceCount = Object.values(rec.insights.evidence).reduce((a, b) => a + b, 0);
   const cardProps = { members, meId: me.id, scoredIds: rec.scoredMemberIds, bga, limited: !member };
-  const claude = CLAUDE && member;
 
-  const forNight = (night: Night) => {
-    const n = rec.nights[night];
-    // With two kinds of night, each is named; with one, it's just the group's
-    const forWhom = CASUAL_NIGHT ? `the ${inSentence(NIGHT_NAMES[night])}` : "the group";
-    // "a 4-player table, weight 2.75 and up", or "the casual night's usual 6-player table, up to weight 2.3"
-    const table =
-      night === "casual"
-        ? `${forWhom}'s usual ${n.tableSize}-player table, ${n.maxWeight !== null && n.maxWeight < HEAVY_WEIGHT ? `up to weight ${n.maxWeight}` : `under weight ${HEAVY_WEIGHT}`}`
-        : `a ${n.tableSize}-player table, weight ${HEAVY_WEIGHT} and up`;
+  // What people want shows first; the lists under it leave those out, so each game shows once
+  const wanted = member ? rec.group.wanted : [];
+  const wantedIds = new Set(wanted.map((c) => c.game.id));
+  const unwanted = (list: Candidate[]) => list.filter((c) => !wantedIds.has(c.game.id));
+
+  const nights: Night[] = !member ? ["casual"] : CASUAL_NIGHT ? ["core", "casual"] : ["core"];
+  // "4 players, heavy games" or "6 players, up to weight 2.3"
+  const tableOf = (n: Night) => {
+    const t = rec.nights[n];
+    const weight = n === "core" ? inSentence(TIER_LABEL.heavy) : t.maxWeight !== null && t.maxWeight < HEAVY_WEIGHT ? `up to weight ${t.maxWeight}` : inSentence(TIER_LABEL.light);
+    return `${t.tableSize} players, ${weight}`;
+  };
+  const panelFor = (n: Night) => {
+    const t = rec.nights[n];
+    const more = unwanted(t.more);
+    const soon = unwanted(UPCOMING_GROUPS.flatMap((u) => t.upcoming[u.kind]));
     return (
-      <>
-        {claude && (
-          <ClaudeSection
-            title={`Claude's picks for ${forWhom}`}
-            intro={
-              night === "casual"
-                ? `Quick to teach and good with guests, for ${table}. Checked against each member's profile from ${evidenceCount} ratings and rankings.`
-                : `${TIER_LABEL.heavy} for ${table}, tailored to everyone's taste from ${evidenceCount} ratings and rankings.`
-            }
-            picks={n.claude}
-            updatedAt={n.claudeUpdatedAt}
-            scope="group"
-            night={night}
-            canAsk={canFind}
-            {...cardProps}
-            mode="group"
-          />
+      <div className="space-y-8">
+        {more.length ? (
+          <PickList picks={more} list={`more-${n}`} {...cardProps} mode="group" />
+        ) : t.more.length ? (
+          <Empty>The best fits are all in Wanted, above.</Empty>
+        ) : (
+          <Empty>
+            Nothing yet. The nightly sync fills this from BGG.
+            {member && hasBggToken() && <LoadCatalogButton />}
+          </Empty>
         )}
-
-        {member && rec.group.buyList.length > 0 && (
-          <Section title="Buy list" action={<span className="text-xs text-slate">most wanted first</span>}>
-            <PickGrid picks={rec.group.buyList} {...cardProps} mode="group" buyList />
+        {soon.length > 0 && (
+          <Section level={3} title="New and upcoming">
+            <PickList picks={soon} list={`soon-${n}`} {...cardProps} mode="group" />
           </Section>
         )}
-
-        <Section title="On the shelf">
-          <p className="mb-4 max-w-2xl text-sm text-slate">
-            Games someone owns now that suit {table}, best bets first.{" "}
-            <TextLink href="/plan">Plan</TextLink> picks for a particular event.
-          </p>
-          {n.shelf.length ? (
-            <PickGrid picks={n.shelf} {...cardProps} mode="group" owned />
-          ) : (
-            <Empty>Nothing on the shelf suits {table} yet.</Empty>
-          )}
-        </Section>
-
-        <Section title={`More that fit ${forWhom}`}>
-          <p className="mb-4 max-w-2xl text-sm text-slate">
-            Ideas to buy: games on people&apos;s BGG wishlists and BGG&apos;s trending and well-loved lists, none of which anyone owns. Best bets
-            first for {table}, by {member ? "every member's" : "everyone's"} average chance of liking it.
-          </p>
-          {member && <AddSuggestionForm />}
-          {n.more.length ? (
-            <PickGrid picks={n.more} {...cardProps} mode="group" className="mt-4" />
-          ) : (
-            <Empty className="mt-4">
-              Nothing yet. The nightly sync fills this from BGG.
-              {member && hasBggToken() && <LoadCatalogButton />}
-            </Empty>
-          )}
-        </Section>
-
-        <HowScored mode="group" />
-      </>
+      </div>
     );
   };
 
-  const upcomingFor = (night: Night) => {
-    const groups = UPCOMING_GROUPS.filter((u) => rec.nights[night].upcoming[u.kind].length > 0);
-    return (
-      <>
-        <p className="max-w-2xl text-sm text-slate">
-          Campaigns on{" "}
-          <a href={PRELAUNCH_LIST_URL} target="_blank" rel="noreferrer" className="text-accent underline-offset-4 hover:underline">
-            a list BGG members keep
-          </a>
-          , recent Kickstarter and Gamefound games, and new games trending on BGG or on someone&apos;s wishlist, that nobody owns. BGG&apos;s rating doesn&apos;t count toward these percentages, since it
-          comes mostly from fans this early. BGG doesn&apos;t say whether a campaign is funding now or a game is already out, so check its page.
-        </p>
-        {groups.length ? (
-          groups.map((u) => (
-            <Section key={u.kind} title={u.title}>
-              <PickGrid picks={rec.nights[night].upcoming[u.kind]} {...cardProps} mode="group" />
-            </Section>
-          ))
-        ) : (
-          <Empty>Nothing coming up suits this kind of event yet.</Empty>
-        )}
-      </>
-    );
-  };
-  const nights: Night[] = !member ? ["casual"] : CASUAL_NIGHT ? ["core", "casual"] : ["core"];
-  const hasUpcoming = nights.some((night) => UPCOMING_GROUPS.some((u) => rec.nights[night].upcoming[u.kind].length > 0));
-
-  // Everything comes from the same recommendations, so all the views and both nights are sent and switch in the browser
   return (
-    <DiscoverTabs
-      initial={params.view === "you" ? "you" : params.view === "wanted" && member ? "wanted" : params.view === "upcoming" && hasUpcoming ? "upcoming" : "group"}
-      initialNight={!member ? "casual" : (CASUAL_NIGHT && nightParam(params.night)) || "core"}
-      twoPlayer={twoPlayer}
-      // What's sent to the browser is readable there: a casual account's page doesn't carry the core group's night's name
-      nightNames={member ? NIGHT_NAMES : { core: "", casual: NIGHT_NAMES.casual }}
-      group={Object.fromEntries(nights.map((night) => [night, forNight(night)]))}
-      upcoming={hasUpcoming ? Object.fromEntries(nights.map((night) => [night, upcomingFor(night)])) : null}
-      // The buy list is the core group's, so the tab is too
-      wanted={
-        member ? (
-          <>
-            <p className="max-w-2xl text-sm text-slate">
-              Games nobody owns that someone wants: on their BGG wishlist, or voted onto the buy list. Most wanted first, whatever kind of event
-              they suit. Wishlists come from BGG with each person&apos;s collection, so add to yours there; tap Want it here to vote one onto the
-              buy list.
-            </p>
-            {rec.group.wanted.length ? (
-              <PickGrid picks={rec.group.wanted} {...cardProps} mode="group" />
-            ) : (
-              <Empty>Nothing yet: nobody&apos;s BGG wishlist has a game the group doesn&apos;t own, and the buy list is empty.</Empty>
-            )}
-          </>
-        ) : null
-      }
-      you={
-        !rec.me.enoughData ? (
-          <Empty>
-            Rate or rank at least {MIN_EVIDENCE} games and this fills with picks for you. <TextLink href="/rankings/rate">Rate games</TextLink>
-          </Empty>
-        ) : (
-          <>
-            {claude && (
-              <ClaudeSection
-                title="Claude's picks for you"
-                intro="Tailored to your own rankings and ratings: games you might love that the group doesn't own."
-                picks={rec.me.claude}
-                updatedAt={rec.me.claudeUpdatedAt}
-                scope="me"
-                canAsk={canFind}
-                {...cardProps}
-                mode="me"
-              />
-            )}
-            <Section title="More that fit you">
-              <PickGrid picks={rec.me.more} {...cardProps} mode="me" />
-            </Section>
-            <Section title="On the shelf, not played by you">
-              <PickGrid picks={rec.me.shelf} {...cardProps} mode="me" owned />
-            </Section>
-            <HowScored mode="me" />
-          </>
-        )
-      }
-    />
-  );
-}
+    <div className="space-y-12">
+      {member && (
+        <Section
+          id="wanted"
+          title="Wanted"
+          className="scroll-mt-6"
+          action={
+            <SheetButton label={<><Plus className="size-4" aria-hidden /> Add a game</>} title="Add a game to the buy list" className={buttonClass("secondary", "py-1.5")}>
+              <AddSuggestionForm />
+            </SheetButton>
+          }
+        >
+          {wanted.length ? (
+            <PickList picks={wanted} list="wanted" {...cardProps} mode="group" buyList />
+          ) : (
+            <Empty>Nothing yet. Tap Want it on a game below, or add one. Games on someone&apos;s BGG wishlist show here too.</Empty>
+          )}
+        </Section>
+      )}
 
-function ClaudeSection({
-  title,
-  intro,
-  picks,
-  updatedAt,
-  scope,
-  night,
-  canAsk,
-  ...card
-}: CardProps & { title: string; intro: string; picks: Candidate[]; updatedAt: Date | null; scope: "group" | "me"; night?: Night; canAsk: boolean }) {
-  // Both nights' sections are on the page at once
-  const headingId = scope === "group" ? `claude-${night ?? "core"}` : "claude-me";
-  return (
-    <section aria-labelledby={headingId} className="rounded-2xl border border-ink/70 bg-card p-4 shadow-token sm:p-5">
-      <CollapsiblePicks
-        storageKey={`claude-picks-hidden-${scope}${night === "casual" ? "-casual" : ""}`}
-        batch={updatedAt?.toISOString() ?? ""}
-        count={canAsk ? picks.length : 0}
-        title={
-          <h2 id={headingId} className="font-wide flex items-center gap-2 text-lg">
-            <Sparkles className="size-4 text-accent" /> {title}
-          </h2>
-        }
-        intro={
-          <p className="mt-1 text-sm text-slate">
-            {intro}
-            {updatedAt && ` Last asked ${timeAgo(updatedAt)}.`}
-          </p>
-        }
-        actions={canAsk && <FindIdeasButton scope={scope} night={night} label={picks.length ? "New picks" : "Get picks"} />}
+      <Section
+        id="group"
+        title={member ? "Best bets for the group" : `Best bets for the ${inSentence(NIGHT_NAMES.casual)}`}
+        className="scroll-mt-6"
+        action={member && <TextLink href="/shelf?shame=1">Already on the shelf, never played</TextLink>}
       >
-        <div className="mt-4">
-          {!canAsk ? (
-            <p className="rounded-xl border border-dashed border-line px-4 py-5 text-sm text-slate">
-              Claude&apos;s picks need an Anthropic API key on the server (<code className="text-xs">ANTHROPIC_API_KEY</code>). Everything else on this page
-              works without it.
-            </p>
-          ) : picks.length ? (
-            <PickGrid picks={picks} {...card} />
-          ) : (
-            <p className="rounded-xl border border-dashed border-line px-4 py-5 text-sm text-slate">
-              No picks yet. Claude reads the taste analysis and suggests games you may not have heard of; each one is checked on BGG.
-            </p>
-          )}
-        </div>
-      </CollapsiblePicks>
-    </section>
+        <NightPanels
+          initial={night}
+          // What's sent to the browser is readable there: a casual account's page doesn't carry the core group's night's name
+          options={nights.map((n) => ({ night: n, name: NIGHT_NAMES[n], detail: tableOf(n) }))}
+          panels={Object.fromEntries(nights.map((n) => [n, panelFor(n)]))}
+        />
+      </Section>
+
+      <Section id="you" title="Best bets for you" className="scroll-mt-6" action={<TextLink href="/rankings/rate/quick">Sharpen them with Quick rate</TextLink>}>
+        {!rec.me.enoughData ? (
+          <Empty>Rate or rank {MIN_EVIDENCE} games and your picks show here.</Empty>
+        ) : unwanted(rec.me.more).length ? (
+          <PickList picks={unwanted(rec.me.more)} list="me-more" {...cardProps} mode="me" />
+        ) : rec.me.more.length ? (
+          <Empty>Your best fits are all in Wanted, above.</Empty>
+        ) : (
+          <Empty>Rate or rank {MIN_EVIDENCE} games and your picks show here.</Empty>
+        )}
+      </Section>
+
+      <HowScored />
+    </div>
   );
 }
 
 /** `limited`: a casual account, which doesn't vote on the core group's buy list */
 type CardProps = { members: Member[]; meId: string; scoredIds: string[]; mode: "group" | "me"; bga: Awaited<ReturnType<typeof getBgaByBggId>>; limited?: boolean };
 
-function PickGrid({ picks, className, owned, buyList, ...card }: CardProps & { picks: Candidate[]; className?: string; owned?: boolean; buyList?: boolean }) {
+function PickList({ picks, list, ...card }: CardProps & { picks: Candidate[]; buyList?: boolean; /** Names this list, so each card's popover has an id of its own */ list: string }) {
   return (
-    <ul className={clsx("grid gap-3 xl:grid-cols-2", className)}>
-      {picks.map((c) => (
-        <PickCard key={c.game.id} c={c} owned={owned} buyList={buyList} {...card} />
+    <ShowMore>
+      {picks.map((c, i) => (
+        <PickCard key={c.game.id} c={c} slot={`${list}-${c.game.id}`} first={i === 0} {...card} />
       ))}
-    </ul>
+    </ShowMore>
   );
 }
 
-function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limited }: CardProps & { c: Candidate; owned?: boolean; buyList?: boolean }) {
+function PickCard({ c, members, meId, scoredIds, mode, buyList, bga, limited, slot, first }: CardProps & { c: Candidate; buyList?: boolean; slot: string; /** The list's first card says what the line of faces means */ first: boolean }) {
   const g = c.game;
   const onBga = bga.get(g.id);
-  const name = (id: string) => (id === meId ? "You" : (members.find((m) => m.id === id)?.name ?? "Someone"));
-  const names = (ids: string[]) => ids.map(name).join(" & ");
+  const nameOf = (id: string) => (id === meId ? "You" : (members.find((m) => m.id === id)?.name ?? "Someone"));
+  const names = (ids: string[]) => ids.map(nameOf).join(" & ");
   const mine = c.fits[meId];
-
-  // A big crowd shows who it'd suit best, then how many more; anyone not counted yet goes last
-  const fitsShown = topFew(members, (m) => (scoredIds.includes(m.id) ? c.fits[m.id].chance : -1));
-  // Why: for the group, what the keenest member likes and what the least keen one doesn't; for you, your own reasons
+  const counted = members.filter((m) => scoredIds.includes(m.id));
+  const lean = (mine?.chance ?? 0.5) >= 0.5 ? "good" : "bad";
+  // Why: for you, your own reasons; for the group, the keenest person's and, if someone's unlikely to enjoy it, theirs
   const reasons =
     mode === "me"
-      ? (c.fits[meId]?.reasons ?? []).map((r) => ({ tone: r.tone, text: describeReason(r, null) }))
+      ? [...(mine?.reasons ?? [])]
+          // The side the guess comes down on first: a 23% leads with why not
+          .sort((a, b) => Number(b.tone === lean) - Number(a.tone === lean))
+          .slice(0, 2)
+          .map((r) => ({ tone: r.tone, reason: r, who: null as string | null }))
       : (() => {
           const ranked = scoredIds.map((id) => ({ id, fit: c.fits[id] })).sort((a, b) => b.fit.chance - a.fit.chance);
+          const who = (id: string) => (id === meId ? null : nameOf(id));
           const top = ranked[0];
           const low = ranked[ranked.length - 1];
           return [
-            ...(top?.fit.reasons.filter((r) => r.tone === "good").slice(0, 2).map((r) => ({ tone: r.tone, text: describeReason(r, name(top.id) === "You" ? null : name(top.id)) })) ?? []),
-            ...(low && low !== top
-              ? low.fit.reasons.filter((r) => r.tone === "bad").slice(0, 1).map((r) => ({ tone: r.tone, text: describeReason(r, name(low.id) === "You" ? null : name(low.id)) }))
-              : []),
+            ...(top?.fit.reasons.filter((r) => r.tone === "good").slice(0, 1).map((r) => ({ tone: r.tone, reason: r, who: who(top.id) })) ?? []),
+            ...(low && low !== top ? low.fit.reasons.filter((r) => r.tone === "bad").slice(0, 1).map((r) => ({ tone: r.tone, reason: r, who: who(low.id) })) : []),
           ];
         })();
-
   const sources = c.sources.map((s) => {
     switch (s.kind) {
-      case "claude":
-        return s.forUserId ? `Claude's pick for ${s.forUserId === meId ? "you" : name(s.forUserId)}` : "Claude's pick";
       case "member":
         return `Added by ${s.name ?? "someone"}`;
       case "wishlist":
-        return `On ${names(s.userIds)}'s wishlist`;
+        return `On ${names(s.userIds)}'s wishlist${s.priority && s.priority <= 2 ? ` (${WISH_WORDS[s.priority]})` : ""}`;
       case "hot":
         return "Trending on BGG";
       case "top":
@@ -317,8 +219,9 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
         return null; // Has its own line, with a link
     }
   }).filter((s) => s !== null);
-  if (owned && c.ownerIds.length) sources.unshift(`On the shelf: ${names(c.ownerIds)}${c.unplayed ? ", never played together" : ""}`);
   const facts = [playerRange(g.minPlayers, g.maxPlayers), playtime(g.minPlaytime, g.maxPlaytime), g.weight ? `weight ${g.weight.toFixed(1)}` : null, g.bggRating && !c.upcoming ? `BGG ${g.bggRating.toFixed(1)}` : null];
+  const designers = g.designers?.slice(0, 2).join(" & ");
+  const unlikely = mode === "group" ? c.group.unlikely.filter((id) => id !== meId).map(nameOf) : [];
 
   return (
     <li className="flex gap-3 rounded-xl border border-line bg-card p-3">
@@ -336,32 +239,34 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
                 <>
                   {", "}
                   <a href={bgaGameUrl(onBga.slug)} target="_blank" rel="noreferrer" className="text-accent underline-offset-4 hover:underline">
-                    {owned ? "on BGA" : "try it on BGA"}
+                    try it on BGA
                   </a>
                 </>
               )}
             </p>
+            {designers && <p className="truncate text-xs text-slate">by {designers}</p>}
           </div>
           {mode === "group" && c.group.of > 0 && !c.unscored && (
-            <div className="shrink-0 text-right" title="The average of everyone's chances, shown under the card">
+            <div className="shrink-0 text-right" title="Each person's chance it beats the average game they've rated, averaged over everyone">
               <div className="font-display tabular text-2xl leading-none">{percent(c.group.chance)}</div>
-              <div className="text-[0.7rem] text-slate">{c.group.of > 1 ? "average chance" : "chance of a hit"}</div>
+              <div className="ml-auto max-w-24 text-[0.7rem] leading-tight text-slate">chance it beats their average</div>
+              {counted.length > 1 && <WhyPopover id={slot} people={counted} fits={c.fits} meId={meId} />}
             </div>
           )}
           {mode === "me" && mine && scoredIds.includes(meId) && !c.unscored && (
-            <div className="shrink-0 text-right" title={mine.known ? undefined : "Chance you'd rank it above your usual game"}>
-              {mine.known ? (
-                <div className="text-xs text-slate">You rate it {said(mine, "your")}</div>
+            <div className="shrink-0 text-right">
+              {mine.said ? (
+                <div className="text-xs text-slate">You {saidVerb(mine.said, true, true)}</div>
               ) : (
                 <>
                   <div className="font-display tabular text-2xl leading-none">{percent(mine.chance)}</div>
-                  <div className="text-[0.7rem] text-slate">chance you&apos;d like it</div>
+                  <div className="text-[0.7rem] text-slate">{sureness(mine.known)}</div>
+                  {counted.length > 1 && <WhyPopover id={slot} people={counted} fits={c.fits} meId={meId} label="Everyone" />}
                 </>
               )}
             </div>
           )}
         </div>
-
         {sources.length > 0 && <p className="mt-1 text-xs text-accent">{[...new Set(sources)].join(", ")}</p>}
         {c.upcoming && (
           <p className="mt-1 text-xs text-slate">
@@ -372,50 +277,25 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
           </p>
         )}
         {c.suggestion?.reason && <p className="mt-1.5 text-sm">{c.suggestion.reason}</p>}
-        {c.unscored && <p className="mt-1 text-xs text-slate">BGG doesn&apos;t list its mechanics yet, so there&apos;s no percentage.</p>}
-
-        {reasons.length > 0 && (
+        {c.unscored && <p className="mt-1 text-xs text-slate">BGG doesn&apos;t say enough about it yet for a percentage.</p>}
+        {(reasons.length > 0 || unlikely.length > 0) && (
           <ul className="mt-2 flex flex-wrap gap-1">
             {reasons.map((r) => (
-              <li key={r.text} className={clsx("rounded-full px-2 py-0.5 text-xs text-ink", r.tone === "good" ? "bg-meeple-green/15" : "bg-meeple-red/12")}>
-                {r.text}
+              <li key={describeTaste(r.reason, r.who, nameOf)} className={clsx("rounded-full px-2 py-0.5 text-xs text-ink", r.tone === "good" ? "bg-meeple-green/15" : "bg-meeple-red/12")}>
+                <ReasonText reason={r.reason} who={r.who} nameOf={nameOf} />
               </li>
             ))}
+            {unlikely.length > 0 && (
+              <li className="rounded-full bg-meeple-red/12 px-2 py-0.5 text-xs text-ink">
+                {unlikely.join(" & ")} probably won&apos;t enjoy it
+              </li>
+            )}
           </ul>
         )}
 
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
-          {mode === "group" && scoredIds.length > 1 && !c.unscored ? (
-            <ul aria-label="Fit for each member" className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-              {fitsShown.shown.map((m) => {
-                const counted = scoredIds.includes(m.id);
-                return (
-                  <li
-                    key={m.id}
-                    title={
-                      !counted
-                        ? `${m.name} hasn't rated ${MIN_EVIDENCE} games yet, so doesn't count`
-                        : c.fits[m.id].known
-                          ? `${m.name} already rates it ${said(c.fits[m.id], "their")}`
-                          : `${m.name}: ${percent(c.fits[m.id].chance)} chance they'd rank it above their usual game`
-                    }
-                    className={clsx("inline-flex items-center gap-1", !counted && "opacity-40")}
-                  >
-                    <Face src={m.image} name={m.name} color={m.color} className="size-4" />
-                    <span className="tabular">{!counted ? "?" : c.fits[m.id].known ? KNOWN_MARK[leaning(c.fits[m.id].chance)] : percent(c.fits[m.id].chance)}</span>
-                  </li>
-                );
-              })}
-              {fitsShown.rest.length > 0 && (
-                <li className="text-slate" title={fitsShown.rest.map((m) => `${m.name}: ${scoredIds.includes(m.id) ? percent(c.fits[m.id].chance) : "?"}`).join(", ")}>
-                  +{fitsShown.rest.length} more
-                </li>
-              )}
-            </ul>
-          ) : (
-            <span />
-          )}
-          {!owned && !limited && (
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pt-2">
+          {mode === "group" && counted.length > 1 && !c.unscored ? <TasteStrip people={counted} fits={c.fits} meId={meId} labels={first} className="min-w-40 flex-1 sm:max-w-72" /> : <span />}
+          {!limited && (
             <span className="flex flex-wrap items-center justify-end gap-2">
               {c.suggestion && c.suggestion.score !== 0 && <span className="tabular text-xs text-slate">{c.suggestion.score} {Math.abs(c.suggestion.score) === 1 ? "vote" : "votes"}</span>}
               <PickActions gameId={g.id} wanted={c.suggestion?.myVote === 1} notForMe={c.vetoedBy.includes(meId)} />
@@ -428,46 +308,40 @@ function PickCard({ c, members, meId, scoredIds, mode, owned, buyList, bga, limi
   );
 }
 
-const percent = (p: number) => `${Math.round(p * 100)}%`;
-/** Which side of their average a rated game sits: a few points either way is still "about average" */
-const leaning = (chance: number) => (chance >= 0.6 ? "above" : chance <= 0.4 ? "below" : "about");
-const KNOWN_MARK = { above: "▲", below: "▼", about: "–" } as const;
-const said = (f: MemberFit, whose: "your" | "their") => {
-  const side = leaning(f.chance);
-  return side === "about" ? "about average" : `${side} ${whose} average (${percent(f.chance)})`;
-};
+/** BGG's wishlist priorities worth saying on a card */
+const WISH_WORDS: Record<number, string> = { 1: "must have", 2: "love to have" };
 
 /** What the percentages on Discover mean, in plain words. */
-function HowScored({ mode }: { mode: "group" | "me" }) {
+function HowScored() {
   return (
     <details className="max-w-2xl text-sm text-slate">
       <summary className="cursor-pointer font-medium text-ink">How the percentages work</summary>
       <div className="mt-2 space-y-2">
         <p>
-          A percentage is the chance someone would rank a game above their usual game, meaning in the top half of what they&apos;ve rated. It
-          comes from the mechanics, categories and weight they tend to rate highly, plus BGG&apos;s rating, and it&apos;s checked against games
-          they&apos;ve already rated: each one is predicted as if it were new, and the percentages are tuned so that, on those games, a 70% came
-          true about 70% of the time. With little to go on, it stays near 50%.
+          A percentage is the chance someone would enjoy a game more than the average game they&apos;ve rated. Most of what people rate they like, so a game they like but rank low can sit under 50%. It comes from everything they&apos;ve said (faces,
+          rankings and their own BGG ratings, each read against how they usually rate), what the others think of that very game, the games
+          they&apos;ve rated that it&apos;s most like (by mechanics, designers, themes and weight), and BGG&apos;s rating. With little to go on
+          it stays near 50% and says it&apos;s a rough guess. Tested on games people had already rated, as if they were new, a 70% came true
+          about 70% of the time.
         </p>
-        {mode === "group" ? (
-          <p>
-            The big number is the average of everyone&apos;s chances, the numbers along the bottom of the card. ▲ or ▼ means that person has already
-            rated or ranked it, above or below their average. What they said counts by how far: a love near 90%, a game right on their average
-            50%. People count once they&apos;ve rated or ranked{" "}
-            {MIN_EVIDENCE} games.
-          </p>
-        ) : (
-          <p>Games you&apos;ve already rated or ranked show what you said instead of a guess.</p>
-        )}
+        <p>
+          The group&apos;s number is the average of everyone&apos;s chances. The line under it puts each person where the model expects them, from
+          below their average to above it: bunched up, you agree; spread out, it splits you. A face with a dot is what that person has said; a faint one
+          is a rough guess. Games someone is unlikely to enjoy sit lower than their average says, so one unhappy player doesn&apos;t get
+          outvoted. People count once they&apos;ve rated or ranked {MIN_EVIDENCE} games.
+        </p>
+        <p>
+          New and upcoming games come from{" "}
+          <a href={PRELAUNCH_LIST_URL} target="_blank" rel="noreferrer" className="text-accent underline-offset-4 hover:underline">
+            a list BGG members keep
+          </a>
+          , recent Kickstarter and Gamefound games, and new games trending on BGG or on someone&apos;s wishlist. BGG&apos;s rating doesn&apos;t count
+          for them, since this early it comes mostly from fans. BGG doesn&apos;t say whether a campaign is funding now, so check its page.
+        </p>
         <p>
           <TextLink href="/about#discover">More in How it works</TextLink>
         </p>
       </div>
     </details>
   );
-}
-
-function timeAgo(d: Date) {
-  const days = Math.round((Date.now() - d.getTime()) / 86_400_000);
-  return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
 }

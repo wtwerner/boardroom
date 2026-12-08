@@ -7,9 +7,11 @@ import { localDate } from "@/lib/nights";
 import { TIERS } from "@/db/enums";
 import { TIER_LABEL } from "@/lib/tier";
 import { requireUser } from "@/lib/session";
-import { NIGHT_NAMES } from "@/config";
+import { NIGHT_NAMES, TRACK_WINS } from "@/config";
 import { inSentence } from "@/lib/text";
-import { getPerson, isNewMember } from "@/lib/queries";
+import { getPerson, getStatPlays, isNewMember } from "@/lib/queries";
+import { nightsFor } from "@/lib/session";
+import { againstEvenOdds, bestGames, winRecords } from "@/lib/wins";
 
 export const metadata: Metadata = { title: "Person" };
 
@@ -34,29 +36,34 @@ async function Person({ params }: { params: PageProps<"/people/[id]">["params"] 
 
   return (
     <div className="space-y-10">
-      <header className="flex items-center gap-4">
-        <Avatar src={m.image} name={m.name} color={m.color} className="size-16" />
-        <div className="min-w-0">
-          <h1 className="font-display flex items-center gap-3 text-3xl sm:text-4xl">
-            <span className="truncate">{m.name}</span>
-            {isNewMember(m.joinedAt) && <NewBadge />}
-          </h1>
-          <p className="mt-1 text-sm text-slate">
-            Joined {formatDate(localDate(m.joinedAt), { month: "long", day: "numeric" })}
-            {m.bggUsername && (
-              <>
-                {" · "}
-                <a
-                  href={`https://boardgamegeek.com/collection/user/${encodeURIComponent(m.bggUsername)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-accent underline-offset-4 hover:underline"
-                >
-                  {m.bggUsername} on BGG
-                </a>
-              </>
-            )}
-          </p>
+      <header className="space-y-3">
+        <Link href="/people" className="inline-flex items-center gap-1 text-sm font-medium text-accent underline-offset-4 hover:underline">
+          <span aria-hidden>←</span> People
+        </Link>
+        <div className="flex items-center gap-4">
+          <Avatar src={m.image} name={m.name} color={m.color} className="size-16" />
+          <div className="min-w-0">
+            <h1 className="font-display flex items-center gap-3 text-3xl sm:text-4xl">
+              <span className="truncate">{m.name}</span>
+              {isNewMember(m.joinedAt) && <NewBadge />}
+            </h1>
+            <p className="mt-1 text-sm text-slate">
+              Joined {formatDate(localDate(m.joinedAt), { month: "long", day: "numeric" })}
+              {m.bggUsername && (
+                <>
+                  {" · "}
+                  <a
+                    href={`https://boardgamegeek.com/collection/user/${encodeURIComponent(m.bggUsername)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-accent underline-offset-4 hover:underline"
+                  >
+                    {m.bggUsername} on BGG
+                  </a>
+                </>
+              )}
+            </p>
+          </div>
         </div>
       </header>
 
@@ -82,6 +89,12 @@ async function Person({ params }: { params: PageProps<"/people/[id]">["params"] 
         </Section>
       </div>
 
+      {TRACK_WINS && m.playerId !== null && (
+        <Suspense fallback={<Skeleton className="h-24" />}>
+          <Wins playerId={m.playerId} name={isMe ? "You" : m.name} nights={nightsFor(me)} />
+        </Suspense>
+      )}
+
       {wishlist.length > 0 && (
         <Section title="BGG wishlist">
           <GameList games={wishlist} className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3" />
@@ -90,7 +103,7 @@ async function Person({ params }: { params: PageProps<"/people/[id]">["params"] 
 
       <Section
         title={`${isMe ? "Your" : `${m.name}'s`} games (${collection.length})`}
-        action={collection.length > 0 && <TextLink href={`/shelf?owner=${m.id}`}>Filter the shelf</TextLink>}
+        action={collection.length > 0 && <TextLink href={`/shelf?owners=${m.id}`}>Filter the shelf</TextLink>}
       >
         {collection.length ? (
           <ul className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-5 lg:grid-cols-8">
@@ -113,6 +126,33 @@ async function Person({ params }: { params: PageProps<"/people/[id]">["params"] 
         )}
       </Section>
     </div>
+  );
+}
+
+/**
+ * Who wins, for a group that tracks that: their wins in games with a winner, against a fair share
+ * (wins.ts), and the games they win most. Nothing until they've played one with a winner.
+ */
+async function Wins({ playerId, name, nights }: { playerId: number; name: string; nights: ReturnType<typeof nightsFor> }) {
+  const { plays, games } = await getStatPlays(nights);
+  const record = winRecords(plays).get(playerId);
+  if (!record) return null;
+  const best = bestGames(plays, playerId).slice(0, 6);
+  return (
+    <Section title="Wins">
+      <p className="mb-3 text-sm">
+        {name} won <strong className="tabular font-semibold">{record.wins}</strong> of {record.contests} {record.contests === 1 ? "game" : "games"} with a winner, {againstEvenOdds(record.wins, record.fair)}.
+      </p>
+      {best.length > 0 && (
+        <GameList
+          className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3"
+          games={best.flatMap((b) => {
+            const g = games.get(b.game);
+            return g?.id ? [{ id: g.id, name: g.name, thumbnail: g.thumbnail, meta: `won ${b.wins} of ${b.contests}` }] : [];
+          })}
+        />
+      )}
+    </Section>
   );
 }
 

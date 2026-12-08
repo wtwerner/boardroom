@@ -1,7 +1,12 @@
 import type { Night, Sentiment } from "@/db/enums";
 import { formatBggRating } from "./bgg-ratings";
 import { groupRanking } from "./ranking";
+import { FACE_Z, rankZ } from "./taste-model";
 import { inSentence } from "./text";
+import type { SaidWords } from "./taste-words";
+
+/** One person's take on a game for the planner (getPlannerTaste): what they said, or the taste model's guess */
+export type PlannerTaste = { z: number; chance: number; from: "app" | "bgg" | "guess"; said?: SaidWords | null; known?: number };
 
 export type NightGame = {
   id: number;
@@ -57,10 +62,11 @@ export type NightInput = {
   /** Only games none of the people coming have played with the group */
   newOnly?: boolean;
   /**
-   * Games people coming haven't rated or ranked: the chance (0–1) each would like it, from
-   * their taste (see getTasteChances). Without it a game nobody has played has nothing to go on.
+   * How each person would take each game, by game and then user id (getPlannerTaste): what they
+   * said, in the app or on BGG, or the taste model's guess. Someone missing from it counts by their
+   * face and ranking alone, and a game nobody has played then has nothing to go on.
    */
-  chances?: Record<number, Record<string, number>>;
+  taste?: Record<number, Record<string, PlannerTaste>>;
   /** People's own BGG ratings by game, then user id: a guess that comes from one says so */
   bggRatings?: Record<number, Record<string, number>>;
   /** Plays people have logged on BGG, by game and then user id: someone who's played it elsewhere can teach it */
@@ -68,7 +74,8 @@ export type NightInput = {
   today: string; // YYYY-MM-DD
 };
 
-export type Reason = { text: string; tone: "good" | "bad" | "neutral" };
+/** `taste`: about how someone would take it, which the planner's line of faces also shows */
+export type Reason = { text: string; tone: "good" | "bad" | "neutral"; taste?: true };
 export type ScoredGame = { game: NightGame; score: number; reasons: Reason[] };
 
 /**
@@ -82,8 +89,15 @@ const CASUAL_STAPLE_PLAYS = 3;
 /** On the casual night, for a game none of the members coming have played: nobody can teach it */
 const CASUAL_NO_TEACHER_POINTS = 1.5;
 
-/** A taste guess is worth up to ±2 a person: more than a like, less than a love */
-const TASTE_POINTS = 4;
+/**
+ * Points per step of someone's taste (taste-model's scale: 0 is their usual game, a love about +1,
+ * a "would rather not" about −1.3), capped at ±1.5 steps. A guess counts the same way, already
+ * pulled toward 0 by how unsure it is.
+ */
+const TASTE_POINTS = 2.5;
+/** Someone this far below their usual (a "would rather not", or a confident guess like one) costs extra: one unhappy player sours the table */
+const MISERY_Z = -1;
+const MISERY_POINTS = 2;
 /** Plays logged on BGG that make someone able to teach a game the group hasn't played */
 export const KNOWS_IT_PLAYS = 2;
 /** BGG's voters say "Best" at this count, or most say "Not Recommended" */
@@ -91,7 +105,6 @@ const PLAYER_COUNT_POINTS = 1.5;
 /** On the core group's nights, for a game none of them have played: they prep, so it's a draw in itself */
 const NEW_GAME_POINTS = 2;
 
-const SENTIMENT_POINTS: Record<Sentiment, number> = { love: 3, like: 1.5, meh: -1, nope: -4 };
 
 export function scoreNight(input: NightInput): ScoredGame[] {
   const present = new Set(input.presentUserIds);
@@ -107,6 +120,10 @@ export function scoreNight(input: NightInput): ScoredGame[] {
       groupRanking(Object.fromEntries(Object.entries(lists).filter(([id]) => present.has(id)))).map((r) => [r.gameId, r.points] as const),
     ),
   );
+
+  // Each person's place for each game in its tier's list, as a score: for anyone the taste input leaves out
+  const rankZs = new Map<string, number>();
+  for (const lists of input.rankings) for (const [id, ids] of Object.entries(lists)) ids.forEach((g, i) => rankZs.set(`${id}:${g}`, rankZ(i, ids.length)));
 
   const out: ScoredGame[] = [];
   for (const game of input.games) {
@@ -125,42 +142,48 @@ export function scoreNight(input: NightInput): ScoredGame[] {
     const lovers = ops.filter((o) => o.sentiment === "love").map((o) => input.names[o.userId]);
     const naysayers = ops.filter((o) => o.sentiment === "nope").map((o) => input.names[o.userId]);
     const desperate = ops.filter((o) => o.mustPlay).map((o) => input.names[o.userId]);
-    const keen = ops.filter((o) => o.wantToPlay).map((o) => input.names[o.userId]);
+    // A must-play says it more strongly: no need to say they want to play it too
+    const keen = ops.filter((o) => o.wantToPlay && !o.mustPlay).map((o) => input.names[o.userId]);
 
     for (const o of ops) {
-      if (o.sentiment) score += SENTIMENT_POINTS[o.sentiment];
       if (o.wantToPlay) score += 2;
       // Scarce, so worth more than a love; one person's vote can lift a game on its own
       if (o.mustPlay) score += 4;
     }
     if (desperate.length) reasons.push({ text: `🔥 ${list(desperate)} really want${desperate.length > 1 ? "" : "s"} to play it`, tone: "good" });
-    if (lovers.length) reasons.push({ text: `${list(lovers)} ${lovers.length > 1 ? "love" : "loves"} it`, tone: "good" });
+    if (lovers.length) reasons.push({ text: `${list(lovers)} ${lovers.length > 1 ? "love" : "loves"} it`, tone: "good", taste: true });
     if (keen.length) reasons.push({ text: `${list(keen)} want${keen.length > 1 ? "" : "s"} to play it`, tone: "good" });
-    if (naysayers.length) reasons.push({ text: `${list(naysayers)} would rather not`, tone: "bad" });
+    if (naysayers.length) reasons.push({ text: `${list(naysayers)} would rather not`, tone: "bad", taste: true });
 
-    // What the people who haven't said would likely think, so an unplayed game can compete
-    const guesses = Object.entries(input.chances?.[game.id] ?? {}).filter(([id]) => present.has(id));
-    for (const [, chance] of guesses) score += (chance - 0.5) * TASTE_POINTS;
-    // Someone's own BGG rating answers their guess (getTasteChances), so the label names it
+    // Everyone coming, on one scale: what they said, else the taste model's guess
+    const said = input.taste?.[game.id] ?? {};
+    const tastes = [...present].flatMap((id) => {
+      const t = said[id] ?? fallbackTaste(id, ops, rankZs.get(`${id}:${game.id}`));
+      return t ? [[id, t] as const] : [];
+    });
+    for (const [, t] of tastes) {
+      score += TASTE_POINTS * Math.max(-1.5, Math.min(1.5, t.z));
+      if (t.z <= MISERY_Z || (t.from === "guess" && t.chance <= 0.15)) score -= MISERY_POINTS;
+    }
+    // Someone's own BGG rating answers for them where they haven't said anything here, so the label names it
     const onBgg = input.bggRatings?.[game.id] ?? {};
-    const fromTaste = guesses.filter(([id]) => onBgg[id] === undefined);
-    const fromBgg = guesses.filter(([id]) => onBgg[id] !== undefined);
-    const suits = fromTaste.filter(([, c]) => c >= 0.65).map(([id]) => input.names[id]);
-    const unlikely = fromTaste.filter(([, c]) => c <= 0.35).map(([id]) => input.names[id]);
-    if (suits.length) reasons.push({ text: `Suits ${list(suits)}'s taste`, tone: "good" });
-    if (unlikely.length) reasons.push({ text: `Not ${list(unlikely)}'s usual thing`, tone: "bad" });
-    const rated = (keep: (c: number) => boolean) => fromBgg.filter(([, c]) => keep(c)).map(([id]) => ({ name: input.names[id], rating: formatBggRating(onBgg[id]) }));
+    const guesses = tastes.filter(([, t]) => t.from === "guess");
+    const fromBgg = tastes.filter(([id, t]) => t.from === "bgg" && onBgg[id] !== undefined);
+    const suits = guesses.filter(([, t]) => t.chance >= 0.65).map(([id]) => input.names[id]);
+    const unlikely = guesses.filter(([, t]) => t.chance <= 0.35).map(([id]) => input.names[id]);
+    if (suits.length) reasons.push({ text: `Suits ${list(suits)}'s taste`, tone: "good", taste: true });
+    if (unlikely.length) reasons.push({ text: `Not ${list(unlikely)}'s usual thing`, tone: "bad", taste: true });
+    const rated = (keep: (c: number) => boolean) => fromBgg.filter(([, t]) => keep(t.chance)).map(([id]) => ({ name: input.names[id], rating: formatBggRating(onBgg[id]) }));
     const high = rated((c) => c >= 0.65);
     const low = rated((c) => c <= 0.35);
-    if (high.length) reasons.push({ text: bggReason(high, "highly"), tone: "good" });
-    if (low.length) reasons.push({ text: bggReason(low, "low"), tone: "bad" });
+    if (high.length) reasons.push({ text: bggReason(high, "highly"), tone: "good", taste: true });
+    if (low.length) reasons.push({ text: bggReason(low, "low"), tone: "bad", taste: true });
 
-    // Up to ±3 from the top or bottom of everyone's list; a game in the middle, or unranked, adds nothing
+    // Where the people coming rank it, for the label (the points are in their taste above)
     const rank = rankPoints.get(game.id);
     if (rank !== undefined) {
-      score += ((rank - 50) / 50) * 3;
-      if (rank >= 75) reasons.push({ text: "High in your rankings", tone: "good" });
-      else if (rank <= 25) reasons.push({ text: "Low in your rankings", tone: "bad" });
+      if (rank >= 75) reasons.push({ text: "High in your rankings", tone: "good", taste: true });
+      else if (rank <= 25) reasons.push({ text: "Low in your rankings", tone: "bad", taste: true });
     }
 
     if (game.bestPlayers?.includes(input.playerCount)) {
@@ -209,6 +232,35 @@ export function scoreNight(input: NightInput): ScoredGame[] {
   }
 
   return out.sort((a, b) => b.score - a.score || a.game.name.localeCompare(b.game.name));
+}
+
+/**
+ * The labels a list of games shares, like "Best at 4" when the filters already keep to games that
+ * play well at 4. `every` is on all of them (three or more), so it can be said once over the list;
+ * `most` is on more than half but not all, so it stays on each card, quieter, and the exceptions show.
+ */
+export function sharedReasons(lists: Reason[][]): { every: Reason[]; most: Set<string> } {
+  const seen = new Map<string, { reason: Reason; n: number }>();
+  for (const reasons of lists)
+    for (const r of new Map(reasons.map((r) => [r.text, r])).values()) {
+      const s = seen.get(r.text) ?? { reason: r, n: 0 };
+      s.n++;
+      seen.set(r.text, s);
+    }
+  const shared = [...seen.values()].filter((s) => s.n >= 3);
+  return {
+    every: shared.filter((s) => s.n === lists.length).map((s) => s.reason),
+    most: new Set(shared.filter((s) => s.n < lists.length && s.n > lists.length / 2).map((s) => s.reason.text)),
+  };
+}
+
+/** Someone the taste input doesn't cover: their face and their ranking, on the same scale, as the model reads them */
+function fallbackTaste(userId: string, ops: NightOpinion[], rank: number | undefined) {
+  const face = ops.find((o) => o.userId === userId)?.sentiment;
+  const zs = [face ? FACE_Z[face] : null, rank ?? null].filter((z): z is number => z !== null);
+  if (!zs.length) return null;
+  const z = zs.reduce((a, b) => a + b, 0) / zs.length;
+  return { z, chance: z > 0 ? 0.75 : 0.25, from: "app" as const };
 }
 
 function fitsPlayerCount(g: NightGame, n: number) {

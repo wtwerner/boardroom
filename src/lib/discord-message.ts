@@ -10,6 +10,7 @@
 import { SITE_NAME } from "@/config";
 
 import { type AppEmoji, icon } from "./icons";
+import { type GameResult, resultsText } from "./play-parser";
 import { ACCENT, ACTION_ROW, BUTTON, COMPONENTS_V2, CONTAINER, LINK_BUTTON_STYLE, MEDIA_GALLERY, SECTION, SEPARATOR, TEXT, THUMBNAIL, type Component, escape, listNames } from "./discord-components";
 
 export { COMPONENTS_V2 };
@@ -26,6 +27,8 @@ export type PostedGame = {
   playNumber?: number;
   /** Link to the game's page in the app */
   appUrl?: string | null;
+  /** Who won, when the group tracks it and someone's said */
+  result?: GameResult | null;
 };
 
 export type PlayPost = {
@@ -58,7 +61,9 @@ export function buildPlayMessage(p: PlayPost): { flags: number; components: Comp
   // "A + B" on one line, the same way people write a night by hand, so it parses back into one play each
   const title = `### ${icon(e, "playing")} ${p.games.map((g) => (bgg(g) ? `[${escape(g.gameName)}](${bgg(g)})` : escape(g.gameName))).join(" + ")}`;
   const header = [title, `${icon(e, "date")} ${date}`, p.location && `${icon(e, "place")} ${escape(p.location)}`].filter(Boolean).join("\n");
-  const who = p.players.map((pl) => (pl.discordId ? `<@${pl.discordId}>` : escape(pl.name))).join(", ");
+  const tag = (pl: { name: string; discordId?: string | null }) => (pl.discordId ? `<@${pl.discordId}>` : escape(pl.name));
+  const who = p.players.map(tag).join(", ");
+  const won = resultsText(p.games, tag, escape);
   const [only] = p.games.length === 1 ? p.games : [];
   const firsts = p.games.filter((g) => g.playNumber === 1);
   const playCount = only
@@ -83,6 +88,7 @@ export function buildPlayMessage(p: PlayPost): { flags: number; components: Comp
     ...(!only && art.length ? [{ type: MEDIA_GALLERY, items: art.slice(0, 10).map((g) => ({ media: { url: g.imageUrl }, description: g.gameName })) }] : []),
     { type: SEPARATOR, divider: true, spacing: 1 },
     { type: TEXT, content: `${icon(e, "players")} ${who}` },
+    ...(won ? [{ type: TEXT, content: `${icon(e, "won")} ${won}` }] : []),
     ...(p.notes ? [{ type: TEXT, content: `${icon(e, "notes")} ${escape(p.notes)}` }] : []),
     ...(footer ? [{ type: TEXT, content: `-# ${footer}` }] : []),
   ];

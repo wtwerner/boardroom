@@ -11,6 +11,7 @@
 
 import type { Night } from "@/db/enums";
 import { demoRefusal } from "@/lib/demo";
+import { type Mail, resolveMail } from "@/lib/mail-server";
 import { type GroupSettings, resolveSettings } from "@/lib/settings";
 import { titleCase } from "@/lib/text";
 
@@ -30,6 +31,29 @@ export const SITE_URL = (env("BETTER_AUTH_URL") ?? (env("VERCEL_PROJECT_PRODUCTI
  */
 export const DEMO = demoRefusal(process.env) === null;
 
+/**
+ * What a group has set up of Discord, which is all optional. Signing in with it needs the
+ * application's id and secret; the bot (posts, DMs, reading plays) needs its token and the server.
+ */
+export const DISCORD_SIGN_IN = Boolean(env("DISCORD_CLIENT_ID") && env("DISCORD_CLIENT_SECRET"));
+export const DISCORD_BOT = Boolean(env("DISCORD_BOT_TOKEN") && env("DISCORD_GUILD_ID"));
+
+/**
+ * The site's secret, which signs links and seals the mail server's password. better-auth reads
+ * the same variables.
+ */
+export const AUTH_SECRET = env("BETTER_AUTH_SECRET") ?? env("AUTH_SECRET");
+
+/**
+ * Email, also optional: the mail server an admin sets on Group settings, or SMTP_URL and
+ * EMAIL_FROM (src/lib/mail-server.ts). Links in emails need the site's address, so it's off
+ * without one. Off, the site never emails anyone.
+ */
+export let EMAIL: Mail | null;
+
+/** Lets whoever put a new site up make its first account (src/lib/setup-code.ts) */
+export const SETUP_CODE = env("SETUP_CODE");
+
 /** Everything on Group settings, as saved. The Discord channels and roles are read through src/lib/discord.ts */
 export let SETTINGS: GroupSettings;
 
@@ -38,7 +62,7 @@ export let SITE_NAME: string;
 
 /**
  * What each kind of night is called, everywhere the site names one: tags, switches, charts,
- * page text, Claude's prompts, and the titles of nights it makes (see NIGHT_TITLES).
+ * page text, and the titles of nights it makes (see NIGHT_TITLES).
  */
 export let NIGHT_NAMES: Record<Night, string>;
 
@@ -62,6 +86,21 @@ export let CASUAL_NIGHT: boolean;
  * sees only the casual night (src/lib/access.ts). Only with a casual night.
  */
 export let CASUAL_SIGN_IN: boolean;
+
+/**
+ * Invited people sign in with an email and password. Always on without Discord sign-in, since
+ * there's no other way in; with it, an admin turns it on for people who aren't in Discord.
+ */
+export let PASSWORD_SIGN_IN: boolean;
+
+/** A link that invites the group's chat: the most people it lets in, so one that gets around can't fill the site, and how many days it works */
+export let GROUP_INVITE: { people: number; days: number };
+
+/**
+ * Events can have tables, each with its own game, start and seats (src/lib/tables.ts), for a
+ * group big enough to play more than one game at once. Off, the site never shows them.
+ */
+export let TABLES: boolean;
 
 /** The kinds of night this group has: its own, and the casual night when it has one */
 export let GROUP_NIGHTS: readonly Night[];
@@ -88,17 +127,21 @@ export let MIN_PEOPLE: Record<Night, number>;
 export let SHOW_BGG_RATINGS: boolean;
 
 /**
- * Whether the site uses Claude: picks on Discover and a night's page, and reading hand-written
- * play posts the parser can't. It needs ANTHROPIC_API_KEY too. Off, the site never calls Claude
- * or mentions it.
+ * The group says who won each game it plays: Who won? on its plays, a line for it in Discord, and
+ * win records on Stats, games' pages and people's. Off, nothing about winning shows anywhere, and
+ * any results already saved stay as they are.
  */
-export let CLAUDE: boolean;
+export let TRACK_WINS: boolean;
 
-/** Claude's picks each person can ask for in a day, which keeps the Anthropic bill predictable */
-export let CLAUDE_IDEAS_PER_DAY: number;
+/** The mail server row EMAIL was last worked out from, so applying settings without it keeps it */
+let mailServerRow: unknown = null;
 
-/** Put the group's settings in place. Only settings-store.ts calls this, with what it read from the database */
-export function applySettings(s: GroupSettings) {
+/**
+ * Put the group's settings in place. Only settings-store.ts calls this, with what it read from the
+ * database. Without `mailServer`, the one already in place stays (worked out again for the site's name).
+ */
+export function applySettings(s: GroupSettings, mailServer: unknown = mailServerRow) {
+  mailServerRow = mailServer;
   SETTINGS = s;
   SITE_NAME = s.siteName;
   NIGHT_NAMES = { core: s.coreNightName, casual: s.casualNightName };
@@ -109,14 +152,17 @@ export function applySettings(s: GroupSettings) {
   TIME_ZONE = s.timeZone;
   CASUAL_NIGHT = s.casualNight;
   CASUAL_SIGN_IN = s.casualNight && s.casualSignIn;
+  PASSWORD_SIGN_IN = !DEMO && (s.passwordSignIn || !DISCORD_SIGN_IN);
+  GROUP_INVITE = { people: s.groupInvitePeople, days: s.groupInviteDays };
   GROUP_NIGHTS = s.casualNight ? ["core", "casual"] : ["core"];
   HEAVY_WEIGHT = s.heavyWeight;
   SHOW_BGG_RATINGS = s.showBggRatings;
+  TRACK_WINS = s.trackWins;
   REMINDER_HOURS = s.reminderHours;
   NIGHT_HOURS = s.nightHours;
+  TABLES = s.tables;
   MIN_PEOPLE = { core: s.coreMinPeople, casual: s.casualMinPeople };
-  CLAUDE = s.claude;
-  CLAUDE_IDEAS_PER_DAY = s.claudeIdeasPerDay;
+  EMAIL = resolveMail(mailServer, process.env, { secret: AUTH_SECRET, siteUrl: SITE_URL, siteName: s.siteName });
 }
 
 applySettings(resolveSettings({}, process.env));

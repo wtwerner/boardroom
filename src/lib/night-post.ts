@@ -3,14 +3,18 @@ import { after } from "next/server";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, like, lt, or } from "drizzle-orm";
 import { CASUAL_NIGHT, CASUAL_SIGN_IN, NIGHT_NAMES, SITE_NAME, SITE_URL, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
-import { type AllowedMentions, type MessageBody, addToThread, announceChannel, deleteMessage, deleteThread, nightPingSetting, editMessage, eventsChannel, fetchAppEmoji, isForumChannel, messageUrl, postMessage, postWithThread, postsNights, renameThread } from "./discord";
+import { type AllowedMentions, type MessageBody, addToThread, announceChannel, deleteMessage, deleteThread, nightPingSetting, editMessage, eventsChannel, fetchAppEmoji, isForumChannel, messageExists, messageUrl, postMessage, postWithThread, postsNights, renameThread } from "./discord";
 import { buildNightAnnouncement, buildPollAnnouncement } from "./announce-message";
 import { type Announcement, removeAnnouncement, syncAnnouncement } from "./announce-post";
+import { type Actor, emailNewNight, emailNightChanged, emailNightOff, emailSeated } from "./event-email";
 import { type NightDetail, loadNight } from "./events";
 import { type CardPerson, type NightCard, type NightPing, buildNightMessage, buildNightThreadCopy, changeNote, goneMessage, nightPing, seatOpenedNote, threadName } from "./night-message";
 import { waitingFor } from "./night-store";
+import { ruleLabel } from "./repeat";
+import { tableBrief } from "./table-text";
 import { type PollCard, buildPollMessage, buildPollThreadCopy, pollThreadName } from "./poll-message";
 import { type PollDetail, pollForNight } from "./poll-store";
+import type { Found, NightPostState } from "./refresh-plan";
 
 /**
  * Each night Boardroom runs has a post in its events channel and a thread for talking it over,
@@ -114,6 +118,30 @@ export async function syncNightPost(nightId: number, { quiet = false } = {}): Pr
     throw err;
   }
   return "posted";
+}
+
+/**
+ * Where a night's post, its thread's copy and its announcement stand in Discord, for
+ * `pnpm refresh:posts --dry-run` (refresh-plan.ts says what syncNightPost would do with it).
+ * Reads them the way syncNightPost does, and changes nothing. Null for a night it would skip.
+ */
+export async function nightPostState(nightId: number): Promise<NightPostState | null> {
+  const row = await db.query.gameNight.findFirst({ where: eq(schema.gameNight.id, nightId) });
+  if (!row?.channelId || !row.messageId || isClaim(row.messageId) || !postsNights(row.night)) return null;
+  const view = await postView(nightId);
+  if (!view) return null;
+  const found = async (channelId: string | null, messageId: string | null): Promise<Found> =>
+    !messageId || isClaim(messageId) ? "none" : channelId && (await messageExists(channelId, messageId)) ? "found" : "deleted";
+  const announceTo = announceChannel(row.night);
+  return {
+    movesKind: row.channelId !== eventsChannel(row.night) && row.channelId === eventsChannel(row.night === "core" ? "casual" : "core"),
+    postFound: await messageExists(await postChannel(row), row.messageId),
+    live: view.live,
+    threadCopy: !row.threadId ? "no thread" : (await isForumChannel(row.channelId)) ? "forum" : await found(row.threadId, row.threadCardId),
+    announcement: await found(row.announceChannelId, row.announceMessageId),
+    announceIn: !announceTo ? "nowhere" : announceTo === row.channelId ? "post's channel" : "elsewhere",
+    pings: !row.findingDate && nightPing(nightPingSetting(row.night)) !== null,
+  };
 }
 
 /** What a night's post, its thread's copy and its announcement show, and what its thread's called */
@@ -246,14 +274,16 @@ export async function joinThread(nightId: number, playerIds?: number[], alsoPlay
  * thread for a title that changed without saying so (it follows the locked-in game). `waiting`
  * is who was waiting for a seat before the change (waitingFor): anyone who has one now is told
  * in the thread, and `say` is said there. A Discord hiccup is logged; the next change to the
- * night posts it again.
+ * night posts it again. Whoever Discord doesn't reach is emailed (event-email.ts): about what
+ * `note` says changed, a seat, or that it's `news`: new, called off or back on.
  */
 export function syncNightPostLater(
   nightId: number,
   opts: {
     join?: number;
     creator?: number;
-    note?: { before: NoteFields; by: CardPerson };
+    note?: { before: NoteFields; by: CardPerson; userId?: string };
+    news?: { what: "new" | "off" | "on"; by: Actor };
     renamed?: boolean;
     waiting?: number[];
     say?: string | { body: MessageBody; allowedMentions: AllowedMentions };
@@ -272,6 +302,10 @@ export function syncNightPostLater(
     } catch (err) {
       console.error(`Couldn't update night ${nightId}'s post in Discord`, err);
     }
+    if (opts.news?.what === "new") await emailNewNight(nightId, opts.news.by);
+    else if (opts.news) await emailNightOff(nightId, opts.news.by, opts.news.what === "on");
+    if (opts.note) await emailNightChanged(nightId, opts.note.before, { name: opts.note.by.name, userId: opts.note.userId });
+    if (opts.waiting?.length) await emailSeated(nightId, opts.waiting);
   });
 }
 
@@ -401,6 +435,7 @@ async function card(n: NightDetail): Promise<NightCard> {
     title: n.title,
     startsAt: n.startsAt,
     location: n.location,
+    repeats: n.rule && n.slot ? ruleLabel(n.rule, n.slot) : null,
     capacity: n.capacity,
     cancelled: n.cancelled,
     kind: n.night,
@@ -410,6 +445,8 @@ async function card(n: NightDetail): Promise<NightCard> {
     declined: n.declined.map(person),
     waitlist: n.waitlist.map(person),
     others: n.othersComing,
+    // Only an event of a group with Tables at events on has any (events.ts)
+    tables: n.tables.map(tableBrief),
     plan:
       n.night === "core"
         ? { kind: "vote", lockedIn: lockedIn ? game(lockedIn) : null, proposals: n.games.map((g) => ({ ...game(g), votes: g.votes.length })) }

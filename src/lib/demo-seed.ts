@@ -1,13 +1,13 @@
 import "server-only";
 import { and, eq, lt } from "drizzle-orm";
-import { CASUAL_NIGHT, CLAUDE, TIME_ZONE } from "@/config";
+import { CASUAL_NIGHT, SETTINGS, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import type { DateAnswer, RsvpStatus } from "@/db/enums";
 import { DEMO_PEOPLE, demoCalendar, demoRefusal } from "./demo";
 import { nightTitle, zonedToUtc } from "./nights";
 import { parsePlayMessage } from "./play-parser";
-import { loadSettings } from "./settings-store";
-import { savePlay } from "./sync";
+import { loadSettings, saveSettings } from "./settings-store";
+import { savePlay, setResult } from "./sync";
 
 // [bggId, name, year, min, max, best, minTime, maxTime, weight, rating, owners]
 const GAMES: [number, string, number, number, number, number[], number, number, number, number, string[]][] = [
@@ -59,6 +59,37 @@ const FEATURES: Record<string, [string[], string[]]> = {
   "7 Wonders Duel": [["Drafting", "Set Collection"], ["Ancient", "Card Game", "City Building"]],
   Splendor: [["Set Collection", "Engine Building"], ["Economic", "Card Game"]],
   Skull: [["Bluffing", "Betting and Bidding"], ["Party Game"]],
+};
+
+// Designers as BGG lists them, so the taste model and its reasons have them to go on
+const DESIGNERS: Record<string, string[]> = {
+  Cascadia: ["Randy Flynn"],
+  Wingspan: ["Elizabeth Hargrave"],
+  "Brass: Birmingham": ["Gavan Brown", "Matt Tolman", "Martin Wallace"],
+  "Ark Nova": ["Mathias Wigge"],
+  "Heat: Pedal to the Metal": ["Asger Aleksandrov Granerud", "Daniel Skjold Pedersen"],
+  "Dune: Imperium": ["Paul Dennen"],
+  "The Crew: The Quest for Planet Nine": ["Thomas Sing"],
+  "Spirit Island": ["R. Eric Reuss"],
+  Root: ["Cole Wehrle"],
+  Everdell: ["James A. Wilson"],
+  Azul: ["Michael Kiesling"],
+  "Just One": ["Ludovic Roudy", "Bruno Sautter"],
+  "Lost Ruins of Arnak": ["Elwen", "Mín"],
+  "The Quacks of Quedlinburg": ["Wolfgang Warsch"],
+  Cartographers: ["Jordy Adan"],
+  Wavelength: ["Alex Hague", "Justin Vickers", "Wolfgang Warsch"],
+  "Terraforming Mars": ["Jacob Fryxelius"],
+  Gloomhaven: ["Isaac Childres"],
+  Scythe: ["Jamey Stegmaier"],
+  "7 Wonders Duel": ["Antoine Bauza", "Bruno Cathala"],
+  Splendor: ["Marc André"],
+  Skull: ["Hervé Marly"],
+  Arcs: ["Cole Wehrle"],
+  "Gloomhaven: Jaws of the Lion": ["Isaac Childres"],
+  Frosthaven: ["Isaac Childres"],
+  Faraway: ["Johannes Goupy", "Corentin Lebrat"],
+  Nucleum: ["Dávid Turczi", "Richard Amann", "Viktor Peter"],
 };
 
 // Box art on BGG's image host, so covers show without a BGG token: [thumbnail, image]
@@ -186,8 +217,8 @@ export async function seedGroup(now = new Date()) {
   const cal = demoCalendar(now);
   // Start clean, everyone signed out. BGA's game list and the Discover catalog stay: they aren't the group's.
   for (const t of [
-    schema.datePollVote, schema.datePollOption, schema.datePoll, schema.planReady, schema.planVote, schema.gamePlan, schema.nightRsvp, schema.gameNight, schema.suggestionVote, schema.suggestion, schema.ranking, schema.opinion, schema.playPlayer, schema.play,
-    schema.player, schema.collectionItem, schema.game, schema.session, schema.account, schema.verification, schema.user, schema.syncState, schema.setting,
+    schema.datePollVote, schema.datePollOption, schema.datePoll, schema.planReady, schema.planVote, schema.gamePlan, schema.nightRsvp, schema.tableSeat, schema.eventTable, schema.gameNight, schema.suggestionVote, schema.suggestion, schema.ranking, schema.opinion, schema.playPlayer, schema.play,
+    schema.player, schema.collectionItem, schema.game, schema.accessLink, schema.rateLimit, schema.session, schema.account, schema.verification, schema.user, schema.syncState, schema.setting,
   ]) {
     await db.delete(t);
   }
@@ -216,7 +247,7 @@ export async function seedGroup(now = new Date()) {
       id, name, year, minPlayers: minP, maxPlayers: maxP, bestPlayers: best, minPlaytime: minT, maxPlaytime: maxT,
       weight, bggRating: rating, detailsFetchedAt: new Date(),
       thumbnail: BOX_ART[id]?.[0], image: BOX_ART[id]?.[1],
-      mechanics: FEATURES[name]?.[0] ?? [], categories: FEATURES[name]?.[1] ?? [],
+      mechanics: FEATURES[name]?.[0] ?? [], categories: FEATURES[name]?.[1] ?? [], designers: DESIGNERS[name] ?? [],
     });
     for (const userId of owners) {
       await db.insert(schema.collectionItem).values({ userId, gameId: id, own: true });
@@ -245,6 +276,22 @@ export async function seedGroup(now = new Date()) {
         saved++;
       }
     }
+  }
+
+  // Who won each, for a group that turns on Track who won: a co-op game won or lost together, now
+  // and then a teach game with no winner, and otherwise one winner, the first seat a little more often
+  const coop = new Set(Object.entries(FEATURES).flatMap(([name, [mechanics]]) => (mechanics.includes("Cooperative Game") ? [name] : [])));
+  const seeded = await db
+    .select({ id: schema.play.id, gameName: schema.game.name })
+    .from(schema.play)
+    .innerJoin(schema.game, eq(schema.game.id, schema.play.gameId))
+    .orderBy(schema.play.id);
+  for (const [k, p] of seeded.entries()) {
+    const seats = (await db.select({ playerId: schema.playPlayer.playerId }).from(schema.playPlayer).where(eq(schema.playPlayer.playId, p.id))).map((s) => s.playerId).sort((a, b) => a - b);
+    if (seats.length === 0) continue;
+    if (k % 11 === 5) await setResult(p.id, "none", []);
+    else if (coop.has(p.gameName)) await setResult(p.id, k % 3 === 0 ? "lost" : "won", seats);
+    else await setResult(p.id, "won", [seats[k % 3 === 0 ? 0 : (k * 7 + p.gameName.length) % seats.length]]);
   }
 
   const ids = Object.fromEntries(GAMES.map((g) => [g[1], g[0]]));
@@ -317,6 +364,11 @@ export async function seedGroup(now = new Date()) {
       startsAt: zonedToUtc(date, "19:00", TIME_ZONE),
       location: "Jordan's",
       createdBy: "u-jordan",
+      // Every Friday, with the week after off and one moved to a Saturday afternoon; the one two weeks on is already made, so the repeats carry on as it
+      repeatRule: { every: 1, unit: "week", weekdays: [5] },
+      repeat: "weekly",
+      repeatIndex: 1,
+      repeatChanges: { skip: [addDays(date, 7)], move: { [addDays(date, 28)]: { date: addDays(date, 29), time: "14:00" } } },
     })
     .returning();
   await rsvp(next.id, { "u-sam": "going", "u-alex": "going", "u-jordan": "going", "u-casey": "going" });
@@ -422,6 +474,9 @@ export async function seedGroup(now = new Date()) {
         location: "the game cafe",
         guests: 2,
         createdBy: "u-casey",
+        // A custom repeat: every other Wednesday, for a while
+        repeatRule: { every: 2, unit: "week", weekdays: [3], count: 6 },
+        repeatIndex: 1,
       })
       .returning();
     await rsvp(casual.id, { "u-casey": "going", "u-sam": "going", "u-alex": "maybe" });
@@ -444,12 +499,7 @@ export async function seedGroup(now = new Date()) {
 
   const [s1] = await db
     .insert(schema.suggestion)
-    // Claude's pick only where Claude's on: off, the site never mentions it
-    .values(
-      CLAUDE
-        ? { name: "Arcs", year: 2024, source: "ai", reason: "Jordan and Alex both rank Brass and Root highly — Arcs has that same tense, interactive card play in about 90 minutes." }
-        : { name: "Arcs", year: 2024, source: "member", addedBy: "u-alex", reason: "Like Brass and Root, but in about 90 minutes" },
-    )
+    .values({ name: "Arcs", year: 2024, source: "member", addedBy: "u-alex", reason: "Like Brass and Root, but in about 90 minutes" })
     .returning();
   const [s2] = await db
     .insert(schema.suggestion)
@@ -463,14 +513,15 @@ export async function seedGroup(now = new Date()) {
     [396790, "Nucleum", 2023, 4.0, ["Network and Route Building", "Worker Placement", "Market"], ["Economic", "Industry / Manufacturing"], "Brass fans will feel at home"],
     [295770, "Frosthaven", 2023, 4.4, ["Cooperative Game", "Campaign", "Hand Management"], ["Fantasy", "Adventure"], null],
   ] as const) {
-    await db.insert(schema.game).values({ id, name, year, weight, mechanics: [...mechanics], categories: [...categories], detailsFetchedAt: new Date(), thumbnail: BOX_ART[id]?.[0], image: BOX_ART[id]?.[1] }).onConflictDoUpdate({ target: schema.game.id, set: { mechanics: [...mechanics], categories: [...categories], weight } });
+    const designers = DESIGNERS[name] ?? [];
+    await db
+      .insert(schema.game)
+      .values({ id, name, year, weight, mechanics: [...mechanics], categories: [...categories], designers, detailsFetchedAt: new Date(), thumbnail: BOX_ART[id]?.[0], image: BOX_ART[id]?.[1] })
+      .onConflictDoUpdate({ target: schema.game.id, set: { mechanics: [...mechanics], categories: [...categories], designers, weight } });
     if (reason) await db.insert(schema.suggestion).values({ name, year, bggId: id, source: "member", addedBy: "u-jordan", reason }).onConflictDoNothing();
   }
   await db.update(schema.suggestion).set({ bggId: 359871 }).where(eq(schema.suggestion.name, "Arcs"));
   await db.update(schema.suggestion).set({ bggId: 385761 }).where(eq(schema.suggestion.name, "Faraway"));
-  if (CLAUDE) {
-    await db.insert(schema.suggestion).values({ name: "Frosthaven", year: 2023, bggId: 295770, source: "ai", forUserId: "u-jordan", reason: "Jordan loves Spirit Island and Gloomhaven; this is the deeper campaign." });
-  }
 
   await db.insert(schema.suggestionVote).values([
     { suggestionId: s1.id, userId: "u-jordan", value: 1 },
@@ -491,11 +542,60 @@ async function rsvp(gameNightId: number, answers: Record<string, RsvpStatus>) {
 
 /**
  * The demo's nightly reset: the made-up group back as it was, dated from today, and everyone
- * signed out. Refuses unless this is a demo (DEMO=on and no Discord), so it can't wipe a real
- * group's data.
+ * signed out. Refuses unless this is a demo (demoRefusal) and nobody real has an account, so it can't wipe a
+ * real group's data.
  */
+const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
 export async function resetDemo() {
   const refusal = demoRefusal(process.env);
   if (refusal) throw new Error(`Not resetting: ${refusal}`);
-  return seedGroup();
+  // The made-up members only use the sign-in shortcut: an account with a password or Discord is a real person's
+  const real = await db.query.account.findFirst({ columns: { id: true } });
+  if (real) throw new Error("Not resetting: this database has real accounts in it");
+  const now = new Date();
+  const summary = await seedGroup(now);
+  // A demo shows what the site can do, so the settings that are off for a new group are on
+  await saveSettings({ ...SETTINGS, tables: true, trackWins: true });
+  await loadSettings({ fresh: true });
+  await seedGameDay(now);
+  return summary;
+}
+
+/**
+ * A demo's game day, the Saturday after its next game night: more people than one game seats,
+ * at three tables. Two start at 1pm, one of them teaching, and one at 4pm hasn't picked its game.
+ * Sam comes at 3.
+ */
+async function seedGameDay(now: Date) {
+  const friday = demoCalendar(now).nextNight;
+  const saturday = new Date(Date.parse(`${friday}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const startsAt = zonedToUtc(saturday, "13:00", TIME_ZONE);
+  const [n] = await db
+    .insert(schema.gameNight)
+    .values({ night: "core", date: saturday, title: "Game day", startsAt, location: "the game cafe", createdBy: "u-sam" })
+    .returning();
+  const player = async (name: string) =>
+    (await db.select({ id: schema.player.id }).from(schema.player).where(eq(schema.player.name, name)))[0]?.id ??
+    (await db.insert(schema.player).values({ name }).returning({ id: schema.player.id }))[0].id;
+  const names = ["Sam", "Alex", "Jordan", "Casey", "Drew", "Morgan"];
+  const ids = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await player(name)] as const)));
+  // Sam gets there at 3, so the 1pm tables are greyed out for them
+  await db.insert(schema.nightRsvp).values(
+    names.map((name, i) => ({ gameNightId: n.id, playerId: ids[name], status: "going" as const, via: "site" as const, respondedAt: new Date(now.getTime() - (10 - i) * 60_000), arrives: name === "Sam" ? "15:00" : null })),
+  );
+  const game = async (name: string) => (await db.select({ id: schema.game.id }).from(schema.game).where(eq(schema.game.name, name)))[0]?.id ?? null;
+  const tables: { game: string | null; time: string | null; host: string; note?: string; sat: string[] }[] = [
+    { game: "Brass: Birmingham", time: null, host: "Alex", sat: ["Alex", "Jordan"] },
+    { game: "Cascadia", time: null, host: "Casey", note: "Teaching it, new players welcome", sat: ["Casey", "Drew", "Morgan"] },
+    { game: null, time: "16:00", host: "Jordan", sat: ["Jordan"] },
+  ];
+  let at = now.getTime() - 5 * 60_000;
+  for (const t of tables) {
+    const [row] = await db
+      .insert(schema.eventTable)
+      .values({ gameNightId: n.id, gameId: t.game ? await game(t.game) : null, startTime: t.time, hostId: ids[t.host], note: t.note ?? null, createdBy: "u-sam" })
+      .returning({ id: schema.eventTable.id });
+    await db.insert(schema.tableSeat).values(t.sat.map((name) => ({ tableId: row.id, playerId: ids[name], satAt: new Date((at += 1000)) })));
+  }
 }

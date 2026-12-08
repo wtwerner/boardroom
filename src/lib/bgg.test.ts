@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { parseCollectionCsv, parseFamilyGames, parseGeeklist, parseThings } = await import("./bgg");
+const { parseCollectionCsv, parseFamilyGames, parseGeeklist, parseRaterPage, parseThings, parseUserRatings } = await import("./bgg");
 
 // Trimmed from a real /thing?stats=1 response
 const XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -21,6 +21,9 @@ const XML = `<?xml version="1.0" encoding="utf-8"?>
     <playingtime value="120" /><minplaytime value="60" /><maxplaytime value="120" />
     <link type="boardgamecategory" id="1021" value="Economic" />
     <link type="boardgamemechanic" id="2040" value="Hand Management" />
+    <link type="boardgamefamily" id="10000005" value="Theme: Industry / Manufacturing" />
+    <link type="boardgamedesigner" id="10000006" value="Gavan Brown" />
+    <link type="boardgamedesigner" id="3" value="(Uncredited)" />
     <link type="boardgameimplementation" id="28720" value="Brass: Lancashire" inbound="true"/>
     <link type="boardgameimplementation" id="10000002" value="Brass: Somewhere Else" />
     <link type="boardgamecompilation" id="10000003" value="Brass: Birmingham Deluxe Edition" />
@@ -28,6 +31,7 @@ const XML = `<?xml version="1.0" encoding="utf-8"?>
     <statistics page="1"><ratings>
       <usersrated value="54321" />
       <average value="8.56" />
+      <bayesaverage value="8.40" />
       <ranks>
         <rank type="subtype" id="1" name="boardgame" friendlyname="Board Game Rank" value="1" bayesaverage="8.4" />
         <rank type="family" id="5497" name="strategygames" friendlyname="Strategy Game Rank" value="1" bayesaverage="8.4" />
@@ -55,6 +59,9 @@ describe("parseThings", () => {
       mechanics: ["Hand Management"],
       implementations: [28720, 10000002],
       containedIn: [10000003],
+      designers: ["Gavan Brown"],
+      families: ["Theme: Industry / Manufacturing"],
+      bggBayes: 8.4,
       expansion: false,
     });
     expect(exp).toMatchObject({ expansion: true, bggRank: null, usersRated: null });
@@ -135,14 +142,14 @@ describe("parseGeeklist", () => {
 describe("mergeCollectionEntries", () => {
   it("keeps one entry per game, with every status and the higher rating", async () => {
     const { mergeCollectionEntries } = await import("./bgg");
-    const base = { name: "Potion Explosion", year: 2015, thumbnail: null, image: null, wishlist: false, wantToPlay: false, prevOwned: false, plays: null };
+    const base = { name: "Potion Explosion", year: 2015, thumbnail: null, image: null, wishlist: false, wantToPlay: false, prevOwned: false, plays: null, wishlistPriority: null };
     const merged = mergeCollectionEntries([
       { ...base, id: 180974, own: true, userRating: null },
-      { ...base, id: 180974, own: false, wishlist: true, userRating: 7 },
+      { ...base, id: 180974, own: false, wishlist: true, userRating: 7, wishlistPriority: 2 },
       { ...base, id: 1, name: "Other", own: true, userRating: 6 },
     ]);
     expect(merged).toHaveLength(2);
-    expect(merged[0]).toMatchObject({ id: 180974, own: true, wishlist: true, userRating: 7 });
+    expect(merged[0]).toMatchObject({ id: 180974, own: true, wishlist: true, userRating: 7, wishlistPriority: 2 });
   });
 });
 
@@ -164,5 +171,24 @@ describe("parseCollectionCsv", () => {
       ]),
     );
     expect(details.map((d) => d.notRecommendedPlayers)).toEqual([[1, 5], [2], undefined]);
+  });
+});
+
+describe("the crowd's ratings", () => {
+  it("reads a page of a game's raters and how many there are", () => {
+    const page = parseRaterPage(`<items><item type="boardgame" id="224517"><comments page="3" totalitems="61603">
+      <comment username="sam_plays" rating="8" value="" /><comment username="alexb" rating="N/A" value="" /><comment username="jo" rating="9.5" value="Great" />
+    </comments></item></items>`);
+    expect(page).toEqual({ total: 61603, raters: [{ username: "sam_plays", rating: 8 }, { username: "jo", rating: 9.5 }] });
+    expect(parseRaterPage(`<items><item id="1"><comments page="1" totalitems="1"><comment username="x" rating="7" value="" /></comments></item></items>`).raters).toHaveLength(1);
+  });
+
+  it("reads someone's rated games, once each", () => {
+    const ratings = parseUserRatings(`<items totalitems="2">
+      <item objecttype="thing" objectid="224517" subtype="boardgame"><stats><rating value="9" /></stats></item>
+      <item objecttype="thing" objectid="13" subtype="boardgame"><stats><rating value="N/A" /></stats></item>
+      <item objecttype="thing" objectid="224517" subtype="boardgame"><stats><rating value="9" /></stats></item>
+    </items>`);
+    expect(ratings).toEqual([{ gameId: 224517, rating: 9 }]);
   });
 });

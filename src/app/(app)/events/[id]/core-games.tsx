@@ -9,14 +9,31 @@ import type { PlannedGame } from "@/lib/events";
 import { choosePlan, dropPlan, setPlanVote } from "@/app/actions";
 import { Face, GameCover, buttonClass, playerRange, playtime } from "@/components/ui";
 import { PrepCard } from "../plan-card";
+import { AddTable, type TableFormProps } from "./tables";
 
 type Member = { id: string; name: string; image: string | null; color: MeepleColor | null };
 
+/** An event with tables: each game proposed can be a table, instead of the one game locked in */
+type AtTables = { form: TableFormProps; /** Games a table's playing already */ tabled: number[]; /** I'm going (or a member), so I can add one */ canAdd: boolean };
+
 /**
  * A core night's game: proposals that everyone going backs or doesn't, then the one
- * locked in, with its prep. Anyone can propose, vote, lock in or unlock.
+ * locked in, with its prep. Anyone can propose, vote, lock in or unlock. With tables, there's
+ * nothing to lock in: the proposals are what tables could play, each with a button to add one.
  */
-export function CoreGames({ games, going, meId, lockLinks }: { games: PlannedGame[]; going: Member[]; meId: string; lockLinks: boolean }) {
+export function CoreGames({ games, going, meId, lockLinks, tables }: { games: PlannedGame[]; going: Member[]; meId: string; lockLinks: boolean; tables?: AtTables }) {
+  if (tables) {
+    const tabled = new Set(tables.tabled);
+    const ideas = games.filter((g) => !tabled.has(g.game.id)).sort((a, b) => b.votes.length - a.votes.length || a.id - b.id);
+    if (ideas.length === 0) return <p className="text-sm text-slate">{games.length ? "Every game proposed has a table." : "Nothing proposed yet."}</p>;
+    return (
+      <ol className="space-y-2">
+        {ideas.map((g) => (
+          <Proposal key={g.id} plan={g} going={going} meId={meId} tables={tables} />
+        ))}
+      </ol>
+    );
+  }
   const chosen = games.find((g) => g.chosen);
   const proposals = games.filter((g) => !g.chosen).sort((a, b) => b.votes.length - a.votes.length || a.id - b.id);
 
@@ -43,7 +60,7 @@ export function CoreGames({ games, going, meId, lockLinks }: { games: PlannedGam
   );
 }
 
-function Proposal({ plan, going, meId }: { plan: PlannedGame; going: Member[]; meId: string }) {
+function Proposal({ plan, going, meId, tables }: { plan: PlannedGame; going: Member[]; meId: string; tables?: AtTables }) {
   const [votes, setVotes] = useOptimistic(plan.votes, (_v, next: string[]) => next);
   const [pending, start] = useTransition();
   const mine = votes.includes(meId);
@@ -86,9 +103,13 @@ function Proposal({ plan, going, meId }: { plan: PlannedGame; going: Member[]; m
           {mine ? <Check className="size-3.5" strokeWidth={3} /> : <ThumbsUp className="size-3.5" />}
           I&apos;d play it
         </button>
-        <button type="button" disabled={pending} onClick={() => start(() => choosePlan(plan.id, true))} className={buttonClass("secondary", "px-2.5 py-1.5 text-xs")}>
-          <Lock className="size-3.5" /> Lock it in
-        </button>
+        {tables ? (
+          tables.canAdd && <AddTable form={tables.form} game={{ id: g.id, name: g.name, year: null }} label={<>Table<span className="sr-only"> for {g.name}</span></>} className={buttonClass("secondary", "px-2.5 py-1.5 text-xs")} />
+        ) : (
+          <button type="button" disabled={pending} onClick={() => start(() => choosePlan(plan.id, true))} className={buttonClass("secondary", "px-2.5 py-1.5 text-xs")}>
+            <Lock className="size-3.5" /> Lock it in
+          </button>
+        )}
         <button
           type="button"
           aria-label={`Withdraw ${g.name}`}

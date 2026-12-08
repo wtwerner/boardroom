@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { RepeatChanges, RepeatRule } from "@/lib/repeat";
 import {
   integer,
   primaryKey,
@@ -8,7 +9,7 @@ import {
   uniqueIndex,
   index,
 } from "drizzle-orm/sqlite-core";
-import { ACCESS, DATE_ANSWERS, type MeepleColor, NIGHTS, RSVP_STATUSES, SENTIMENTS, TIERS } from "./enums";
+import { ACCESS, DATE_ANSWERS, LINK_KINDS, type MeepleColor, NIGHTS, OUTCOMES, REPEATS, RSVP_STATUSES, SENTIMENTS, TIERS } from "./enums";
 
 const timestamps = {
   createdAt: integer("created_at", { mode: "timestamp_ms" })
@@ -42,6 +43,10 @@ export const user = sqliteTable("user", {
   isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
   /** A member of the core group, or a casual account that only sees the casual night (ACCESS) */
   access: text("access", { enum: ACCESS }).notNull().default("member"),
+  /** Wants emails about events, on a site that sends them, to a confirmed address (reach.ts) */
+  emailUpdates: integer("email_updates", { mode: "boolean" }).notNull().default(true),
+  /** Someone Discord reaches who wants emails about events as well */
+  emailToo: integer("email_too", { mode: "boolean" }).notNull().default(false),
   ...timestamps,
 });
 
@@ -82,6 +87,42 @@ export const verification = sqliteTable("verification", {
   ...timestamps,
 });
 
+/** How often each address has tried to sign in, so passwords can't be guessed quickly (Better Auth) */
+export const rateLimit = sqliteTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: integer("last_request").notNull(),
+});
+
+/**
+ * A link that lets someone in without Discord (account-store.ts): an invite, a new password, or
+ * confirming an email. Only a hash of its token is kept, so the table alone opens nothing.
+ */
+export const accessLink = sqliteTable("access_link", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind", { enum: LINK_KINDS }).notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  /** Invites: what whoever uses it becomes */
+  access: text("access", { enum: ACCESS }),
+  /** Invites: who it's for, as whoever made it put it */
+  label: text("label"),
+  /** Invites: works for one person, rather than everyone in the group's chat */
+  once: integer("once", { mode: "boolean" }).notNull().default(true),
+  /** Invites: the player in past plays they are */
+  playerId: integer("player_id").references(() => player.id, { onDelete: "set null" }),
+  /** Passwords and emails: whose */
+  userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+  /** Emails: the address it confirms */
+  email: text("email"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  uses: integer("uses").notNull().default(0),
+  /** Turned off by an admin, or replaced by a newer one */
+  closedAt: integer("closed_at", { mode: "timestamp_ms" }),
+  ...timestamps,
+});
+
 // ---------------------------------------------------------------------------
 // Games & collections (BGG)
 // ---------------------------------------------------------------------------
@@ -117,6 +158,16 @@ export const game = sqliteTable("game", {
    */
   containedIn: text("contained_in", { mode: "json" }).$type<number[]>(),
   description: text("description"),
+  /** Who designed it, from BGG. Null until its details are next fetched */
+  designers: text("designers", { mode: "json" }).$type<string[]>(),
+  /** BGG's families: themes, series and the like ("Theme: Trains", "Game: Catan"). Null until its details are next fetched */
+  families: text("families", { mode: "json" }).$type<string[]>(),
+  /** BGG's Bayesian average: its rating pulled toward 5.5 when few have rated it, so a new game's fans don't oversell it */
+  bggBayes: real("bgg_bayes"),
+  /** Its place in BGG's crowd taste (crowd.ts): games the same people rate highly point the same way. Null until enough sampled raters have rated it */
+  crowdVector: text("crowd_vector", { mode: "json" }).$type<number[]>(),
+  /** How many sampled BGG raters the crowd vector rests on */
+  crowdRaters: integer("crowd_raters"),
   /** Set by hand to rank it with the other tier's games; null means its BGG weight decides (see tier.ts) */
   tier: text("tier", { enum: TIERS }),
   /** Rules, teach videos, player aids the group added for learning it, kept for every night it's played */
@@ -143,6 +194,8 @@ export const collectionItem = sqliteTable(
     bggUserRating: real("bgg_user_rating"),
     /** Plays they've logged on BGG, with the group or anywhere else */
     bggPlays: integer("bgg_plays"),
+    /** How much they want a game on their BGG wishlist: 1 must have, 2 love to have, 3 like to have, 4 thinking about it, 5 don't buy */
+    wishlistPriority: integer("wishlist_priority"),
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.userId, t.gameId] })],
@@ -198,6 +251,13 @@ export const play = sqliteTable(
      * else their id, so it's one of the night's play ids and a new play goes last.
      */
     position: integer("position"),
+    /** How it ended, when the group tracks who won; null until someone says */
+    outcome: text("outcome", { enum: OUTCOMES }),
+    /**
+     * The table it was played at, for an event with tables (event_table). Not a foreign key, which
+     * SQLite can't add with ON DELETE to a table that exists: one whose table is gone has none.
+     */
+    tableId: integer("table_id"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     ...timestamps,
   },
@@ -218,6 +278,8 @@ export const playPlayer = sqliteTable(
      * seated as the likeliest until someone says which; null once that's settled.
      */
     ambiguousName: text("ambiguous_name"),
+    /** They won it (with play.outcome "won"; everyone, for a co-op win) */
+    won: integer("won", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.playId, t.playerId] })],
 );
@@ -270,6 +332,21 @@ export const ranking = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.gameId] })],
 );
 
+/** A search of the Shelf someone saved under a name: the page's filter as a query (shelf-filter.ts) */
+export const savedFilter = sqliteTable(
+  "saved_filter",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    query: text("query").notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("saved_filter_user_name").on(t.userId, t.name)],
+);
+
 // ---------------------------------------------------------------------------
 // Games we don't own yet
 // ---------------------------------------------------------------------------
@@ -283,11 +360,11 @@ export const suggestion = sqliteTable(
     year: integer("year"),
     thumbnail: text("thumbnail"),
     reason: text("reason"),
-    source: text("source", { enum: ["ai", "member"] }).notNull(),
+    source: text("source", { enum: ["member"] }).notNull(),
     addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
-    /** Claude ideas asked for one member ("For you"), not the whole group */
+    /** Unused, always null: kept because columns are only ever added (see CONTRIBUTING.md) */
     forUserId: text("for_user_id").references(() => user.id, { onDelete: "set null" }),
-    /** The night Claude picked it for, on the group's lists; null for one member's picks and members' ideas */
+    /** Unused, always null: kept because columns are only ever added */
     night: text("night", { enum: NIGHTS }),
     dismissed: integer("dismissed", { mode: "boolean" }).notNull().default(false),
     ...timestamps,
@@ -361,6 +438,18 @@ export const gameNight = sqliteTable(
     endedAt: integer("ended_at", { mode: "timestamp_ms" }),
     /** A copy of its log post (what was played) in its thread (log-post.ts) */
     logCopyId: text("log_copy_id"),
+    /** It repeats: once it's over, the next one is made (repeat.ts). The kind before custom rules, kept in step for older code */
+    repeat: text("repeat", { enum: REPEATS }),
+    /** How it repeats (repeat.ts RepeatRule); empty, it's `repeat`'s rule, or it doesn't */
+    repeatRule: text("repeat_rule", { mode: "json" }).$type<RepeatRule>(),
+    /** Its place in its series, when it was moved from there: the next one follows the series, not the move */
+    slotDate: text("slot_date"),
+    /** Which of its series it is (1 for the first), for a series that ends after a number of events */
+    repeatIndex: integer("repeat_index"),
+    /** Dates further on in its series that were skipped or moved, carried to the next one */
+    repeatChanges: text("repeat_changes", { mode: "json" }).$type<RepeatChanges>(),
+    /** The event made as its next one, so it's made once */
+    nextId: integer("next_id"),
     ...timestamps,
   },
   (t) => [index("game_night_starts_idx").on(t.startsAt), index("game_night_date_idx").on(t.night, t.date)],
@@ -382,10 +471,58 @@ export const nightRsvp = sqliteTable(
     status: text("status", { enum: RSVP_STATUSES }).notNull(),
     /** People they're bringing who aren't named */
     guests: integer("guests").notNull().default(0),
+    /** For a long event with tables: when they get there and leave ("15:00", the group's time zone), or empty for the whole time */
+    arrives: text("arrives"),
+    leaves: text("leaves"),
     via: text("via", { enum: ["site", "discord"] }).notNull(),
     respondedAt: integer("responded_at", { mode: "timestamp_ms" }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.gameNightId, t.playerId] })],
+);
+
+/**
+ * A table at an event, for an event with more than one game on at once or through the day.
+ * An event with none is planned as one table, as it always was. Anyone going can add one.
+ */
+export const eventTable = sqliteTable(
+  "event_table",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    gameNightId: integer("game_night_id")
+      .notNull()
+      .references(() => gameNight.id, { onDelete: "cascade" }),
+    /** What it's playing; empty while the people at it decide */
+    gameId: integer("game_id").references(() => game.id, { onDelete: "set null" }),
+    /**
+     * When it starts, as a time of day in the group's time zone ("16:00") on the event's date, so it
+     * stays put when the event moves; empty when it starts with the event (tables.ts)
+     */
+    startTime: text("start_time"),
+    /** Seats; empty for the game's most players, or no limit without a game */
+    seats: integer("seats"),
+    /** Who's running it: bringing the game, teaching it, keeping it on time */
+    hostId: integer("host_id").references(() => player.id, { onDelete: "set null" }),
+    /** A line about it, like "Teaching, new players welcome" */
+    note: text("note"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("event_table_night_idx").on(t.gameNightId)],
+);
+
+/** Who's sitting at a table, in the order they sat: past its seats, they're waiting for one */
+export const tableSeat = sqliteTable(
+  "table_seat",
+  {
+    tableId: integer("table_id")
+      .notNull()
+      .references(() => eventTable.id, { onDelete: "cascade" }),
+    playerId: integer("player_id")
+      .notNull()
+      .references(() => player.id, { onDelete: "cascade" }),
+    satAt: integer("sat_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tableId, t.playerId] })],
 );
 
 export type PrepLink = { label: string; url: string };
@@ -583,6 +720,47 @@ export const setting = sqliteTable("setting", {
   value: text("value", { mode: "json" }).notNull(),
   ...timestamps,
 });
+
+/**
+ * BGG raters sampled for the crowd's taste (crowd.ts): found on a page of one of the group's games'
+ * raters. Kept by a hash of their BGG name; the name itself only until their ratings are fetched.
+ */
+export const crowdRater = sqliteTable("crowd_rater", {
+  key: text("key").primaryKey(),
+  username: text("username"),
+  /** The game whose raters they were found among */
+  fromGame: integer("from_game"),
+  fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }),
+  ...timestamps,
+});
+
+/** A sampled BGG rater's rating of a game, 1–10 */
+export const crowdRating = sqliteTable(
+  "crowd_rating",
+  {
+    rater: text("rater")
+      .notNull()
+      .references(() => crowdRater.key, { onDelete: "cascade" }),
+    gameId: integer("game_id").notNull(),
+    rating: real("rating").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.rater, t.gameId] })],
+);
+
+/** Games someone said they haven't played, when asked to rate games to sharpen their picks, so they aren't asked again */
+export const notPlayed = sqliteTable(
+  "not_played",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    gameId: integer("game_id")
+      .notNull()
+      .references(() => game.id, { onDelete: "cascade" }),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.gameId] })],
+);
 
 export const syncState = sqliteTable("sync_state", {
   key: text("key").primaryKey(),

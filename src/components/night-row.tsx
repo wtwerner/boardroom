@@ -1,13 +1,16 @@
 import Link from "next/link";
 import clsx from "clsx";
-import { CASUAL_NIGHT, NIGHT_NAMES, TIME_ZONE } from "@/config";
+import { CASUAL_NIGHT, NIGHT_NAMES, NIGHT_TITLES, TIME_ZONE } from "@/config";
 import type { MeepleColor, Night } from "@/db/enums";
 import type { NightDetail } from "@/lib/events";
 import { isToday, nightWhen, soonLabel } from "@/lib/nights";
-import { Meeple, formatDate } from "./ui";
+import { ownName } from "@/lib/night-title";
+import { ChevronRight, Repeat as RepeatIcon } from "lucide-react";
+import { type RepeatRule, ruleLabel } from "@/lib/repeat";
+import { Face, GameCover, Meeple } from "./ui";
 
 /** A calendar-page date, in the night's color */
-export function DateBadge({ iso, night, size = "md" }: { iso: string; night: Night; size?: "md" | "lg" }) {
+export function DateBadge({ iso, night, size = "md" }: { iso: string; night: Night; size?: "sm" | "md" | "lg" }) {
   const when = nightWhen(iso, TIME_ZONE);
   // A night from another year shows the year where the weekday goes
   const otherYear = when.year !== nightWhen(new Date().toISOString(), TIME_ZONE).year;
@@ -16,12 +19,12 @@ export function DateBadge({ iso, night, size = "md" }: { iso: string; night: Nig
       className={clsx(
         "grid shrink-0 place-items-center content-center rounded-lg border-t-4 bg-table text-center leading-none ring-1 ring-line",
         night === "casual" ? "border-night-casual" : "border-night-core",
-        size === "lg" ? "size-18" : "size-14",
+        size === "lg" ? "size-18" : size === "md" ? "size-14" : "size-12 border-t-[3px]",
       )}
     >
-      <span className="text-[0.65rem] font-semibold tracking-wider text-slate">{when.month}</span>
-      <span className={clsx("font-display", size === "lg" ? "text-3xl" : "text-2xl")}>{when.day}</span>
-      <span className="text-[0.65rem] text-slate">{otherYear ? when.year : when.weekday}</span>
+      <span className="text-[0.65rem] font-semibold tracking-wider text-slate">{size === "sm" ? when.weekday.toUpperCase() : when.month}</span>
+      <span className={clsx("font-display", size === "lg" ? "text-3xl" : size === "md" ? "text-2xl" : "text-xl")}>{when.day}</span>
+      {size !== "sm" && <span className="text-[0.65rem] text-slate">{otherYear ? when.year : when.weekday}</span>}
     </span>
   );
 }
@@ -78,11 +81,48 @@ export function NightTag({ night, className }: { night: Night; className?: strin
   );
 }
 
+/**
+ * What to call a night beside its date badge, which already says when: the name someone gave it,
+ * or its kind of night ("10/29/26 Game Night" says no more than the badge and the kind do)
+ */
+export function nightName(n: { title: string; night: Night; date: string | null }) {
+  return ownName(n.title, NIGHT_TITLES[n.night], n.date, NIGHT_NAMES[n.night]) ?? NIGHT_NAMES[n.night];
+}
+
+/** That an event repeats, as a symbol that says how when pointed at ("Repeats every week") */
+export function RepeatMark({ rule, date, className }: { rule: RepeatRule; date: string; className?: string }) {
+  const label = `Repeats ${ruleLabel(rule, date).replace(/^Every/, "every")}`;
+  return (
+    <span role="img" aria-label={label} title={label} className={clsx("inline-flex shrink-0 text-slate", className)}>
+      <RepeatIcon className="size-4" aria-hidden />
+    </span>
+  );
+}
+
+/** A night's name and, when the name is its own rather than its kind, which kind it is, and that it repeats */
+export function NightTitle({ n, className }: { n: { title: string; night: Night; date: string | null; rule?: RepeatRule | null; slot?: string | null }; className?: string }) {
+  const own = ownName(n.title, NIGHT_TITLES[n.night], n.date, NIGHT_NAMES[n.night]);
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className={className ?? "font-display text-lg leading-tight"}>{own ?? NIGHT_NAMES[n.night]}</span>
+      {own && <NightTag night={n.night} />}
+      {n.rule && n.slot && <RepeatMark rule={n.rule} date={n.slot} />}
+    </span>
+  );
+}
+
 /** Where a night's planning stands, in a line, or once it's on, what's been played so far */
 function nightStatus(n: NightDetail, names: Record<string, string>) {
   if (isOn(n)) {
     const games = [...new Set(n.plays.map((p) => p.name))];
     return games.length ? { text: `Played so far: ${games.join(", ")}`, done: true } : { text: "Nothing logged yet", done: false };
+  }
+  // At tables: what each is playing
+  if (n.tables.length) {
+    const open = n.tables.filter((t) => !t.game).length;
+    const playing = [...new Set(n.tables.flatMap((t) => (t.game ? [t.game.name] : [])))];
+    const parts = [...playing, ...(open ? [`${open} to decide`] : [])];
+    return { text: `${n.tables.length} ${n.tables.length === 1 ? "table" : "tables"}: ${parts.join(", ")}`, done: open === 0 };
   }
   if (n.night === "core") {
     const chosen = n.games.find((g) => g.chosen);
@@ -105,7 +145,12 @@ function nightStatus(n: NightDetail, names: Record<string, string>) {
 
 /** One night in the agenda: when, where, who's going, and where planning stands (or, once it's happened, who came and what was played) */
 export function NightRow({ n, colors, names }: { n: NightDetail; colors: Record<string, MeepleColor | null>; names: Record<string, string> }) {
-  if (n.past) return <PastRow n={n} />;
+  if (n.past)
+    return (
+      <div className="overflow-hidden rounded-xl border border-line bg-card">
+        <PastRow n={n} />
+      </div>
+    );
   const when = nightWhen(n.startsAt, TIME_ZONE);
   const soon = soonLabel(n.startsAt, TIME_ZONE);
   const on = isOn(n);
@@ -122,10 +167,7 @@ export function NightRow({ n, colors, names }: { n: NightDetail; colors: Record<
     >
       <DateBadge iso={n.startsAt} night={n.night} />
       <span className="min-w-0 flex-1 space-y-1">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-display text-lg leading-tight">{n.title}</span>
-          <NightTag night={n.night} />
-        </span>
+        <NightTitle n={n} />
         <span className="block text-sm text-slate">
           {on ? (
             <>
@@ -156,33 +198,46 @@ export function NightRow({ n, colors, names }: { n: NightDetail; colors: Record<
   );
 }
 
-function PastRow({ n }: { n: NightDetail }) {
-  const when = nightWhen(n.startsAt, TIME_ZONE);
+/**
+ * A night that's happened, in a line: what was played, with its boxes, and who came. Its own
+ * name, when it has one, and its kind and place go under. The night's page has the rest.
+ */
+export function PastRow({ n }: { n: NightDetail }) {
   const came = [...new Map(n.plays.flatMap((p) => p.players).map((s) => [s.playerId, s])).values()];
-  const games = [...new Set(n.plays.map((p) => p.name))];
+  const games = [...new Map(n.plays.map((p) => [p.gameId ?? p.name, p])).values()];
+  const own = ownName(n.title, NIGHT_TITLES[n.night], n.date, NIGHT_NAMES[n.night]);
+  const about = [own, (CASUAL_NIGHT || !own) && NIGHT_NAMES[n.night], n.location].filter(Boolean).join(" · ");
   return (
-    <Link href={`/events/${n.id}`} className="flex items-start gap-4 rounded-xl border border-line bg-card p-3 hover:border-ink/40 hover:bg-felt-soft/40">
-      <DateBadge iso={n.startsAt} night={n.night} />
-      <span className="min-w-0 flex-1 space-y-1">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-display text-lg leading-tight">{n.title}</span>
-          <NightTag night={n.night} />
-        </span>
-        <span className="block text-sm text-slate">{[n.date ? formatDate(n.date) : when.label, n.location].filter(Boolean).join(" · ")}</span>
-        {games.length ? (
-          <span className="block text-sm font-medium">{games.join(", ")}</span>
-        ) : (
-          <span className="block text-sm text-slate">Nothing logged</span>
-        )}
-        {came.length > 0 && (
-          <span className="flex items-center gap-1 text-sm" title={came.map((s) => s.name).join(", ")}>
-            {came.map((s) => (
-              <Meeple key={s.playerId} color={s.color} />
-            ))}
-            <span className="tabular ml-0.5 text-slate">{came.length} came</span>
-          </span>
+    <Link href={`/events/${n.id}`} className="group flex items-center gap-3 px-3 py-2.5 hover:bg-felt-soft/40 sm:gap-4">
+      <DateBadge iso={n.startsAt} night={n.night} size="sm" />
+      {/* The first game's box, and how many more were played */}
+      <span className="relative shrink-0 max-sm:hidden" aria-hidden>
+        {games.length > 0 ? <GameCover src={games[0].thumbnail} name={games[0].name} size="sm" /> : <span className="block size-10" />}
+        {games.length > 1 && (
+          <span className="tabular absolute -right-1.5 -bottom-1.5 rounded-full bg-ink px-1.5 text-[0.65rem] leading-4 font-semibold text-card ring-2 ring-card">+{games.length - 1}</span>
         )}
       </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold group-hover:underline underline-offset-4">
+          {games.length ? games.map((g) => g.name).join(", ") : <span className="font-normal text-slate">Nothing logged</span>}
+        </span>
+        <span className="flex items-center gap-1.5 text-sm text-slate">
+          {n.rule && n.slot && <RepeatMark rule={n.rule} date={n.slot} className="[&>svg]:size-3.5" />}
+          <span className="truncate">{about}</span>
+        </span>
+      </span>
+      {came.length > 0 && (
+        <span role="img" aria-label={`${came.length} came: ${came.map((s) => s.name).join(", ")}`} title={came.map((s) => s.name).join(", ")} className="flex shrink-0 items-center">
+          <span className="flex -space-x-1.5 max-sm:hidden">
+            {came.slice(0, 6).map((s) => (
+              <Face key={s.playerId} src={null} name={s.name} color={s.color} className="size-6 ring-2 ring-card" />
+            ))}
+          </span>
+          <span className="tabular ml-1.5 text-sm text-slate sm:hidden">{came.length} came</span>
+          {came.length > 6 && <span className="tabular ml-1 text-xs text-slate max-sm:hidden">+{came.length - 6}</span>}
+        </span>
+      )}
+      <ChevronRight className="size-4 shrink-0 text-slate" aria-hidden />
     </Link>
   );
 }

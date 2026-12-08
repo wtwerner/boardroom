@@ -6,6 +6,7 @@
 
 import type { Night } from "@/db/enums";
 import { type AppEmoji, buttonEmoji, icon } from "./icons";
+import { type TableBrief, showTimes, tableLine } from "./table-text";
 import { type Action, actionId } from "./interactions";
 import {
   ACTION_ROW,
@@ -35,6 +36,8 @@ export type NightCard = {
   /** ISO timestamp */
   startsAt: string;
   location: string | null;
+  /** How it repeats ("Every week"), or nothing when it doesn't */
+  repeats?: string | null;
   capacity: number | null;
   cancelled: boolean;
   kind: Night;
@@ -51,6 +54,8 @@ export type NightCard = {
     | { kind: "vote"; lockedIn: CardGame | null; proposals: (CardGame & { votes: number })[] }
     /** asked: someone asked to bring it who hasn't answered yet */
     | { kind: "bring"; games: (CardGame & { bringer: CardPerson | null; asked?: CardPerson | null })[] };
+  /** Its tables, when the group uses them and it has some: they stand in for the game voted on */
+  tables?: TableBrief[];
   /** The night's page, for the Plan it button. Left off where most people can't open the site. */
   planUrl: string | null;
   siteName: string;
@@ -61,7 +66,7 @@ export type NightCard = {
 export function buildNightMessage(n: NightCard, ping?: NightPing | null): { flags: number; components: Component[] } {
   const e = n.emoji ?? {};
   const unix = Math.floor(Date.parse(n.startsAt) / 1000);
-  const title = n.cancelled ? `## ~~${escape(n.title)}~~\n${icon(e, "cancelled")} **Cancelled**` : `## ${escape(n.title)}`;
+  const title = n.cancelled ? `## ~~${escape(n.title)}~~\n${icon(e, "cancelled")} **Canceled**` : `## ${escape(n.title)}`;
   const header = [title, n.kindName && `-# ${escape(n.kindName)}`].filter(Boolean).join("\n");
   const lockedIn = n.plan.kind === "vote" ? n.plan.lockedIn : null;
   const count = headcount(n);
@@ -69,7 +74,7 @@ export function buildNightMessage(n: NightCard, ping?: NightPing | null): { flag
   const card: Component[] = [
     lockedIn?.imageUrl ? withBox(header, lockedIn.name, lockedIn.imageUrl) : { type: TEXT, content: header },
     // The symbols say what each line is, so no headings
-    { type: TEXT, content: [`${icon(e, "date")} <t:${unix}:F>`, `${icon(e, "countdown")} <t:${unix}:R>`, n.location && `${icon(e, "place")} ${escape(n.location)}`].filter(Boolean).join("\n") },
+    { type: TEXT, content: [`${icon(e, "date")} <t:${unix}:F>`, `${icon(e, "countdown")} <t:${unix}:R>`, n.location && `${icon(e, "place")} ${escape(n.location)}`, !n.cancelled && n.repeats && `${icon(e, "repeat")} ${n.repeats}`].filter(Boolean).join("\n") },
     { type: SEPARATOR, divider: true, spacing: 2 },
     // Names in a quote under each answer: going a name to a line; maybe and can't make it run on, being read less
     { type: TEXT, content: goingBlock(`${icon(e, "going")} **Going** · ${seats(n, count)}`, n.going, n.others) },
@@ -77,7 +82,9 @@ export function buildNightMessage(n: NightCard, ping?: NightPing | null): { flag
     ...(n.maybe.length ? [{ type: TEXT, content: `${icon(e, "maybe")} **Maybe** · ${n.maybe.length}\n> ${n.maybe.map(person).join(", ")}` }] : []),
     ...(n.declined.length ? [{ type: TEXT, content: `${icon(e, "declined")} **Can't make it** · ${n.declined.length}\n> ${n.declined.map(person).join(", ")}` }] : []),
     { type: SEPARATOR, divider: true, spacing: 2 },
-    ...planComponents(n.plan, e),
+    // With tables, they're the plan on a night that votes; a bring list still says who's bringing what
+    ...(n.tables?.length && n.plan.kind === "vote" ? [] : planComponents(n.plan, e)),
+    ...(n.tables?.length ? [{ type: TEXT, content: tablesBlock(n.tables, e) }] : []),
   ];
 
   return {
@@ -89,6 +96,12 @@ export function buildNightMessage(n: NightCard, ping?: NightPing | null): { flag
       ...nightRows(n, e).map((components) => ({ type: ACTION_ROW, components })),
     ],
   };
+}
+
+/** Each table on a line in a quote, its time first when they don't all start together */
+function tablesBlock(tables: TableBrief[], e: AppEmoji) {
+  const withTime = showTimes(tables);
+  return `${icon(e, "players")} **Tables** · ${tables.length}\n${tables.map((t) => `> ${escape(tableLine(t, withTime))}`).join("\n")}`;
 }
 
 /** How many are going, out of the seats when there's a limit: "5", "5 of 6 seats", "6 of 6 seats, full" */
@@ -104,7 +117,7 @@ const headcount = (n: NightCard) => n.going.reduce((sum, p) => sum + 1 + (p.gues
  */
 export function buildNightThreadCopy(n: NightCard): { flags: number; components: Component[] } {
   const e = n.emoji ?? {};
-  const tally = n.cancelled ? `${icon(e, "cancelled")} Cancelled` : answerTally(n, e);
+  const tally = n.cancelled ? `${icon(e, "cancelled")} Canceled` : answerTally(n, e);
   return {
     flags: COMPONENTS_V2,
     components: [{ type: TEXT, content: `-# ${tally}` }, ...nightRows(n, e).map((components) => ({ type: ACTION_ROW, components }))],

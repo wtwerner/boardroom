@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Empty, Face, Faces, GameCover, Meeple, PageHeader, Panel, Skeleton, TextLink, formatDate } from "@/components/ui";
-import { topFew } from "@/lib/meeple";
+import { ExternalLink } from "lucide-react";
+import { Empty, Faces, GameCover, Meeple, PageHeader, Panel, Section, Skeleton, TextLink, buttonClass, formatDate } from "@/components/ui";
+import { ShowMore } from "@/components/show-more";
 import { bgaFacts, bgaGameUrl } from "@/lib/bga";
 import { CASUAL_NIGHT, NIGHT_NAMES } from "@/config";
 import { type BgaListing, type OnlineGame, getBgaByBggId, getBgaCasualPlayers, getBgaMembers, getOnlineGames } from "@/lib/queries";
 import { type Candidate, MIN_EVIDENCE, getRecommendations } from "@/lib/recommend";
 import { requireUser } from "@/lib/session";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
-import { describeReason } from "@/lib/taste";
+import { ReasonText } from "@/components/reason-text";
+import { TasteStrip, percent } from "@/components/taste-strip";
 import { BGA_SYNC_KEY, lastSyncedAt } from "@/lib/sync";
 import type { Night, Sentiment } from "@/db/enums";
-import { CollapsibleSection, LoadBgaButton, OnlineToggle } from "./online-controls";
+import { LoadBgaButton, OnlineToggle } from "./online-controls";
 
 export const metadata: Metadata = { title: "Online" };
 
@@ -21,9 +23,9 @@ type Member = Awaited<ReturnType<typeof getBgaMembers>>[number];
 export default function OnlinePage() {
   return (
     <>
-      <PageHeader title="Online">
-        <a href="https://boardgamearena.com" target="_blank" rel="noreferrer" className="text-sm font-medium text-accent underline-offset-4 hover:underline">
-          Board Game Arena
+      <PageHeader title="Online" lede={<p className="text-lg text-slate">The group&apos;s games on Board Game Arena, to play between events</p>}>
+        <a href="https://boardgamearena.com" target="_blank" rel="noreferrer" className={buttonClass("secondary", "py-1.5")}>
+          Open BGA <ExternalLink className="size-3.5" aria-hidden />
         </a>
       </PageHeader>
       <Suspense fallback={<Skeleton className="h-96" />}>
@@ -65,93 +67,83 @@ async function Online() {
   const tryFirst = rest.filter((g) => g.plays === 0 && g.ownerIds.length === 0 && (g.wishlistedBy.length > 0 || g.onBuyList));
   const rowProps = { members, meId: me.id };
 
+  const named = (list: Pick<Member, "id" | "name" | "color" | "bgaUsername" | "bgaPremium">[]) =>
+    list.map((m) => (
+      <div key={m.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-2 text-sm">
+        <Meeple color={m.color} />
+        <span className="font-medium">{m.name}</span>
+        <span className="min-w-0 truncate text-slate">{m.bgaUsername}</span>
+        {m.bgaPremium && <PremiumTag />}
+      </div>
+    ));
+  const missing = members.filter((m) => !m.bgaUsername);
+
   return (
-    <div className="space-y-10">
-      <p className="max-w-[70ch] text-sm text-slate">
-        Our games that are on Board Game Arena, for the ones that rarely make it to the table or deserve another go between events.
-        Turn-based games play a move at a time over days. Tap <em>I&apos;m up for it</em> on any you&apos;d play there.
-      </p>
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
+      <div className="min-w-0 space-y-10">
+        <Section id="keen" title={`Up for it (${keen.length})`} className="scroll-mt-6">
+          {keen.length ? <GameList games={keen} {...rowProps} /> : <Empty>Nobody yet. Tap <em>I&apos;m up for it</em> on a game below.</Empty>}
+        </Section>
 
-      <CollapsibleSection id="names" title="Find each other on BGA">
-        <Panel className="divide-y divide-line">
-          {members
-            .filter((m) => m.bgaUsername)
-            .map((m) => (
-              <div key={m.id} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-3 py-2.5 text-sm">
-                <Meeple color={m.color} />
-                <span className="font-medium">{m.name}</span>
-                <span className="text-slate">{m.bgaUsername}</span>
-                {m.bgaPremium && <span className="rounded-full bg-meeple-yellow/25 px-1.5 py-px text-[0.65rem] font-semibold tracking-wide uppercase">Premium</span>}
-              </div>
-            ))}
-          {members.every((m) => !m.bgaUsername) && <p className="px-3 py-2.5 text-sm text-slate">Nobody has added their BGA name yet.</p>}
-        </Panel>
-        {casualPlayers.length > 0 && (
-          <>
-            <h3 className="mt-4 mb-2 text-xs font-semibold text-slate">{NIGHT_NAMES.casual} players</h3>
-            <Panel className="divide-y divide-line">
-              {casualPlayers.map((m) => (
-                <div key={m.id} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-3 py-2.5 text-sm">
-                  <Meeple color={m.color} />
-                  <span className="font-medium">{m.name}</span>
-                  <span className="text-slate">{m.bgaUsername}</span>
-                  {m.bgaPremium && <span className="rounded-full bg-meeple-yellow/25 px-1.5 py-px text-[0.65rem] font-semibold tracking-wide uppercase">Premium</span>}
-                </div>
-              ))}
-            </Panel>
-          </>
-        )}
-        <p className="mt-2 text-xs text-slate">
-          {members.some((m) => !m.bgaUsername) && <>Not added yet: {members.filter((m) => !m.bgaUsername).map((m) => (m.id === me.id ? "you" : m.name)).join(", ")}. </>}
-          <TextLink href="/settings#bga" className="text-xs">{mine?.bgaUsername ? "Change yours in Settings" : "Add yours in Settings"}</TextLink>
-        </p>
-      </CollapsibleSection>
+        <Section id="replay" title={`Played together, worth another go (${replay.length})`} className="scroll-mt-6" action={<span className="text-xs text-slate">favorites first</span>}>
+          {replay.length ? <GameList games={replay} {...rowProps} /> : <Empty>None of the games played together are on BGA.</Empty>}
+        </Section>
 
-      <CollapsibleSection id="keen" title={`Up for it online (${keen.length})`}>
-        {keen.length ? <GameList games={keen} {...rowProps} /> : <Empty>Nobody&apos;s marked a game yet. Tap <em>I&apos;m up for it</em> on one below.</Empty>}
-      </CollapsibleSection>
+        <Section id="best" title="Best bets on BGA" className="scroll-mt-6" action={<span className="text-xs text-slate">nobody owns or has played them</span>}>
+          <Suspense fallback={<Skeleton className="h-64" />}>
+            {/* Shown elsewhere on the page: the ones people are up for and the ones on a wishlist or the buy list */}
+            <Recommended members={members} meId={me.id} playerId={me.playerId} crowd={crowd} listed={[...keen, ...tryFirst].map((g) => g.id)} />
+          </Suspense>
+        </Section>
 
-      <CollapsibleSection id="replay" title={`Played together, worth another go (${replay.length})`} action={<span className="text-xs text-slate">favorites first</span>}>
-        {replay.length ? <GameList games={replay} {...rowProps} /> : <Empty>None of the games we&apos;ve played are on BGA.</Empty>}
-      </CollapsibleSection>
+        <Section id="unplayed" title={`On the shelf, never played (${unplayed.length})`} className="scroll-mt-6">
+          {unplayed.length ? <GameList games={unplayed} {...rowProps} /> : <Empty>Every shelf game on BGA has been played.</Empty>}
+        </Section>
 
-      <CollapsibleSection id="recommended" title="Recommended on BGA">
-        <p className="mb-3 text-sm text-slate">
-          Games on BGA that nobody owns or has played with the group, scored against everyone&apos;s taste the way{" "}
-          <TextLink href="/about#discover">Discover</TextLink> scores games.
-        </p>
-        <Suspense fallback={<Skeleton className="h-64" />}>
-          {/* Shown elsewhere on the page: the ones people are up for and the ones on a wishlist or the buy list */}
-          <Recommended members={members} meId={me.id} playerId={me.playerId} crowd={crowd} listed={[...keen, ...tryFirst].map((g) => g.id)} />
-        </Suspense>
-      </CollapsibleSection>
+        <Section id="try" title={`Try before you buy (${tryFirst.length})`} className="scroll-mt-6" action={<span className="text-xs text-slate">{member ? "wishlists and the buy list" : "wishlists"}</span>}>
+          {tryFirst.length ? <GameList games={tryFirst} {...rowProps} /> : <Empty>Nothing on the wishlists{member && " or buy list"} is on BGA.</Empty>}
+        </Section>
+      </div>
 
-      <CollapsibleSection id="unplayed" title={`On the shelf, never played (${unplayed.length})`}>
-        {unplayed.length ? <GameList games={unplayed} {...rowProps} /> : <Empty>Every shelf game on BGA has been played.</Empty>}
-      </CollapsibleSection>
-
-      <CollapsibleSection id="try" title={`Try before you buy (${tryFirst.length})`}>
-        <p className="mb-3 text-sm text-slate">
-          {member ? (
+      <aside className="space-y-3 lg:sticky lg:top-6">
+        <Panel>
+          <h2 className="border-b border-line px-3 py-2.5 font-semibold">Find each other on BGA</h2>
+          <div className="divide-y divide-line">
+            {named(members.filter((m) => m.bgaUsername))}
+            {missing.length === members.length && <p className="px-3 py-2.5 text-sm text-slate">Nobody has added their BGA name yet.</p>}
+          </div>
+          {casualPlayers.length > 0 && (
             <>
-              On a wishlist or the <TextLink href="/discover">buy list</TextLink>, and nobody owns it yet.
+              <h3 className="border-y border-line bg-table/60 px-3 py-1.5 text-xs font-semibold text-slate">{NIGHT_NAMES.casual} players</h3>
+              <div className="divide-y divide-line">{named(casualPlayers)}</div>
             </>
-          ) : (
-            "On someone's wishlist, and nobody owns it yet."
           )}
+          <p className="border-t border-line px-3 py-2.5 text-xs text-slate">
+            {missing.length > 0 && missing.length < members.length && <>Not added yet: {missing.map((m) => (m.id === me.id ? "you" : m.name)).join(", ")}. </>}
+            <TextLink href="/settings#bga" className="text-xs">{mine?.bgaUsername ? "Change yours in Settings" : "Add yours in Settings"}</TextLink>
+          </p>
+        </Panel>
+        <p className="px-1 text-xs text-slate">
+          BGA&apos;s game list, refreshed {formatDate(syncedAt.toISOString().slice(0, 10), { month: "short", day: "numeric" })}. Plays on BGA aren&apos;t logged here.
         </p>
-        {tryFirst.length ? <GameList games={tryFirst} {...rowProps} /> : <Empty>Nothing on the wishlists{member && " or buy list"} is on BGA.</Empty>}
-      </CollapsibleSection>
-
-      <p className="text-xs text-slate">
-        From BGA&apos;s game list, refreshed {formatDate(syncedAt.toISOString().slice(0, 10), { month: "short", day: "numeric" })}. Plays on BGA aren&apos;t
-        logged here.
-      </p>
+      </aside>
     </div>
   );
 }
 
-const percent = (p: number) => `${Math.round(p * 100)}%`;
+/** Premium on BGA: only a Premium member can start a table */
+function PremiumTag() {
+  return <span className="rounded-full bg-meeple-yellow/25 px-1.5 py-px text-[0.65rem] font-semibold tracking-wide text-ink uppercase">Premium</span>;
+}
+
+/** "Premium · Sam can host", or "Premium · needs a Premium host" */
+function premiumLine(hosts: string[]) {
+  return (
+    <>
+      <PremiumTag /> {hosts.length ? `${hosts.join(", ")} can host` : "needs a Premium host"}
+    </>
+  );
+}
 
 async function Recommended({ members, meId, playerId, crowd, listed }: { members: Member[]; meId: string; playerId: number | null; crowd: Night; listed: number[] }) {
   const [rec, bga] = await Promise.all([getRecommendations(meId, playerId, { online: true, crowd }), getBgaByBggId()]);
@@ -162,85 +154,89 @@ async function Recommended({ members, meId, playerId, crowd, listed }: { members
   const picks = rec.group.online.filter((c) => !shown.has(c.game.id) && bga.has(c.game.id));
   if (picks.length === 0) return <Empty>BGA&apos;s popular games are still being looked up on BGG, a batch each night. Check back tomorrow.</Empty>;
   return (
-    <Panel className="divide-y divide-line">
-      {picks.map((c) => (
-        <PickRow key={c.game.id} c={c} bga={bga.get(c.game.id)!} members={members} meId={meId} scoredIds={rec.scoredMemberIds} />
+    <ShowMore first={5} listClassName={ROWS}>
+      {picks.map((c, i) => (
+        <li key={c.game.id}>
+          <PickRow c={c} bga={bga.get(c.game.id)!} members={members} meId={meId} scoredIds={rec.scoredMemberIds} first={i === 0} />
+        </li>
       ))}
-    </Panel>
+    </ShowMore>
   );
 }
 
-function PickRow({ c, bga, members, meId, scoredIds }: { c: Candidate; bga: BgaListing; members: Member[]; meId: string; scoredIds: string[] }) {
+function PickRow({ c, bga, members, meId, scoredIds, first }: { c: Candidate; bga: BgaListing; members: Member[]; meId: string; scoredIds: string[]; /** The list's first row says what the line of faces means */ first: boolean }) {
   const g = c.game;
   const name = (id: string) => (id === meId ? "You" : (members.find((m) => m.id === id)?.name ?? "Someone"));
   const hosts = members.filter((m) => m.bgaPremium);
-  // A big crowd shows who it'd suit best, then how many more
-  const fits = topFew(
-    members.filter((m) => scoredIds.includes(m.id)),
-    (m) => c.fits[m.id].chance,
-  );
-  // Why: what the keenest member likes about it, as on Discover
+  const counted = members.filter((m) => scoredIds.includes(m.id));
+  // Why: the keenest person's reasons, as on Discover
   const keenest = scoredIds.map((id) => ({ id, fit: c.fits[id] })).sort((a, b) => b.fit.chance - a.fit.chance)[0];
   const reasons = keenest.fit.reasons
     .filter((r) => r.tone === "good")
     .slice(0, 2)
-    .map((r) => describeReason(r, keenest.id === meId ? null : name(keenest.id)));
+    .map((r) => ({ reason: r, who: keenest.id === meId ? null : name(keenest.id) }));
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
-      <Link href={`/games/${g.id}`} className="flex min-w-0 flex-1 basis-64 items-center gap-2.5">
-        <GameCover src={g.thumbnail} name={g.name} size="md" />
-        <span className="min-w-0 text-sm">
-          <span className="block font-semibold hover:underline">{g.name}</span>
+    <div className="space-y-2 px-3 py-2.5">
+      {/* The cover and name link to the game; its reasons link to the games they name, so the row itself isn't one link */}
+      <div className="flex items-start gap-2.5">
+        <Link href={`/games/${g.id}`} tabIndex={-1} aria-hidden className="shrink-0">
+          <GameCover src={g.thumbnail} name={g.name} size="md" />
+        </Link>
+        <span className="min-w-0 flex-1 text-sm">
+          <Link href={`/games/${g.id}`} className="block font-semibold hover:underline">
+            {g.name}
+          </Link>
           <span className="block text-xs text-slate">
-            {[...bgaFacts(bga), g.weight ? `weight ${g.weight.toFixed(1)}` : null, bga.premium && `Premium (${hosts.length ? `${hosts.map((h) => name(h.id)).join(", ")} can host` : "needs a Premium host"})`]
-              .filter(Boolean)
-              .join(", ")}
+            {[...bgaFacts(bga), g.weight ? `weight ${g.weight.toFixed(1)}` : null].filter(Boolean).join(", ")}
+            {bga.premium && <span className="block">{premiumLine(hosts.map((h) => name(h.id)))}</span>}
           </span>
-          {reasons.length > 0 && <span className="block text-xs text-accent">{reasons.join(", ")}</span>}
+          {reasons.length > 0 && (
+            <span className="block text-xs text-accent">
+              {reasons.map((r, i) => (
+                <span key={i}>
+                  {i > 0 && ", "}
+                  <ReasonText reason={r.reason} who={r.who} nameOf={name} />
+                </span>
+              ))}
+            </span>
+          )}
         </span>
-      </Link>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-right" title="The average of everyone's chances">
+        <span className="shrink-0 text-right" title="Each person's chance it beats the average game they've rated, averaged over everyone">
           <span className="font-display tabular block text-xl leading-none">{percent(c.group.chance)}</span>
-          <span className="block text-[0.7rem] text-slate">{c.group.of > 1 ? "average chance" : "chance of a hit"}</span>
+          <span className="ml-auto block max-w-24 text-[0.7rem] leading-tight text-slate">chance it beats their average</span>
         </span>
-        {scoredIds.length > 1 && (
-          <ul aria-label="Chance for each member" className="flex flex-wrap gap-2 text-xs">
-            {fits.shown.map((m) => (
-              <li key={m.id} className="inline-flex items-center gap-0.5" title={`${m.name}: ${percent(c.fits[m.id].chance)}`}>
-                <Face src={m.image} name={m.name} color={m.color} className="size-4" />
-                <span className="tabular">{percent(c.fits[m.id].chance)}</span>
-              </li>
-            ))}
-            {fits.rest.length > 0 && (
-              <li className="text-slate" title={fits.rest.map((m) => `${m.name}: ${percent(c.fits[m.id].chance)}`).join(", ")}>
-                +{fits.rest.length} more
-              </li>
-            )}
-          </ul>
-        )}
-        <OnlineToggle gameId={g.id} on={false} />
-        <a
-          href={bgaGameUrl(bga.slug)}
-          target="_blank"
-          rel="noreferrer"
-          className="rounded-full border border-line bg-card px-2.5 py-1 text-xs font-medium text-accent hover:border-ink/40"
-        >
-          Play on BGA
-        </a>
+      </div>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 sm:pl-[4.625rem]">
+        {counted.length > 1 ? <TasteStrip people={counted} fits={c.fits} meId={meId} labels={first} className="min-w-40 flex-1 sm:max-w-72" /> : <span />}
+        <span className="flex gap-2">
+          <OnlineToggle gameId={g.id} on={false} />
+          <a
+            href={bgaGameUrl(bga.slug)}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-full border border-line bg-card px-2.5 py-1 text-xs font-medium text-accent hover:border-ink/40"
+          >
+            Play on BGA
+          </a>
+        </span>
       </div>
     </div>
   );
 }
 
+/** Rows in one bordered list */
+const ROWS = "divide-y divide-line rounded-xl border border-line bg-card";
+
 function GameList({ games, members, meId }: { games: OnlineGame[]; members: Member[]; meId: string }) {
   return (
-    <Panel className="divide-y divide-line">
+    <ShowMore first={5} listClassName={ROWS}>
       {games.map((g) => (
-        <GameRow key={g.id} g={g} members={members} meId={meId} />
+        <li key={g.id}>
+          <GameRow g={g} members={members} meId={meId} />
+        </li>
       ))}
-    </Panel>
+    </ShowMore>
   );
 }
 
@@ -263,9 +259,8 @@ function GameRow({ g, members, meId }: { g: OnlineGame; members: Member[]; meId:
         <span className="min-w-0 text-sm">
           <span className="block font-semibold hover:underline">{g.name}</span>
           <span className="block text-xs text-slate">
-            {[...bgaFacts(g.bga), g.bga.premium && `Premium (${hosts.length ? `${names(hosts.map((h) => h.id))} can host` : "needs a Premium host"})`]
-              .filter(Boolean)
-              .join(", ")}
+            {bgaFacts(g.bga).join(", ")}
+            {g.bga.premium && <span className="block">{premiumLine(hosts.map((h) => name(h.id)))}</span>}
           </span>
           {context.length > 0 && <span className="block text-xs text-slate">{context.join(", ")}</span>}
         </span>

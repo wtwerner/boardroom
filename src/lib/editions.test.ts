@@ -8,6 +8,7 @@ type Game = {
   containedIn: number[] | null;
   ownerIds: string[];
   plays: number;
+  nightPlays: { core: number; casual: number };
   lastPlayed: string | null;
   sentiments: { userId: string; sentiment: string }[];
   wantToPlay: string[];
@@ -20,6 +21,7 @@ const game = (id: number, name: string, extra: Partial<Game> = {}): Game => ({
   containedIn: null,
   ownerIds: [],
   plays: 0,
+  nightPlays: { core: 0, casual: 0 },
   lastPlayed: null,
   sentiments: [],
   wantToPlay: [],

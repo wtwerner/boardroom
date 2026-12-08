@@ -127,6 +127,83 @@
       "when": 1794711948633,
       "tag": "0017_plain_shard",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1795576297161,
+      "tag": "0018_nice_harrier",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1795665213978,
+      "tag": "0019_regular_shotgun",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796053569647,
+      "tag": "0020_remove_claude_picks",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796074924821,
+      "tag": "0021_useful_salo",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1796091510805,
+      "tag": "0022_violet_justin_hammer",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1796093163702,
+      "tag": "0023_quick_hitman",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1796160279392,
+      "tag": "0024_deep_the_leader",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1796163026698,
+      "tag": "0025_last_chronomancer",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1796164222503,
+      "tag": "0026_gorgeous_callisto",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1796172045949,
+      "tag": "0027_ambiguous_tattoo",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1796179602368,
+      "tag": "0028_same_marten_broadcloak",
+      "breakpoints": true
     }
   ]
 }

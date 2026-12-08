@@ -22,7 +22,7 @@ export const PRELAUNCH_LIST_URL = `https://boardgamegeek.com/geeklist/${PRELAUNC
 export const NEWEST_IN_FAMILY = 650;
 /** How many games each group on Coming up shows */
 export const UPCOMING_PER_GROUP = 6;
-/** Below this it isn't worth keeping an eye on. Lower than Claude's picks' 60%: without BGG's rating, these sit nearer the middle. */
+/** Below this it isn't worth keeping an eye on. It's low because, without BGG's rating, these sit nearer the middle. */
 export const MIN_UPCOMING_CHANCE = 0.5;
 /** An entry on the list with no date stops counting this long after anyone last touched it */
 const UNDATED_MONTHS = 12;

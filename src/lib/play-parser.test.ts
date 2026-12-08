@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPlayMessage, parseDate, parsePlayMessage } from "./play-parser";
+import { formatPlayMessage, parseDate, parsePlayMessage, readResults, resultsText } from "./play-parser";
 
 const ts = "2026-10-17T02:30:00.000Z"; // Fri Oct 16, 10:30pm in New York
 const tz = "America/New_York";
@@ -59,14 +59,15 @@ describe("parsePlayMessage", () => {
         notes: undefined,
         players: [
           { name: "Sam", discordId: undefined },
-          { name: "Alex", discordId: undefined },
+          { name: "Alex", discordId: undefined, won: true },
           { name: "Jordan", discordId: undefined },
         ],
+        outcome: "won",
       },
     ]);
   });
 
-  it("resolves Discord mentions and ignores winners and scores", () => {
+  it("resolves Discord mentions, reads the winner and ignores scores", () => {
     const [play] = parsePlayMessage({
       timestamp: ts,
       timeZone: tz,
@@ -75,8 +76,9 @@ describe("parsePlayMessage", () => {
     })!;
     expect(play.players).toEqual([
       { name: "Sam", discordId: "111" },
-      { name: "Alex", discordId: undefined },
+      { name: "Alex", discordId: undefined, won: true },
     ]);
+    expect(play.outcome).toBe("won");
   });
 
   it("splits a multi-game night into one play per game", () => {
@@ -229,5 +231,100 @@ describe("formatPlayMessage with several games", () => {
       ["The White Castle", 371942],
       ["Skull", undefined],
     ]);
+  });
+});
+
+describe("who won", () => {
+  const mentions = [
+    { id: "100000000000000001", username: "sam", global_name: "Sam" },
+    { id: "100000000000000002", username: "alexb", global_name: "Alex" },
+  ];
+  const parse = (lines: string[]) => parsePlayMessage({ content: lines.join("\n"), timestamp: ts, timeZone: tz, mentions })!;
+
+  it("marks the players a 🏆 line names, by mention or by name", () => {
+    const [play] = parse(["🤼 <@100000000000000001>, <@100000000000000002>, Jordan", "🎲: Azul", "🏆 Alex, Jordan"]);
+    expect(play.outcome).toBe("won");
+    expect(play.players.filter((p) => p.won).map((p) => p.name)).toEqual(["Alex", "Jordan"]);
+    expect(play.players).toHaveLength(3);
+  });
+
+  it("adds nobody from a winner's line, and says nothing when it names nobody who played", () => {
+    const [play] = parse(["🤼 Sam", "🎲: Azul", "🏆 Casey"]);
+    expect(play.players).toEqual([{ name: "Sam", discordId: "100000000000000001" }]);
+    expect(play.outcome).toBeUndefined();
+    const [free] = parse(["🤼 Sam, Alex", "🎲: Azul", "Winner: Alex by 3 points 🎉"]);
+    expect(free.players.map((p) => p.name)).toEqual(["Sam", "Alex"]);
+    expect(free.outcome).toBeUndefined();
+  });
+
+  it("finds a winner written another way than on the players line", () => {
+    const [byName] = parse(["🤼 <@100000000000000001>, Jordan", "🎲: Azul", "Winner: Sam won by 5"]);
+    expect(byName.players.filter((p) => p.won).map((p) => p.name)).toEqual(["Sam"]);
+    const [byMention] = parse(["🤼 Sam, Jordan", "🎲: Azul", "🏆 <@100000000000000002>"]);
+    expect(byMention.outcome).toBeUndefined();
+    const [both] = parse(["🤼 Alex, Jordan", "🎲: Azul", "🏆 <@100000000000000002>"]);
+    expect(both.players.filter((p) => p.won).map((p) => p.name)).toEqual(["Alex"]);
+  });
+
+  it("reads everyone winning together, and nobody winning, in so many words", () => {
+    for (const line of ["🏆 Everyone won", "🏆 We won", "Winner: all of us"]) {
+      const [play] = parse(["🤼 Sam, Alex", "🎲: The Crew", line]);
+      expect([play.outcome, play.players.every((p) => p.won)]).toEqual(["won", true]);
+    }
+    for (const line of ["Winner: nobody won", "🏆 No one won"]) expect(parse(["🤼 Sam, Alex", "🎲: Azul", line])[0].outcome).toBe("none");
+  });
+
+  it("keeps a winner to their own game when a post lists several", () => {
+    const plays = parse(["🤼 Sam, Alex", "🎲: Catan + Skull", "🏆 Catan: Casey · Skull: Alex"]);
+    expect(plays.map((p) => p.players.map((x) => x.name))).toEqual([
+      ["Sam", "Alex"],
+      ["Sam", "Alex"],
+    ]);
+    expect(plays.map((p) => p.outcome)).toEqual([undefined, "won"]);
+  });
+
+  it("reads a co-op loss and a game nobody won", () => {
+    expect(parse(["🤼 Sam, Alex", "🎲: The Crew", "🏆 Everyone lost"])[0]).toMatchObject({ outcome: "lost" });
+    expect(parse(["🤼 Sam, Alex", "🎲: The Crew", "Winner: we lost"])[0]).toMatchObject({ outcome: "lost" });
+    expect(parse(["🤼 Sam, Alex", "🎲: Azul", "🏆 No winner"])[0]).toMatchObject({ outcome: "none" });
+    expect(parse(["🤼 Sam, Alex", "🎲: Azul", "Who won: nobody"])[0]).toMatchObject({ outcome: "none" });
+  });
+
+  it("gives each of several games its own result, and none to a game it doesn't name", () => {
+    const plays = parse(["🤼 Sam, Alex", "🎲: Catan + Catan: Seafarers + Skull", "🏆 Catan: Seafarers: Sam · Catan: Alex"]);
+    expect(plays.map((p) => [p.gameName, p.outcome, p.players.filter((x) => x.won).map((x) => x.name)])).toEqual([
+      ["Catan", "won", ["Alex"]],
+      ["Catan: Seafarers", "won", ["Sam"]],
+      ["Skull", undefined, []],
+    ]);
+  });
+
+  it("round-trips through formatPlayMessage", () => {
+    const content = formatPlayMessage({
+      games: [
+        { gameName: "Azul", bggId: 230802, result: { outcome: "won", winners: [{ name: "Sam", discordId: "100000000000000001" }, { name: "Riley" }] } },
+        { gameName: "The Crew", result: { outcome: "lost", winners: [] } },
+        { gameName: "Skull" },
+      ],
+      playedOn: "2026-10-16",
+      players: [{ name: "Sam", discordId: "100000000000000001" }, { name: "Alex", discordId: "100000000000000002" }, { name: "Riley" }],
+    });
+    expect(content).toContain("🏆 Azul: <@100000000000000001>, Riley · The Crew: Everyone lost");
+    const plays = parsePlayMessage({ content, timestamp: ts, timeZone: tz, mentions })!;
+    expect(plays.map((p) => [p.outcome, p.players.filter((x) => x.won).map((x) => x.name)])).toEqual([
+      ["won", ["Sam", "Riley"]],
+      ["lost", []],
+      [undefined, []],
+    ]);
+  });
+
+  it("writes nothing when no game has a result", () => {
+    expect(resultsText([{ gameName: "Azul" }, { gameName: "Skull", result: { outcome: "won", winners: [] } }], (p) => p.name)).toBeNull();
+    expect(resultsText([{ gameName: "Azul", result: { outcome: "none", winners: [] } }], (p) => p.name)).toBe("No winner");
+  });
+
+  it("leaves a line it can't place alone", () => {
+    expect(readResults("Sam", ["Azul", "Skull"])).toEqual([null, null]);
+    expect(readResults("  ", ["Azul"])).toEqual([null]);
   });
 });

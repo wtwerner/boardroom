@@ -21,6 +21,28 @@ const play = {
 describe("buildPlayMessage", () => {
   const msg = buildPlayMessage(play);
 
+  it("says who won, and reads back with it", () => {
+    const won = buildPlayMessage({ ...play, games: [{ ...game, result: { outcome: "won", winners: [{ name: "Riley" }] } }] });
+    const text = componentText(won.components);
+    expect(text).toContain("🏆 Riley");
+    expect(componentText(msg.components)).not.toContain("🏆");
+    const [parsed] = parsePlayMessage({ content: text, timestamp: "2026-10-19T02:00:00Z", timeZone: "America/New_York", mentions: [] })!;
+    expect(parsed.outcome).toBe("won");
+    expect(parsed.players.filter((p) => p.won).map((p) => p.name)).toEqual(["Riley"]);
+  });
+
+  it("names each game's result on a card of several, with the bot's own trophy once it's uploaded", () => {
+    const two = buildPlayMessage({
+      ...play,
+      games: [
+        { ...game, result: { outcome: "won", winners: [{ name: "Sam", discordId: "111" }] } },
+        { gameName: "The Crew", result: { outcome: "lost", winners: [] } },
+      ],
+      emoji: { won: "10000000000000020" },
+    });
+    expect(componentText(two.components)).toContain("<:won:10000000000000020> Dune: Imperium – Uprising: <@111> · The Crew: Everyone lost");
+  });
+
   it("is a Components V2 card with box art and link buttons", () => {
     expect(msg.flags).toBe(COMPONENTS_V2);
     const [card, row] = msg.components as { type: number; accent_color?: number; components: { type: number; accessory?: unknown; url?: string }[] }[];

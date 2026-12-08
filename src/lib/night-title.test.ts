@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillTitle, handTitle, retitle, titleGame } from "./night-title";
+import { fillTitle, handTitle, retitle, titleGame, ownName } from "./night-title";
 
 const core = "{date} Game Night — {game}";
 const casual = "{date} Casual Night";
@@ -66,5 +66,25 @@ describe("handTitle", () => {
     expect(handTitle("11/28 Game Night — TBD", core, "2026-11-28")).toBeNull();
     expect(handTitle("11/28 Game Night — Root", core, "2026-11-28")).toBeNull();
     expect(handTitle("11/4 Casual Night", casual, "2026-11-04")).toBeNull();
+  });
+});
+
+describe("ownName", () => {
+  const template = "{date} Game Night — {game}";
+  it("is null for a title the template made, with or without its game", () => {
+    expect(ownName("10/29/26 Game Night — TBD", template, "2026-10-29", "Game night")).toBeNull();
+    expect(ownName("10/29/26 Game Night — Brass", template, "2026-10-29", "Game night")).toBeNull();
+  });
+  it("is null for a title that's only the date and the kind of night", () => {
+    expect(ownName("9/28/25 Game Night", template, "2025-09-28", "Game night")).toBeNull();
+    expect(ownName("Casual night", template, null, "Casual night")).toBeNull();
+  });
+  it("keeps a name given by hand, leaving off the date it starts with", () => {
+    expect(ownName("Brass all-nighter", template, null, "Game night")).toBe("Brass all-nighter");
+    expect(ownName("10/29/26 Halloween special", template, "2026-10-29", "Game night")).toBe("Halloween special");
+    expect(ownName("10/29 — Halloween special", template, "2026-10-29", "Game night")).toBe("Halloween special");
+  });
+  it("keeps a date that isn't the night's own", () => {
+    expect(ownName("11/2 rematch", template, "2026-10-29", "Game night")).toBe("11/2 rematch");
   });
 });

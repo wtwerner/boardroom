@@ -9,6 +9,7 @@
 import type { RsvpStatus } from "@/db/enums";
 import { escape } from "./discord-components";
 import { andList } from "./text";
+import { type TableBrief, showTimes, tableLine } from "./table-text";
 
 const HOUR = 3_600_000;
 /** A night's page turns into what was played this long after it starts */
@@ -56,7 +57,7 @@ const mention = (p: ReminderPerson) => (p.discordId ? `<@${p.discordId}>` : esca
  * (the post says which), then pinging everyone else going or a maybe who's in Discord, under the
  * symbols the post heads those lists with: "✅ Also going: @Riley · ❔ Maybe: @Sam"
  */
-export function reminderMessage(n: { title: string; startsAt: Date; location: string | null; people: ReminderAnswer[]; bringing?: ReminderPerson[] }) {
+export function reminderMessage(n: { title: string; startsAt: Date; location: string | null; people: ReminderAnswer[]; bringing?: ReminderPerson[]; tables?: TableBrief[] }) {
   const unix = Math.floor(n.startsAt.getTime() / 1000);
   const bringers = [...new Map((n.bringing ?? []).map((b) => [b.discordId ?? b.name, b])).values()];
   const bringerIds = new Set(bringers.flatMap((b) => (b.discordId ? [b.discordId] : [])));
@@ -71,6 +72,8 @@ export function reminderMessage(n: { title: string; startsAt: Date; location: st
     [going.length && `✅ ${bringers.length ? "Also going" : "Going"}: ${andList(going.map(mention))}`, maybe.length && `❔ Maybe: ${andList(maybe.map(mention))}`]
       .filter(Boolean)
       .join(" · "),
+    // With tables, where they are, so people know where to sit (or that one needs them)
+    n.tables?.length && `🎲 Tables: ${n.tables.map((t) => escape(tableLine(t, showTimes(n.tables!)))).join(" | ")}`,
   ];
   return {
     body: { content: lines.filter(Boolean).join("\n") },

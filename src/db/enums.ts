@@ -21,6 +21,18 @@ export const MUST_PLAY_LIMIT = 3;
 export const NIGHTS = ["core", "casual"] as const;
 export type Night = (typeof NIGHTS)[number];
 
+/** How an event repeats: the next one's made once it's over (src/lib/repeat.ts) */
+export const REPEATS = ["weekly", "biweekly", "monthly"] as const;
+export type Repeat = (typeof REPEATS)[number];
+
+/**
+ * How a play ended, when the group tracks who won (TRACK_WINS): the players marked `won` won (all
+ * of them, for a co-op game the table beat), everyone lost (a co-op game that beat the table), or
+ * nobody won (a teach game, one left unfinished). Null on a play is not recorded.
+ */
+export const OUTCOMES = ["won", "lost", "none"] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+
 /** Someone's answer for a night. The waitlist is for nights with a seat limit that's full. */
 export const RSVP_STATUSES = ["going", "maybe", "declined", "waitlist"] as const;
 export type RsvpStatus = (typeof RSVP_STATUSES)[number];
@@ -52,3 +64,10 @@ export type Tier = (typeof TIERS)[number];
  */
 export const ACCESS = ["member", "casual", "removed"] as const;
 export type Access = (typeof ACCESS)[number];
+
+/**
+ * A link that stands in for someone being signed in (access_link): an invite to make an account,
+ * one to choose a new password, or one to confirm an email address is theirs.
+ */
+export const LINK_KINDS = ["invite", "password", "email"] as const;
+export type LinkKind = (typeof LINK_KINDS)[number];

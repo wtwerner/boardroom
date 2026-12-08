@@ -4,7 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import clsx from "clsx";
 import { eq } from "drizzle-orm";
-import { NIGHT_NAMES, SITE_NAME } from "@/config";
+import { DISCORD_SIGN_IN, NIGHT_NAMES, SITE_NAME } from "@/config";
 import { db, schema } from "@/db";
 import { Panel, ProgressBar, Section, Skeleton, TextLink, buttonClass } from "@/components/ui";
 import { channelUrl, commandName, eventsChannel, postsNights } from "@/lib/discord";
@@ -54,7 +54,7 @@ async function Welcome() {
   const body: Record<SetupStep["key"], ReactNode> = {
     name: (
       <>
-        <p>It&apos;s what everyone sees on plays, rankings and events. It starts as your Discord name, but most people here go by their first name.</p>
+        <p>It&apos;s what everyone sees on plays, rankings and events.{DISCORD_SIGN_IN && " Signing in with Discord starts it as your Discord name, but most people here go by their first name."}</p>
         {me.playerId && <RenamePlayerForm players={[{ id: me.playerId, name: me.name }]} myPlayerId={me.playerId} label="Your name" />}
       </>
     ),
@@ -67,7 +67,7 @@ async function Welcome() {
     rate: (
       <>
         <p>
-          One tap per game, from {SENTIMENT_LABEL.love.emoji} to {SENTIMENT_LABEL.nope.emoji}, plus <em>Want to play</em> and 🔥{" "}
+          Do you like it? One tap per game, from {SENTIMENT_LABEL.love.emoji} to {SENTIMENT_LABEL.nope.emoji}, plus <em>Want to play</em> and 🔥{" "}
           <em>Must play</em> for the ones you want on the table next.
           {status.played > 0 ? ` ${status.played - status.unratedPlayed} of ${status.played} rated.` : " Nothing's logged with you in it yet, so this fills in after your first game."}
         </p>
@@ -86,19 +86,22 @@ async function Welcome() {
           <Link href="/rankings/rate" className={buttonClass(status.rateDone || fromBgg > 0 ? "secondary" : "primary")}>
             Rate games
           </Link>
+          <Link href="/rankings/rate/quick" className={buttonClass("ghost")}>
+            Quick rate games played elsewhere
+          </Link>
         </div>
       </>
     ),
     rank: (
       <>
         <p>
-          Put the games you&apos;ve played in order, best first. Each one takes a few quick &ldquo;this or that?&rdquo; questions; drag to adjust.{" "}
-          {TIER_LABEL.heavy} and {inSentence(TIER_LABEL.light)} are ranked separately, so there&apos;s a list for each.
+          Which do you like more? A few quick &ldquo;this or that?&rdquo; questions place each game you&apos;ve played; drag to adjust.{" "}
+          {TIER_LABEL.heavy} and {inSentence(TIER_LABEL.light)} each have a list.
         </p>
         {status.lists.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {status.lists.map((l) => (
-              <Link key={l.tier} href={tierHref("/rankings", l.tier)} className={buttonClass(l.done ? "secondary" : "primary", "gap-2")}>
+              <Link key={l.tier} href={tierHref("/rankings/mine", l.tier)} className={buttonClass(l.done ? "secondary" : "primary", "gap-2")}>
                 {l.done && <Check className="size-4" strokeWidth={3} aria-hidden />}
                 Rank {inSentence(TIER_LABEL[l.tier])}
                 <span className="tabular text-xs font-normal opacity-80">
@@ -132,7 +135,7 @@ async function Welcome() {
           <a href="https://boardgamearena.com" target="_blank" rel="noreferrer" className="text-accent underline-offset-4 hover:underline">
             Board Game Arena
           </a>{" "}
-          (BGA) is a different site, for playing online between game nights. If you play there, add the name you play under so the others can find
+          (BGA) is a different site, for playing online between events. If you play there, add the name you play under so the others can find
           you on the <TextLink href="/online">Online</TextLink> page.
         </p>
         <BgaForm username={profile?.bga ?? null} premium={profile?.premium ?? false} />
@@ -143,7 +146,8 @@ async function Welcome() {
   return (
     <div className="max-w-2xl space-y-10">
       <header>
-        <h1 className="font-display text-3xl sm:text-4xl">{progress.complete ? `You're set up, ${me.name}` : `Welcome, ${me.name}`}</h1>
+        <h1 className="font-display text-3xl sm:text-4xl">{/* Someone new with nothing to rate yet has nothing left to do, but hasn't set anything up either */}
+          {progress.complete && status.played > 0 ? `You're set up, ${me.name}` : `Welcome, ${me.name}`}</h1>
         <p className="mt-2 text-slate">
           {limited
             ? `${SITE_NAME} is where the ${casual} gets planned: who's coming, who's bringing what, and the games people like best. A few minutes here help pick games you'll enjoy.`
@@ -189,22 +193,22 @@ async function Welcome() {
                   in Discord, with a thread.{" "}
                   {limited ? (
                     <>
-                      Tap <strong>Going</strong> on a post, or answer on <TextLink href="/plan">Plan</TextLink>.
+                      Tap <strong>Going</strong> on a post, or answer on <TextLink href="/events">Events</TextLink>.
                     </>
                   ) : (
                     <>
-                      Tap <strong>Going</strong> on a post (or answer on <TextLink href="/plan">Plan</TextLink>), and make one with{" "}
+                      Tap <strong>Going</strong> on a post (or answer on <TextLink href="/events">Events</TextLink>), and make one with{" "}
                       <code className="text-xs">/{commandName()} new</code>.
                     </>
                   )}
                 </>
               ) : limited ? (
                 <>
-                  They&apos;re on <TextLink href="/plan">Plan</TextLink>: say whether you&apos;re going, and what you&apos;ll bring.
+                  They&apos;re on <TextLink href="/events">Events</TextLink>: say whether you&apos;re going, and what you&apos;ll bring.
                 </>
               ) : (
                 <>
-                  They&apos;re on <TextLink href="/plan">Plan</TextLink>: say whether you&apos;re going, and help pick what to play.
+                  They&apos;re on <TextLink href="/events">Events</TextLink>: say whether you&apos;re going, and help pick what to play.
                 </>
               )}
             </p>

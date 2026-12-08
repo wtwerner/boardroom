@@ -15,6 +15,8 @@ export type CalendarEvent = {
   location: string | null;
   /** Where to plan it: shown in the event's notes */
   url: string | null;
+  /** Lines for its notes before the link, like the table someone's at */
+  details?: string[];
   cancelled: boolean;
   updatedAt: Date;
 };
@@ -45,8 +47,8 @@ function fold(line: string) {
   return out.join("\r\n");
 }
 
-/** Where it says to go to plan the night, in its notes */
-const notes = (e: CalendarEvent) => (e.url ? `Plan it: ${e.url}` : null);
+/** Its notes: anything about it (the tables), then where to go to plan it */
+const notes = (e: CalendarEvent) => [...(e.details ?? []), e.url && `Plan it: ${e.url}`].filter(Boolean).join("\n") || null;
 
 function eventLines(e: CalendarEvent, host: string) {
   const description = notes(e);
@@ -124,8 +126,8 @@ export function readNightKey(key: string, secret: string): number | null {
 /** Looks like a feed's secret: 24 random bytes, base64url. Whether it's anyone's is for the feed to say. */
 export const isFeedToken = (s: unknown): s is string => typeof s === "string" && /^[\w-]{32}$/.test(s);
 
-/** Where someone came to the sync page from: Plan, or a night's calendar page by its key */
-export const isSyncOrigin = (s: unknown): s is string => typeof s === "string" && /^(plan|\d{1,15}-[\w-]{22})$/.test(s);
+/** Where someone came to the sync page from: Events, or a night's calendar page by its key */
+export const isSyncOrigin = (s: unknown): s is string => typeof s === "string" && /^(events|\d{1,15}-[\w-]{22})$/.test(s);
 
 export type CalendarDevice = "apple" | "android" | "other";
 

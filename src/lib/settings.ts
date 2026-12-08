@@ -74,16 +74,23 @@ const SETTINGS = {
   casualNightTitle: { schema: optionalText(80), env: "CASUAL_NIGHT_TITLE" },
   // Newer than the settings page: off until an admin turns it on
   casualSignIn: { schema: flag, env: () => null },
+  // On for a group that starts without Discord, so adding Discord later doesn't lock anyone out
+  passwordSignIn: { schema: flag, env: (e: Env) => !e.DISCORD_CLIENT_ID?.trim() },
+  // Newer than the settings page, so there's no environment variable to fall back to
+  groupInvitePeople: { schema: number(1, 500, 30, "int"), env: () => null },
+  groupInviteDays: { schema: number(1, 90, 7, "int"), env: () => null },
   heavyWeight: { schema: number(1, 5, 2.75), env: "HEAVY_GAME_WEIGHT" },
   // Newer than the settings page: off until an admin turns it on
   showBggRatings: { schema: flag, env: () => null },
   reminderHours: { schema: number(0, 72, 3, "int"), env: "NIGHT_REMINDER_HOURS" },
   // Newer than the settings page, so there's no environment variable to fall back to
   nightHours: { schema: number(0.5, 24, 3), env: () => null },
+  // Newer than the settings page: off until an admin turns it on
+  tables: { schema: flag, env: () => null },
   coreMinPeople: { schema: number(1, 50, 2, "int"), env: () => null },
   casualMinPeople: { schema: number(1, 50, 3, "int"), env: () => null },
-  claude: { schema: flag, env: "CLAUDE" },
-  claudeIdeasPerDay: { schema: number(1, 50, 5, "int"), env: "CLAUDE_IDEAS_PER_DAY" },
+  // Newer than the settings page: off until an admin turns it on
+  trackWins: { schema: flag, env: () => null },
   playsChannel: { schema: discordId("channel"), env: "DISCORD_PLAYS_CHANNEL_ID" },
   casualChannel: { schema: discordId("channel"), env: "DISCORD_CASUAL_CHANNEL_ID" },
   coreEventsChannel: { schema: discordId("channel"), env: "DISCORD_CORE_EVENTS_CHANNEL_ID" },

@@ -86,7 +86,7 @@ export async function getHeadlineStats() {
   };
   const [[all], [thisYear]] = await Promise.all([
     db.select({ ...counts, games: countDistinct(play.gameName) }).from(play),
-    db.select(counts).from(play).where(sql`substr(${play.playedOn}, 1, 4) = ${year}`),
+    db.select({ ...counts, games: countDistinct(play.gameName) }).from(play).where(sql`substr(${play.playedOn}, 1, 4) = ${year}`),
   ]);
   return { all, thisYear, year };
 }
@@ -108,6 +108,7 @@ export async function getPlays(opts: { limit?: number; offset?: number; gameId?:
       night: play.night,
       needsReview: play.needsReview,
       createdBy: play.createdBy,
+      outcome: play.outcome,
       thumbnail: game.thumbnail,
       image: game.image,
       title: game.name,
@@ -133,6 +134,7 @@ export async function getPlays(opts: { limit?: number; offset?: number; gameId?:
           playerId: player.id,
           name: player.name,
           color: player.color,
+          won: playPlayer.won,
         })
         .from(playPlayer)
         .innerJoin(player, eq(player.id, playPlayer.playerId))
@@ -217,6 +219,53 @@ export async function getPlaysByMonth() {
   });
 }
 
+/**
+ * Every play on these kinds of night, oldest first, as Stats counts them, with the games and the
+ * players they name. An unmatched play counts as its own game, by the name it was logged under.
+ */
+export async function getStatPlays(nights: Night[]) {
+  const [rows, seats, people] = await Promise.all([
+    db
+      .select({
+        id: play.id,
+        date: play.playedOn,
+        night: play.night,
+        gameId: play.gameId,
+        gameName: play.gameName,
+        name: game.name,
+        thumbnail: game.thumbnail,
+        image: game.image,
+        weight: game.weight,
+        tier: game.tier,
+        outcome: play.outcome,
+      })
+      .from(play)
+      .leftJoin(game, eq(game.id, play.gameId))
+      .where(inArray(play.night, nights))
+      .orderBy(play.playedOn, play.id),
+    db
+      .select({ playId: playPlayer.playId, playerId: playPlayer.playerId, won: playPlayer.won })
+      .from(playPlayer)
+      .innerJoin(play, eq(play.id, playPlayer.playId))
+      .where(inArray(play.night, nights)),
+    db.select({ id: player.id, name: player.name, color: player.color, userId: player.userId }).from(player),
+  ]);
+  const seated = new Map<number, number[]>();
+  const won = new Map<number, number[]>();
+  for (const s of seats) {
+    seated.set(s.playId, [...(seated.get(s.playId) ?? []), s.playerId]);
+    if (s.won) won.set(s.playId, [...(won.get(s.playId) ?? []), s.playerId]);
+  }
+  const games = new Map<string, { id: number | null; name: string; thumbnail: string | null; image: string | null; weight: number | null }>();
+  const plays = rows.map((r) => {
+    const key = r.gameId ? String(r.gameId) : `?${r.gameName.trim().toLowerCase()}`;
+    if (!games.has(key)) games.set(key, { id: r.gameId, name: r.name ?? r.gameName, thumbnail: r.thumbnail, image: r.image, weight: r.weight });
+    const heavy = r.gameId !== null && gameTier({ weight: r.weight, tier: r.tier }) === "heavy";
+    return { date: r.date, night: r.night, game: key, weight: r.weight, heavy, players: seated.get(r.id) ?? [], outcome: r.outcome, winners: won.get(r.id) ?? [] };
+  });
+  return { plays, games, players: new Map(people.map((p) => [p.id, p])) };
+}
+
 // ---------------------------------------------------------------------------
 // Shelf
 // ---------------------------------------------------------------------------
@@ -251,6 +300,7 @@ export async function getShelf(opts: { night?: Night; everyone?: boolean } = {})
       weight: game.weight,
       tier: game.tier,
       bggRating: game.bggRating,
+      categories: game.categories,
       mechanics: game.mechanics,
       implementations: game.implementations,
       containedIn: game.containedIn,
@@ -274,7 +324,7 @@ export async function getShelf(opts: { night?: Night; everyone?: boolean } = {})
       .from(collectionItem)
       .where(and(eq(collectionItem.own, true), inCrowd(collectionItem.userId, crowd))),
     db
-      .select({ gameId: play.gameId, plays: count(), lastPlayed: max(play.playedOn) })
+      .select({ gameId: play.gameId, plays: count(), core: count(on("core")), casual: count(on("casual")), lastPlayed: max(play.playedOn) })
       .from(play)
       .where(and(isNotNull(play.gameId), opts.night ? eq(play.night, opts.night) : undefined))
       .groupBy(play.gameId),
@@ -292,6 +342,7 @@ export async function getShelf(opts: { night?: Night; everyone?: boolean } = {})
     ...g,
     ownerIds: owners.filter((o) => o.gameId === g.id).map((o) => o.userId),
     plays: playMap.get(g.id)?.plays ?? 0,
+    nightPlays: { core: playMap.get(g.id)?.core ?? 0, casual: playMap.get(g.id)?.casual ?? 0 },
     lastPlayed: playMap.get(g.id)?.lastPlayed ?? null,
     // Each with their own BGG rating of it, for groups that show them
     sentiments: opinions
@@ -322,6 +373,15 @@ export async function getNightPeople(night: Night) {
 export async function getWholeShelf() {
   const [games, people, regulars] = await Promise.all([getShelf({ everyone: true }), getMembers("casual"), getNightPeople("casual")]);
   return { games, people, regulars: regulars.map((p) => p.id) };
+}
+
+/** Someone's saved searches of the Shelf, by name */
+export async function getSavedFilters(userId: string) {
+  return db
+    .select({ id: schema.savedFilter.id, name: schema.savedFilter.name, query: schema.savedFilter.query })
+    .from(schema.savedFilter)
+    .where(eq(schema.savedFilter.userId, userId))
+    .orderBy(schema.savedFilter.name);
 }
 
 export async function getWantToPlay(limit = 6) {
@@ -498,6 +558,24 @@ export async function getPlayedBy() {
   const byGame = new Map<number, string[]>();
   for (const r of rows) byGame.set(r.gameId!, [...(byGame.get(r.gameId!) ?? []), r.userId!]);
   return byGame;
+}
+
+/** How many times each player has played each of these games with the group, by game and then player */
+export async function getPlayCounts(gameIds: number[]) {
+  const out = new Map<number, Map<number, number>>();
+  if (gameIds.length === 0) return out;
+  const rows = await db
+    .select({ gameId: play.gameId, playerId: playPlayer.playerId, plays: count() })
+    .from(playPlayer)
+    .innerJoin(play, eq(play.id, playPlayer.playId))
+    .where(inArray(play.gameId, gameIds))
+    .groupBy(play.gameId, playPlayer.playerId);
+  for (const r of rows) {
+    if (r.gameId === null) continue;
+    if (!out.has(r.gameId)) out.set(r.gameId, new Map());
+    out.get(r.gameId)!.set(r.playerId, r.plays);
+  }
+  return out;
 }
 
 /** Every game someone has rated on BGG, by id: what their collection sync brought in */
@@ -737,9 +815,6 @@ export async function getSuggestions(userId: string) {
         year: schema.suggestion.year,
         thumbnail: schema.suggestion.thumbnail,
         reason: schema.suggestion.reason,
-        source: schema.suggestion.source,
-        forUserId: schema.suggestion.forUserId,
-        night: schema.suggestion.night,
         addedBy: user.name,
         createdAt: schema.suggestion.createdAt,
         score: sql<number>`coalesce(sum(${schema.suggestionVote.value}), 0)`,
@@ -748,7 +823,8 @@ export async function getSuggestions(userId: string) {
       .from(schema.suggestion)
       .leftJoin(schema.suggestionVote, eq(schema.suggestionVote.suggestionId, schema.suggestion.id))
       .leftJoin(user, eq(user.id, schema.suggestion.addedBy))
-      .where(eq(schema.suggestion.dismissed, false))
+      // Members' ideas only: anything else is left from an old deploy
+      .where(and(eq(schema.suggestion.dismissed, false), eq(schema.suggestion.source, "member")))
       .groupBy(schema.suggestion.id)
       .orderBy(desc(sql`coalesce(sum(${schema.suggestionVote.value}), 0)`), desc(schema.suggestion.createdAt)),
     db.select({ id: collectionItem.gameId }).from(collectionItem).where(and(eq(collectionItem.own, true), inCrowd(collectionItem.userId))),
@@ -984,12 +1060,12 @@ export async function getOnlineGames(night: Night = "core") {
       .groupBy(play.gameId),
     db.select({ gameId: opinion.gameId, userId: opinion.userId, sentiment: opinion.sentiment, playOnline: opinion.playOnline }).from(opinion).where(inCrowd(opinion.userId, night)),
     db.select({ gameId: collectionItem.gameId, userId: collectionItem.userId }).from(collectionItem).where(and(eq(collectionItem.wishlist, true), inCrowd(collectionItem.userId, night))),
-    // "Want it" votes put a game on the buy list; Claude's ideas nobody has voted for don't count
+    // "Want it" votes put a game on the buy list
     casual ? [] : db
       .select({ gameId: schema.suggestion.bggId })
       .from(schema.suggestion)
       .innerJoin(schema.suggestionVote, eq(schema.suggestionVote.suggestionId, schema.suggestion.id))
-      .where(and(eq(schema.suggestion.dismissed, false), isNotNull(schema.suggestion.bggId)))
+      .where(and(eq(schema.suggestion.dismissed, false), eq(schema.suggestion.source, "member"), isNotNull(schema.suggestion.bggId)))
       .groupBy(schema.suggestion.id)
       .having(sql`sum(${schema.suggestionVote.value}) > 0`),
   ]);
@@ -1034,8 +1110,9 @@ export async function getOnlineGames(night: Night = "core") {
 /**
  * Everyone with an account, for admins deciding who's a member: their access, whether they're an
  * admin, the nights of each kind they've come to in the last year (CROWD_DAYS) and the last one,
- * how many games they've rated, and when they were last on the site. Also the casual night's
- * regulars without an account, who could sign in once they're in the Discord server.
+ * how many games they've rated, and when they were last on the site. Also the nights of every
+ * player without an account (to match to people in the Discord server who haven't signed in), and
+ * the casual night's regulars among them.
  */
 export async function getAccessOverview() {
   const since = crowdSince(localDate(new Date()));
@@ -1077,6 +1154,7 @@ export async function getAccessOverview() {
   const came = new Map(attendance.map((a) => [a.playerId, a]));
   const ratedBy = new Map(rated.map((r) => [r.userId, r.n]));
   const lastSeen = new Map(seen.map((s) => [s.userId, s.last]));
+  const withoutAccount = attendance.filter((a) => !a.userId);
   return {
     accounts: accounts.map((a) => {
       const nights = a.playerId ? came.get(a.playerId) : undefined;
@@ -1090,8 +1168,32 @@ export async function getAccessOverview() {
       };
     }),
     // Twice or more in the last year: one-off guests aren't worth listing
-    regulars: attendance.filter((a) => !a.userId && a.casual >= 2).sort((a, b) => b.casual - a.casual || a.name.localeCompare(b.name)),
+    withoutAccount,
+    regulars: withoutAccount.filter((a) => a.casual >= 2).sort((a, b) => b.casual - a.casual || a.name.localeCompare(b.name)),
   };
 }
 
 export type AccessOverview = Awaited<ReturnType<typeof getAccessOverview>>;
+
+/**
+ * The group's games that their BGG weight puts in a ranking list (owned by a member, or played,
+ * and not moved to a list by hand), for Group settings to show where the heavy line falls.
+ * Unweighed ones have a null weight, and rank with the light games.
+ */
+export async function getWeighedGames() {
+  const rows = await db
+    .select({ name: game.name, weight: game.weight })
+    .from(game)
+    .where(
+      and(
+        isNull(game.tier),
+        or(
+          inArray(game.id, db.select({ id: collectionItem.gameId }).from(collectionItem).where(and(eq(collectionItem.own, true), inCrowd(collectionItem.userId)))),
+          inArray(game.id, db.select({ id: play.gameId }).from(play).where(isNotNull(play.gameId))),
+        ),
+      ),
+    );
+  // BGG gives 0 to a game nobody has weighed yet. Editions of one game share its name: count it once
+  const byName = new Map(rows.map((r) => [r.name, { name: r.name, weight: r.weight || null }]));
+  return [...byName.values()];
+}

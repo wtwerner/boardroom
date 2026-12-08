@@ -3,27 +3,13 @@ import clsx from "clsx";
 import { TIERS, type Night, type Tier } from "@/db/enums";
 import { TIER_LABEL } from "@/lib/tier";
 
-/** Rating every game and ranking a top 10 are the two halves of "what do you think?". */
-export function RankingTabs({ current }: { current: "rank" | "rate" }) {
-  const tab = (active: boolean) =>
-    clsx(
-      "rounded-md px-3 py-1.5 text-sm font-medium",
-      active ? "bg-card text-ink shadow-token" : "text-slate hover:text-ink",
-    );
-  return (
-    <nav aria-label="Rankings views" className="flex gap-1 rounded-lg border border-line bg-table p-1">
-      <Link href="/rankings/rate" aria-current={current === "rate" ? "page" : undefined} className={tab(current === "rate")}>
-        Rate games
-      </Link>
-      <Link href="/rankings" aria-current={current === "rank" ? "page" : undefined} className={tab(current === "rank")}>
-        Rank games
-      </Link>
-    </nav>
-  );
-}
-
 /** Reads `?tier=` from search params: the heavy games unless it says casual. */
 export const tierParam = (value: string | string[] | undefined): Tier => (value === "light" ? "light" : "heavy");
+
+/** The group's lists for a kind of night, scrolled to one weight's */
+export function rankingsHref(tier: Tier, night?: Night) {
+  return `/rankings${night === "casual" ? "?night=casual" : ""}#${tier}`;
+}
 
 /** A page in one tier, and on Rankings, one night's group list (the core group's unless it says casual) */
 export function tierHref(path: string, tier: Tier, night?: Night) {
@@ -41,7 +27,7 @@ export function TierSwitch({ current, path, waiting, night }: { current: Tier; p
         <Link key={t} href={tierHref(path, t, night)} aria-current={current === t ? "page" : undefined} className={tab(current === t)}>
           {TIER_LABEL[t]}
           {!!waiting?.[t] && (
-            <span className="tabular rounded-full bg-meeple-yellow px-1.5 text-[0.7rem] font-semibold text-ink">
+            <span className="tabular rounded-full bg-meeple-yellow px-1.5 text-xs font-semibold text-ink">
               {waiting[t]}
               <span className="sr-only"> new</span>
             </span>

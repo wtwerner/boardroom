@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { type ComponentType, Suspense, cache } from "react";
 import { DEMO, NIGHT_NAMES, SITE_NAME } from "@/config";
-import { MoreMenu, type NavBadges, SideNav, TabBar } from "@/components/nav";
+import { type NavBadges, SideNav, TabBar } from "@/components/nav";
 import { type SetupGlance, SetupCard, SetupStrip } from "@/components/setup-tracker";
 import { previewCasual } from "@/app/actions";
 import { inSentence } from "@/lib/text";
@@ -41,12 +41,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <Meeple color="yellow" className="size-6" />
           <span className="font-display text-lg">{SITE_NAME}</span>
         </Link>
-        <div className="flex items-center gap-1">
-          <MoreMenu />
-          <Suspense fallback={<span className="size-9" />}>
-            <HeaderAvatar />
-          </Suspense>
-        </div>
+        <Suspense fallback={<span className="size-9" />}>
+          <HeaderAvatar />
+        </Suspense>
       </header>
       <Suspense fallback={null}>
         <Setup view={SetupStrip} />

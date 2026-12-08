@@ -33,6 +33,26 @@ describe("buildNightMessage", () => {
     expect(text).toContain("📅 <t:1793318400:F>\n⏳ <t:1793318400:R>\n📍 Sam's place");
   });
 
+  it("lists its tables in place of the game voted on", () => {
+    const tables = [
+      { time: "13:00", game: "Brass: Birmingham", hostName: "Alex", seated: 2, seats: 4, needed: 0 },
+      { time: "16:00", game: null, hostName: null, seated: 1, seats: null, needed: 0 },
+    ];
+    const text = componentText(buildNightMessage({ ...base, plan: { kind: "vote", lockedIn: null, proposals: [{ name: "Dune: Imperium", votes: 2 }] }, tables }).components);
+    expect(text).toContain("🤼 **Tables** · 2\n> 1pm · Brass: Birmingham · hosted by Alex · 2 of 4\n> 4pm · Game to decide · 1 sitting");
+    expect(text).not.toContain("Dune: Imperium");
+    // A bring list stays, with the tables after it
+    const casual = componentText(buildNightMessage({ ...base, kind: "casual", plan: { kind: "bring", games: [{ name: "Azul", bringer: { name: "Sam" } }] }, tables }).components);
+    expect(casual).toContain("Azul");
+    expect(casual).toContain("**Tables** · 2");
+    expect(componentText(buildNightMessage(base).components)).not.toContain("Tables");
+  });
+
+  it("says how it repeats, under where", () => {
+    expect(componentText(buildNightMessage({ ...base, repeats: "Every week" }).components)).toContain("📍 Sam's place\n🔁 Every week");
+    expect(componentText(buildNightMessage({ ...base, repeats: "Every week", cancelled: true }).components)).not.toContain("🔁");
+  });
+
   it("lists who's coming in a quote, with mentions, guests and others counted by hand", () => {
     const text = componentText(buildNightMessage({ ...base, others: 2, capacity: 6 }).components);
     expect(text).toContain("✅ **Going** · 5 of 6 seats\n> <@10000000000000001> +1\n> Riley\n> -# and 2 others");
@@ -149,7 +169,7 @@ describe("buildNightMessage", () => {
 
   it("marks a cancelled night and takes its buttons away", () => {
     const m = buildNightMessage({ ...base, cancelled: true });
-    expect(componentText(m.components)).toContain("## ~~Thursday heavy~~\n🚫 **Cancelled**");
+    expect(componentText(m.components)).toContain("## ~~Thursday heavy~~\n🚫 **Canceled**");
     expect(buttons(m)).toEqual([]);
   });
 
@@ -184,7 +204,7 @@ describe("buildNightThreadCopy", () => {
 
   it("says a cancelled night is, with nothing to press", () => {
     const copy = buildNightThreadCopy({ ...base, cancelled: true });
-    expect(componentText(copy.components)).toBe("-# 🚫 Cancelled");
+    expect(componentText(copy.components)).toBe("-# 🚫 Canceled");
     expect(rows(copy)).toEqual([]);
   });
 });

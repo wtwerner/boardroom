@@ -9,7 +9,7 @@ import { SITE_NAME, TIME_ZONE } from "@/config";
 import { Panel, Skeleton, buttonClass } from "@/components/ui";
 import { auth } from "@/lib/auth";
 import { deviceFrom, googleCalendarUrl, isFeedToken, outlookCalendarUrl } from "@/lib/calendar";
-import { calendarEvent, nightFromKey, nightIsOver } from "@/lib/calendar-store";
+import { calendarEvent, nightFromKey, nightIsOver, withTables } from "@/lib/calendar-store";
 import { discordAppUrl } from "@/lib/discord-components";
 import { nightWhen } from "@/lib/nights";
 import { loadSettings } from "@/lib/settings-store";
@@ -42,9 +42,9 @@ async function AddToCalendar({ params, searchParams }: Pick<PageProps<"/calendar
 
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
-  const event = calendarEvent(night);
+  const event = await withTables(calendarEvent(night));
   const when = nightWhen(event.startsAt.toISOString(), TIME_ZONE);
-  const closed = night.findingDate ? "This event doesn't have a date yet. Come back once it's set." : night.cancelled ? "This event was cancelled." : nightIsOver(night) ? "This event is over." : null;
+  const closed = night.findingDate ? "This event doesn't have a date yet. Come back once it's set." : night.cancelled ? "This event was canceled." : nightIsOver(night) ? "This event is over." : null;
   const device = deviceFrom(requestHeaders.get("user-agent"));
   // Signed out usually means Discord's own browser, which has no site session. Most of a casual
   // night's people have no account, so the site would only stop them at sign-in.
@@ -78,7 +78,7 @@ async function AddToCalendar({ params, searchParams }: Pick<PageProps<"/calendar
       <Panel className="space-y-3 p-4">
         <div>
           <h2 className="font-semibold">All your events</h2>
-          <p className="text-sm text-slate">Every event you say Going or Maybe to, kept up to date when they move or get cancelled.</p>
+          <p className="text-sm text-slate">Every event you say Going or Maybe to, kept up to date when they move or get canceled.</p>
         </div>
         {session ? (
           <form action={openCalendarSync}>

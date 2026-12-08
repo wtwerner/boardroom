@@ -1,9 +1,11 @@
 import "server-only";
-import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { NIGHT_TITLES, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
-import type { Night, RsvpStatus } from "@/db/enums";
-import { retitle } from "./night-title";
+import type { Night, Repeat, RsvpStatus } from "@/db/enums";
+import { fillTitle, retitle, titleGame } from "./night-title";
+import { type RepeatChanges, type RepeatRule, changesAfter, legacyOf, ruleOf, slotsAfter } from "./repeat";
+import { zonedToUtc } from "./nights";
 import { matchByName } from "./players";
 import { getKnownPlayers, nightGraceMs } from "./events";
 import { fillSeats, nextAnswer } from "./rsvp";
@@ -28,6 +30,13 @@ export type NightFields = {
   location: string | null;
   /** Seats; null for no limit */
   capacity?: number | null;
+  /** It repeats; null when it doesn't. The older kind, kept in step with the rule */
+  repeat?: Repeat | null;
+  repeatRule?: RepeatRule | null;
+  /** Its place in its series when it isn't on it, its number in it, and the series' changes ahead */
+  slotDate?: string | null;
+  repeatIndex?: number | null;
+  repeatChanges?: RepeatChanges | null;
 };
 
 const dateOf = (at: Date) => at.toLocaleDateString("en-CA", { timeZone: TIME_ZONE });
@@ -36,12 +45,66 @@ const dateOf = (at: Date) => at.toLocaleDateString("en-CA", { timeZone: TIME_ZON
  * A new night. Whoever made it answers on its post like everyone else: making a night for the
  * group doesn't always mean going. Its post goes up after (night-post.ts).
  */
-export async function createNight(fields: NightFields, createdBy: string) {
+export async function createNight(fields: NightFields, createdBy: string | null) {
   const [row] = await db
     .insert(schema.gameNight)
     .values({ ...fields, location: fields.location || null, date: dateOf(fields.startsAt), createdBy })
     .returning();
   return row;
+}
+
+const timeOf = (at: Date) => at.toLocaleTimeString("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** A series' skips and moves, without the ones up to `slot`, which are done with */
+
+/**
+ * The next of each repeating event that's over (ended, or past its grace), canceled or not, so a
+ * week off doesn't stop it. It follows the series, not this event: from this one's place in it
+ * (where it would have been before it was moved), by its rule, past the dates someone skipped, on
+ * the date and time someone moved it to, and not once the series has ended. Same kind, place and
+ * seats. A name the group's template made follows the new date; one typed in stays. An event
+ * already on that date (someone made it by hand) carries the series on instead, so there are never
+ * two. Each is claimed before it's made, so two ticks at once make one. Returns the events made, for
+ * their posts and emails.
+ */
+export async function makeNextEvents(now = new Date()) {
+  const n = schema.gameNight;
+  const due = await db
+    .select()
+    .from(n)
+    .where(and(or(isNotNull(n.repeatRule), isNotNull(n.repeat)), isNull(n.nextId), eq(n.findingDate, false), or(isNotNull(n.endedAt), lt(n.startsAt, new Date(now.getTime() - nightGraceMs())))));
+  const made: { id: number; createdBy: string | null }[] = [];
+  for (const row of due) {
+    // Claimed first; one whose series has ended keeps the claim, so it's never looked at again
+    const [claimed] = await db.update(n).set({ nextId: -1 }).where(and(eq(n.id, row.id), isNull(n.nextId))).returning({ id: n.id });
+    const rule = ruleOf(row);
+    if (!claimed || !rule) continue;
+    const slot = row.slotDate ?? dateOf(row.startsAt);
+    // The first one still to come that wasn't skipped (more than one, if the tick was down a while)
+    const next = slotsAfter(rule, { slot, index: row.repeatIndex ?? 1, time: timeOf(row.startsAt) }, row.repeatChanges ?? {}, { max: 1000 }).find(
+      (s) => !s.skipped && zonedToUtc(s.date, s.time, TIME_ZONE).getTime() >= now.getTime(),
+    );
+    if (!next) continue;
+    // A moved one keeps the series' time for the ones after it
+    const seriesRule = next.moved && !rule.time ? { ...rule, time: timeOf(row.startsAt) } : rule;
+    const series = { repeatRule: seriesRule, repeat: legacyOf(rule, next.slot), repeatIndex: next.index, slotDate: next.moved ? next.slot : null, repeatChanges: changesAfter(row.repeatChanges, next.slot) };
+    const there = await db.query.gameNight.findFirst({ where: and(eq(n.night, row.night), eq(n.date, next.date), eq(n.cancelled, false), eq(n.findingDate, false)) });
+    if (there) {
+      if (!ruleOf(there)) await db.update(n).set(series).where(eq(n.id, there.id));
+      await db.update(n).set({ nextId: there.id }).where(eq(n.id, row.id));
+      continue;
+    }
+    const template = NIGHT_TITLES[row.night];
+    const title = row.date && titleGame(row.title, template, row.date) !== null ? fillTitle(template, next.date, null) : row.title;
+    const made1 = await createNight(
+      { night: row.night, title, startsAt: zonedToUtc(next.date, next.time, TIME_ZONE), location: row.location, capacity: row.capacity, ...series },
+      // Whoever made the first one made this one, so its time shows and they can change it
+      row.createdBy,
+    );
+    await db.update(n).set({ nextId: made1.id }).where(eq(n.id, row.id));
+    made.push({ id: made1.id, createdBy: row.createdBy });
+  }
+  return made;
 }
 
 /** The latest night of a kind someone made with a date, whose time and place a new one starts with */
@@ -59,7 +122,7 @@ const isPast = (n: { startsAt: Date }) => n.startsAt.getTime() < Date.now() - ni
 /** Change a night's details. Returns how it was, so the thread can be told what moved. */
 export async function editNight(id: number, fields: Partial<NightFields>) {
   const n = await ownNight(id);
-  if (n.cancelled) throw new Error("That was cancelled.");
+  if (n.cancelled) throw new Error("That was canceled.");
   // Its date's set from its poll (poll-store.ts), so only its other details change here
   if (n.findingDate && fields.startsAt) throw new Error("Its date isn't set yet. Set it from the dates on offer, or suggest another.");
   const next = {
@@ -117,6 +180,16 @@ export async function waitingFor(nightId: number) {
 export async function cancelNight(id: number) {
   const n = await ownNight(id);
   await db.update(schema.gameNight).set({ cancelled: true }).where(eq(schema.gameNight.id, n.id));
+  return n;
+}
+
+/** Back on after being canceled, with everyone's answers as they were. One still finding its date reopens its poll instead */
+export async function reopenNight(id: number) {
+  const n = await ownNight(id);
+  if (!n.cancelled) throw new Error("It isn't canceled.");
+  if (n.findingDate) throw new Error("Reopen its date poll instead.");
+  if (isPast(n)) throw new Error("That's been and gone.");
+  await db.update(schema.gameNight).set({ cancelled: false }).where(eq(schema.gameNight.id, n.id));
   return n;
 }
 
@@ -196,10 +269,16 @@ export async function leaveNights(userId: string, { offSite }: { offSite: boolea
  */
 export async function setRsvp(input: { nightId: number; playerId: number; status: RsvpStatus | null; guests?: number; via: "site" | "discord" }) {
   const n = await ownNight(input.nightId);
-  if (n.cancelled) throw new Error("That was cancelled.");
+  if (n.cancelled) throw new Error("That was canceled.");
   if (n.findingDate) throw new Error("Its date isn't set yet. Say which dates work instead.");
   if (isPast(n)) throw new Error("That's been and gone.");
   const key = and(eq(schema.nightRsvp.gameNightId, n.id), eq(schema.nightRsvp.playerId, input.playerId));
+  // Not going anymore: they get up from the event's tables, and a table they ran has no host
+  if (input.status !== "going") {
+    const tables = db.select({ id: schema.eventTable.id }).from(schema.eventTable).where(eq(schema.eventTable.gameNightId, n.id));
+    await db.delete(schema.tableSeat).where(and(eq(schema.tableSeat.playerId, input.playerId), inArray(schema.tableSeat.tableId, tables)));
+    await db.update(schema.eventTable).set({ hostId: null }).where(and(eq(schema.eventTable.gameNightId, n.id), eq(schema.eventTable.hostId, input.playerId)));
+  }
   if (!input.status) {
     await db.delete(schema.nightRsvp).where(key);
     return n;

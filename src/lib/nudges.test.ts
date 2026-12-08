@@ -67,6 +67,20 @@ describe("reminderMessage", () => {
     expect(m.allowedMentions).toEqual({ parse: [], users: ["100000000000000001", "100000000000000003"] });
   });
 
+  it("lists the tables, when it has some", () => {
+    const m = reminderMessage({
+      title: "Game day",
+      startsAt,
+      location: null,
+      people: [{ name: "Sam", discordId: "100000000000000001", status: "going" }],
+      tables: [
+        { time: "13:00", game: "Brass: Birmingham", hostName: "Alex", seated: 1, seats: 4, needed: 1 },
+        { time: "13:00", game: "Cascadia", hostName: null, seated: 4, seats: 4, needed: 0 },
+      ],
+    });
+    expect(m.body.content).toContain("\n🎲 Tables: Brass: Birmingham · hosted by Alex · 1 of 4, needs 1 more | Cascadia · 4 of 4");
+  });
+
   it("reminds whoever's bringing games, once each and without pinging them twice", () => {
     const m = reminderMessage({
       title: "Casual night",

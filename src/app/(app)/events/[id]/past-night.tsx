@@ -3,9 +3,9 @@ import Link from "next/link";
 import clsx from "clsx";
 import type { MeepleColor } from "@/db/enums";
 import type { NightDetail } from "@/lib/events";
-import { Empty, GameCover, Panel, PlayerChip, Section, TextLink } from "@/components/ui";
+import { Empty, Face, GameCover, Panel, Section, TextLink } from "@/components/ui";
 
-type Member = { id: string; name: string; color: MeepleColor | null };
+type Member = { id: string; name: string; color: MeepleColor | null; image?: string | null; playerId?: number | null };
 
 /**
  * A night that's happened: who came, what was played, and how that compares with the plan.
@@ -20,19 +20,59 @@ export function PastNight({ n, members, log }: { n: NightDetail; members: Member
 
   return (
     <>
-      <Panel className="space-y-3 p-4 text-sm">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 font-semibold">Came ({came.length})</span>
-          {came.length ? came.map((s) => <PlayerChip key={s.playerId} name={s.name} color={s.color} />) : <span className="text-slate">Nobody logged yet</span>}
-        </div>
-        {n.plays.length > 0 && noShows.length > 0 && (
-          <p className="text-slate">Said they were going but not in the logs: {noShows.map((a) => a.name).join(", ")}</p>
+      <Panel className="p-4">
+        <h2 className="mb-2.5 text-sm font-semibold">
+          Came <span className="font-normal text-slate">· {came.length}</span>
+        </h2>
+        {came.length ? (
+          <ul className="flex flex-wrap gap-x-4 gap-y-2">
+            {came.map((s) => {
+              const m = members.find((x) => x.playerId === s.playerId);
+              return (
+                <li key={s.playerId} className="flex items-center gap-1.5 text-sm">
+                  <Face src={m?.image ?? null} name={s.name} color={s.color} className="size-7" />
+                  {s.name}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-sm text-slate">Nobody logged yet</p>
         )}
+        {n.plays.length > 0 && noShows.length > 0 && <p className="mt-3 text-sm text-slate">Said they were going but not in the logs: {noShows.map((a) => a.name).join(", ")}</p>}
       </Panel>
 
       <PlayedSection n={n} log={log} />
 
-      {n.games.length > 0 && (
+      {n.tables.length > 0 ? (
+        <Section title="Tables">
+          <ul className="space-y-2">
+            {n.tables.map((t) => {
+              const played = t.game ? playedIds.has(t.game.id) : false;
+              return (
+                <li key={t.id} className="flex items-center gap-3 rounded-xl border border-line bg-card p-3">
+                  {t.game ? <GameCover src={t.game.thumbnail} name={t.game.name} size="sm" /> : <span aria-hidden className="size-10 shrink-0 rounded-md border border-dashed border-line" />}
+                  <span className="min-w-0 flex-1">
+                    {t.game ? (
+                      <Link href={`/games/${t.game.id}`} className="block font-semibold hover:underline">
+                        {t.game.name}
+                      </Link>
+                    ) : (
+                      <span className="block font-semibold">No game picked</span>
+                    )}
+                    <span className="block truncate text-xs text-slate">{[t.hostName && `Hosted by ${t.hostName}`, t.seated.map((s) => s.name).join(", ")].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  {t.game && (
+                    <span className={clsx("rounded-full px-2 py-0.5 text-xs font-medium", played ? "bg-meeple-green/15 text-ink" : "bg-line/60 text-slate")}>
+                      {played ? "✓ Played" : "Not played"}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Section>
+      ) : n.games.length > 0 && (
         <Section title={n.night === "core" ? "The plan" : "What was brought"}>
           <p className="mb-3 text-sm text-slate">{planSummary(n, playedIds)}</p>
           <ul className="space-y-2">
@@ -93,7 +133,7 @@ export function PlayedSection({ n, log, title = "What was played" }: { n: NightD
           </ul>
         ) : (
           <Empty>
-            Nothing logged for this event. <TextLink href="/plays">Log it on Plays</TextLink> and it shows up here.
+            Nothing logged for this event. <TextLink href="/events">Log it on Events</TextLink> and it shows up here.
           </Empty>
         ))}
     </Section>
