@@ -17,6 +17,7 @@ export function PastNight({ n, members, log }: { n: NightDetail; members: Member
   const cameIds = new Set(came.map((s) => s.playerId));
   const noShows = n.going.filter((a) => !cameIds.has(a.playerId));
   const playedIds = new Set(n.plays.flatMap((p) => (p.gameId ? [p.gameId] : [])));
+  const plan = planShown(n, playedIds);
 
   return (
     <>
@@ -76,32 +77,34 @@ export function PastNight({ n, members, log }: { n: NightDetail; members: Member
         <Section title={n.night === "core" ? "The plan" : "What was brought"}>
           <p className="mb-3 text-sm text-slate">{planSummary(n, playedIds)}</p>
           <ul className="space-y-2">
-            {[...n.games]
-              .sort((a, b) => Number(b.chosen) - Number(a.chosen) || b.votes.length - a.votes.length)
-              .map((g) => {
-                const played = playedIds.has(g.game.id);
-                const detail =
-                  n.night === "core"
-                    ? g.chosen
-                      ? "Locked in"
-                      : `Proposed · ${g.votes.length} ${g.votes.length === 1 ? "vote" : "votes"}`
-                    : `${byId.get(g.bringerId ?? "")?.name ?? "Someone"} brought it`;
-                return (
-                  <li key={g.id} className="flex items-center gap-3 rounded-xl border border-line bg-card p-3">
-                    <GameCover src={g.game.thumbnail} name={g.game.name} size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <Link href={`/games/${g.game.id}`} className="block font-semibold hover:underline">
-                        {g.game.name}
-                      </Link>
-                      <span className="block text-xs text-slate">{detail}</span>
-                    </span>
+            {plan.shown.map((g) => {
+              const played = playedIds.has(g.game.id);
+              const detail =
+                n.night === "core"
+                  ? g.chosen
+                    ? "Locked in"
+                    : `Proposed · ${g.votes.length} ${g.votes.length === 1 ? "vote" : "votes"}`
+                  : `${byId.get(g.bringerId ?? "")?.name ?? "Someone"} brought it`;
+              return (
+                <li key={g.id} className="flex items-center gap-3 rounded-xl border border-line bg-card p-3">
+                  <GameCover src={g.game.thumbnail} name={g.game.name} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <Link href={`/games/${g.game.id}`} className="block font-semibold hover:underline">
+                      {g.game.name}
+                    </Link>
+                    <span className="block text-xs text-slate">{detail}</span>
+                  </span>
+                  {/* A proposal was only an idea: it says it was played, never that it wasn't */}
+                  {(played || n.night !== "core" || g.chosen) && (
                     <span className={clsx("rounded-full px-2 py-0.5 text-xs font-medium", played ? "bg-meeple-green/15 text-ink" : "bg-line/60 text-slate")}>
                       {played ? "✓ Played" : "Not played"}
                     </span>
-                  </li>
-                );
-              })}
+                  )}
+                </li>
+              );
+            })}
           </ul>
+          {plan.alsoProposed.length > 0 && <p className="mt-3 text-sm text-slate">Also proposed: {plan.alsoProposed.map((g) => g.game.name).join(", ")}</p>}
         </Section>
       )}
     </>
@@ -143,6 +146,18 @@ export function PlayedSection({ n, log, title = "What was played" }: { n: NightD
 /** Everyone in the night's plays, once each */
 function cameTo(n: NightDetail) {
   return [...new Map(n.plays.flatMap((p) => p.players).map((s) => [s.playerId, s])).values()];
+}
+
+/**
+ * The games to list under the plan. Once a game night's game is locked in, it's the plan: the other
+ * proposals were ideas nobody brought, so they're named in a line under it (unless one was played
+ * after all). A casual night's are all games someone brought.
+ */
+function planShown(n: NightDetail, playedIds: Set<number>) {
+  const sorted = [...n.games].sort((a, b) => Number(b.chosen) - Number(a.chosen) || b.votes.length - a.votes.length);
+  if (n.night !== "core" || !sorted.some((g) => g.chosen)) return { shown: sorted, alsoProposed: [] };
+  const shown = sorted.filter((g) => g.chosen || playedIds.has(g.game.id));
+  return { shown, alsoProposed: sorted.filter((g) => !shown.includes(g)) };
 }
 
 function planSummary(n: NightDetail, playedIds: Set<number>) {

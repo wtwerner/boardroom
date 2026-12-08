@@ -472,6 +472,10 @@ async function nightLog(n: NightDetail, limited: boolean, me: CurrentUser) {
       : n.going.map((a) => a.playerId);
   // A table's game is one to tap, planned or not
   const tableGames = n.tables.flatMap((t) => (t.game && !played.has(t.game.id) && !n.games.some((g) => g.game.id === t.game!.id) ? [t.game] : []));
+  // Once a game night's game is locked in, that's what's being played: the other proposals were
+  // only ideas, nobody's bringing them, so they aren't offered (the search still finds them)
+  const lockedIn = n.night === "core" && n.games.some((g) => g.chosen);
+  const atATable = (id: number) => n.tables.some((t) => t.game?.id === id);
   return (
     <LiveLog
       nightId={n.id}
@@ -480,7 +484,7 @@ async function nightLog(n: NightDetail, limited: boolean, me: CurrentUser) {
       location={n.location}
       plays={n.plays}
       planned={n.games
-        .filter((g) => !played.has(g.game.id))
+        .filter((g) => !played.has(g.game.id) && (!lockedIn || g.chosen || atATable(g.game.id)))
         // The game locked in first, then the most wanted
         .sort((a, b) => Number(b.chosen) - Number(a.chosen) || b.votes.length - a.votes.length)
         .map((g) => ({ id: g.game.id, name: g.game.name, thumbnail: g.game.thumbnail, note: n.tables.some((t) => t.game?.id === g.game.id) ? "At a table" : n.night === "core" ? (g.chosen ? "Locked in" : "Proposed") : g.bringerId ? `${bringers.get(g.bringerId) ?? "Someone"}'s bringing it` : null }))
