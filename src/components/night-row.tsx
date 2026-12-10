@@ -9,11 +9,11 @@ import { ChevronRight, Repeat as RepeatIcon } from "lucide-react";
 import { type RepeatRule, ruleLabel } from "@/lib/repeat";
 import { Face, GameCover, Meeple } from "./ui";
 
-/** A calendar-page date, in the night's color */
-export function DateBadge({ iso, night, size = "md" }: { iso: string; night: Night; size?: "sm" | "md" | "lg" }) {
+/** A calendar-page date, in the night's color. `weekday` keeps the weekday for a date in another year, where its year would go. */
+export function DateBadge({ iso, night, size = "md", weekday = false }: { iso: string; night: Night; size?: "sm" | "md" | "lg"; weekday?: boolean }) {
   const when = nightWhen(iso, TIME_ZONE);
   // A night from another year shows the year where the weekday goes
-  const otherYear = when.year !== nightWhen(new Date().toISOString(), TIME_ZONE).year;
+  const otherYear = !weekday && when.year !== nightWhen(new Date().toISOString(), TIME_ZONE).year;
   return (
     <span
       className={clsx(

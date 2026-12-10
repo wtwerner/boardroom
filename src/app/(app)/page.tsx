@@ -10,9 +10,10 @@ import { DateBadge, NightRow, NightTitle, NightWhen, OnNow, isOn, nightName } fr
 import { RsvpButtons } from "@/components/rsvp-buttons";
 import { type NightDetail, getNightsByDate, getUpcomingNights, loadNight } from "@/lib/events";
 import { findingPolls } from "@/lib/poll-store";
+import { type Picking, PickingDates, pickingView } from "./picking-dates";
 import { Empty, Face, Faces, GameCover, GameNames, Panel, ProgressBar, Section, Skeleton, TextLink, buttonClass, formatDate } from "@/components/ui";
 import { dayWord, localDate, nightWhen, soonLabel } from "@/lib/nights";
-import { canManageGroup, type CurrentUser, requireUser } from "@/lib/session";
+import { canManageGroup, type CurrentUser, nightsFor, requireUser } from "@/lib/session";
 import {
   getAttendance,
   getGroupRanking,
@@ -61,7 +62,7 @@ async function Home() {
   // A casual account's Home is their night's
   if (me.access !== "member") return <CasualHome me={me} />;
   const upcoming = getUpcomingNights();
-  const [stats, lastNight, mostPlayed, attendance, months, group, shame, wanted, review, setup, members, nights, newMembers, toRank, toAnswer] = await Promise.all([
+  const [stats, lastNight, mostPlayed, attendance, months, group, shame, wanted, review, setup, members, nights, newMembers, toRank, picking] = await Promise.all([
     getHeadlineStats(),
     // The last event is the last one that's over, not one that's still on
     upcoming.then((ns) => getLastNight(ns.filter(isOn))),
@@ -77,7 +78,7 @@ async function Home() {
     upcoming,
     getNewMembers(),
     getNewToRank(me.id, me.playerId),
-    datesToAnswer(me.id),
+    pickingDates(me),
   ]);
 
   if (stats.all.plays === 0) {
@@ -96,15 +97,7 @@ async function Home() {
   const todos: Todo[] = [
     ...setupTodos(setup, toRank),
     ...rsvpTodos(later, me.playerId, asks),
-    ...toAnswer.map(
-      (e): Todo => ({
-        key: `poll-${e.id}`,
-        icon: CalendarDays,
-        title: <>Which dates work for {e.title}?</>,
-        detail: `${e.offered} ${e.offered === 1 ? "date" : "dates"} on offer · ${e.answered} of ${e.of} answered`,
-        action: <Link href={`/events/${e.id}`} className={buttonClass("primary", "py-1.5")}>Answer</Link>,
-      }),
-    ),
+    ...pollTodos(picking),
     ...prepTodos(nights, me),
     ...tableTodos(nights, me.playerId),
     ...(reviewCount > 0
@@ -138,7 +131,7 @@ async function Home() {
       {todos.length > 0 && <ForYou todos={todos} />}
       <div className="grid gap-10 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
-          <NextUp next={next} later={later.slice(0, 2)} members={members} myPlayerId={me.playerId} />
+          <NextUp next={next} later={later.slice(0, 2)} picking={picking} members={members} myPlayerId={me.playerId} />
           {lastNight && <LastTime last={lastNight} />}
           <ThisYear stats={stats} months={months} />
         </div>
@@ -340,20 +333,45 @@ function prepTodos(nights: NightDetail[], me: CurrentUser): Todo[] {
 
 /**
  * The next event, big: when and where, who's coming, where the plan stands and my answer; or,
- * once it's on, what's been played and where to log the next game. The couple after it below.
+ * once it's on, what's been played and where to log the next game. The couple after it below,
+ * then the nights still picking a date, which are what's next when nothing has a date yet.
  */
-function NextUp({ next, later, members, myPlayerId, casual = false }: { next: NightDetail | undefined; later: NightDetail[]; members: Member[]; myPlayerId: number | null; casual?: boolean }) {
+function NextUp({
+  next,
+  later,
+  picking,
+  members,
+  myPlayerId,
+  casual = false,
+}: {
+  next: NightDetail | undefined;
+  later: NightDetail[];
+  picking: Picking[];
+  members: Member[];
+  myPlayerId: number | null;
+  casual?: boolean;
+}) {
   const colors = Object.fromEntries(members.map((m) => [m.id, m.color]));
   const names = Object.fromEntries(members.map((m) => [m.id, m.name]));
+  const pickingDates = picking.length > 0 && (
+    <section aria-labelledby="picking-a-date" className={clsx(next && "mt-6")}>
+      <h3 id="picking-a-date" className="mb-2 text-sm text-slate">
+        Picking a date
+      </h3>
+      <PickingDates polls={picking} />
+    </section>
+  );
   if (!next) {
     return (
       <Section title="Next up" action={<TextLink href="/events">All events</TextLink>}>
+        {pickingDates || (
         <Empty>
           Nothing on the calendar yet.{" "}
           {casual
             ? `The next ${inSentence(NIGHT_NAMES.casual)} shows up here${postsNights("casual") ? ", and in Discord," : ""} once it's planned.`
             : "Add the next one on Events."}
         </Empty>
+        )}
       </Section>
     );
   }
@@ -476,6 +494,7 @@ function NextUp({ next, later, members, myPlayerId, casual = false }: { next: Ni
           ))}
         </ul>
       )}
+      {pickingDates}
     </Section>
   );
 }
@@ -582,31 +601,34 @@ function uniqueSeats(plays: PlayRow[]) {
   return [...seen.values()];
 }
 
-/** Events picking a date that are waiting on me: I haven't answered, or a date was added since I did */
-async function datesToAnswer(userId: string) {
-  const polls = (await findingPolls()).filter((p) => p.waiting.some((m) => m.userId === userId));
+/**
+ * The nights still picking a date that I see, by the first date each has on offer, with any whose
+ * dates have all gone by last. A casual account is asked about each until they've answered, since
+ * the casual night's polls don't wait on them by name.
+ */
+async function pickingDates(me: CurrentUser): Promise<Picking[]> {
+  const polls = (await findingPolls()).filter((p) => nightsFor(me).includes(p.night));
   const nights = await Promise.all(polls.map((p) => loadNight(p.nightId)));
-  return polls.flatMap((p, i) => {
-    const n = nights[i];
-    if (!n) return [];
-    const offered = p.dates.filter((d) => !d.past && !d.fellThrough).length;
-    return [{ id: n.id, title: n.title, offered, answered: p.members.length - p.waiting.length, of: p.members.length }];
-  });
+  const first = (p: Picking) => (p.dates[0] ? Date.parse(p.dates[0].startsAt) : Infinity);
+  return polls
+    .flatMap((p, i) => {
+      const n = nights[i];
+      return n ? [pickingView(p, n, { playerId: me.playerId, userId: me.id }, me.access !== "member")] : [];
+    })
+    .sort((a, b) => first(a) - first(b));
 }
 
-/**
- * For a casual account: the casual night's events still picking a date, whether or not they've
- * answered, since polls only wait on members (poll-store.ts)
- */
-async function casualDatesToAnswer(playerId: number | null) {
-  const polls = (await findingPolls()).filter((p) => p.night === "casual");
-  const nights = await Promise.all(polls.map((p) => loadNight(p.nightId)));
-  return polls.flatMap((p, i) => {
-    const n = nights[i];
-    if (!n) return [];
-    const offered = p.dates.filter((d) => !d.past && !d.fellThrough).length;
-    return [{ id: n.id, title: n.title, offered, answered: p.answered.length, mine: p.answered.some((a) => a.playerId === playerId) }];
-  });
+/** The nights picking a date that are waiting on my answer */
+function pollTodos(picking: Picking[]): Todo[] {
+  return picking
+    .filter((p) => p.waitingOnMe)
+    .map((p) => ({
+      key: `poll-${p.pollId}`,
+      icon: CalendarDays,
+      title: <>Which dates work for {inSentence(nightName({ title: p.title, night: p.night, date: null }))}?</>,
+      detail: [`${p.dates.length} ${p.dates.length === 1 ? "date" : "dates"} on offer`, p.progress && `${p.progress.answered} of ${p.progress.of} answered`].filter(Boolean).join(" · "),
+      action: <Link href={`/events/${p.nightId}#poll-${p.pollId}`} className={buttonClass("primary", "py-1.5")}>Answer</Link>,
+    }));
 }
 
 /**
@@ -616,7 +638,7 @@ async function casualDatesToAnswer(playerId: number | null) {
 async function CasualHome({ me }: { me: CurrentUser }) {
   const [nights, picking, crowd, setup, toRank, favorites] = await Promise.all([
     getUpcomingNights().then((all) => all.filter((n) => n.night === "casual")),
-    casualDatesToAnswer(me.playerId),
+    pickingDates(me),
     getMembers("casual"),
     getSetupStatus(me),
     getNewToRank(me.id, me.playerId),
@@ -628,15 +650,7 @@ async function CasualHome({ me }: { me: CurrentUser }) {
     ...setupTodos(setup, toRank, true),
     ...rsvpTodos(later, me.playerId, ["casual"]),
     ...tableTodos(nights, me.playerId),
-    ...picking.map(
-      (e): Todo => ({
-        key: `poll-${e.id}`,
-        icon: CalendarDays,
-        title: <>Which dates work for {e.title}?</>,
-        detail: `${e.offered} ${e.offered === 1 ? "date" : "dates"} on offer · ${e.answered} answered${e.mine ? ", you included" : ""}`,
-        action: <Link href={`/events/${e.id}`} className={buttonClass(e.mine ? "secondary" : "primary", "py-1.5")}>{e.mine ? "Change" : "Answer"}</Link>,
-      }),
-    ),
+    ...pollTodos(picking),
   ];
 
   return (
@@ -646,7 +660,7 @@ async function CasualHome({ me }: { me: CurrentUser }) {
       {todos.length > 0 && <ForYou todos={todos} />}
       <div className="grid gap-10 lg:grid-cols-3">
         <div className="min-w-0 space-y-10 lg:col-span-2">
-          <NextUp next={next} later={later.slice(0, 2)} members={crowd} myPlayerId={me.playerId} casual />
+          <NextUp next={next} later={later.slice(0, 2)} picking={picking} members={crowd} myPlayerId={me.playerId} casual />
           {last && last.plays.length > 0 && <LastTime last={last} title={`Last ${inSentence(NIGHT_NAMES.casual)}`} />}
         </div>
         <div className="min-w-0 space-y-10">
