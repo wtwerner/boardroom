@@ -5,6 +5,7 @@
  */
 
 import type { Night, Sentiment } from "@/db/enums";
+import type { Added } from "./new-on-shelf";
 
 /** How a game has to suit the player count: it plays that many, BGG's voters don't advise against it, or they voted it best */
 export const FITS = ["plays", "good", "best"] as const;
@@ -18,7 +19,7 @@ export type Played = (typeof PLAYED)[number];
 export const MINE = ["unrated", "liked", "want"] as const;
 export type Mine = (typeof MINE)[number];
 
-export const SORTS = ["name", "must", "loved", "plays", "stale", "recent", "rating", "weight", "light", "short", "bet"] as const;
+export const SORTS = ["name", "must", "loved", "plays", "stale", "recent", "rating", "weight", "light", "short", "bet", "added"] as const;
 export type Sort = (typeof SORTS)[number];
 
 /** The most a link keeps: longer searches and more tags than this aren't offered */
@@ -188,6 +189,8 @@ export type FilterableGame = {
   sentiments: { userId: string; sentiment: Sentiment }[];
   wantToPlay: string[];
   mustPlay: string[];
+  /** When it joined the shelf, if that's known */
+  added?: Added | null;
 };
 
 export type FilterContext = {
@@ -276,6 +279,8 @@ export function applyFilter<T extends FilterableGame>(games: T[], f: ShelfFilter
     light: by((g) => g.weight, 1),
     short: by(gameLength, 1),
     bet: (a, b) => (ctx.shameRank.get(a.id) ?? Infinity) - (ctx.shameRank.get(b.id) ?? Infinity),
+    // Newest first; what was on the shelf before dates were kept goes after, A–Z
+    added: by((g) => g.added?.at ?? null, -1),
   };
   return out.sort((a, b) => cmp[f.sort](a, b) || a.name.localeCompare(b.name));
 }

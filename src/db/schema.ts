@@ -33,6 +33,8 @@ export const user = sqliteTable("user", {
   image: text("image"),
   discordId: text("discord_id").unique(),
   bggUsername: text("bgg_username"),
+  /** When their BGG collection last came in, so each tick syncs the stalest first */
+  bggSyncedAt: integer("bgg_synced_at", { mode: "timestamp_ms" }),
   /** Their Board Game Arena name, so the others can find them there */
   bgaUsername: text("bga_username"),
   /** BGA Premium: they can open tables for Premium games */
@@ -196,6 +198,11 @@ export const collectionItem = sqliteTable(
     bggPlays: integer("bgg_plays"),
     /** How much they want a game on their BGG wishlist: 1 must have, 2 love to have, 3 like to have, 4 thinking about it, 5 don't buy */
     wishlistPriority: integer("wishlist_priority"),
+    /**
+     * When a sync first found them owning it, kept across syncs. Null for what they owned when
+     * their first collection came in, or before this was kept: it was on the shelf already
+     */
+    ownedSince: integer("owned_since", { mode: "timestamp_ms" }),
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.userId, t.gameId] })],

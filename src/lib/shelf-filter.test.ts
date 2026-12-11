@@ -163,6 +163,13 @@ describe("applyFilter", () => {
     expect(names(applyFilter(shelf, parse("sort=light"), ctx))).toEqual(["Azul", "Cascadia", "Brass", "Dune"]);
     expect(names(applyFilter(shelf, parse("sort=short"), ctx))).toEqual(["Azul", "Cascadia", "Brass", "Dune"]);
     expect(names(applyFilter(shelf, parse("sort=recent"), ctx)).slice(0, 2)).toEqual(["Azul", "Brass"]);
+    const added = [
+      game(1, "Azul", { added: { at: 100, by: "u-sam" } }),
+      game(2, "Brass"),
+      game(3, "Cascadia", { added: { at: 300, by: "u-alex" } }),
+      game(4, "Arboretum"),
+    ];
+    expect(names(applyFilter(added, parse("sort=added"), ctx))).toEqual(["Cascadia", "Azul", "Arboretum", "Brass"]);
   });
 
   it("keeps to the shelf of shame in best-bets order, and to BGA", () => {

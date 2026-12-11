@@ -7,6 +7,8 @@ import { getBgaByBggId, getMembers, getSavedFilters, getShelf, getWholeShelf } f
 import { type Played, groupToken } from "@/lib/shelf-filter";
 import { getShelfOfShame } from "@/lib/recommend";
 import { inSentence } from "@/lib/text";
+import { newOnShelf } from "@/lib/new-on-shelf";
+import { localDate } from "@/lib/nights";
 import { ShelfBrowser } from "./shelf-browser";
 
 export const metadata: Metadata = { title: "Shelf" };
@@ -84,6 +86,7 @@ async function Shelf() {
         // Everyone with an account has a People page
         linkIds={people.map((m) => m.id)}
         showBgg={SHOW_BGG_RATINGS}
+        newOnShelf={newOnShelf(games).map((g) => ({ id: g.id, date: localDate(new Date(g.added.at)) }))}
       />
     </div>
   );

@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { MUST_PLAY_LIMIT, TIERS, type MeepleColor, type Night, type Sentiment, type Tier } from "@/db/enums";
 import { suggestSentiments } from "./bgg-ratings";
 import { mergeEditions } from "./editions";
+import { copiesAdded } from "./new-on-shelf";
 import { localDate, recentMonths } from "./nights";
 import { playOrder } from "./log-post";
 import { matchByName, playerLabels } from "./players";
@@ -320,7 +321,7 @@ export async function getShelf(opts: { night?: Night; everyone?: boolean } = {})
 
   const [owners, plays, opinions, bggRatings] = await Promise.all([
     db
-      .select({ gameId: collectionItem.gameId, userId: collectionItem.userId })
+      .select({ gameId: collectionItem.gameId, userId: collectionItem.userId, ownedSince: collectionItem.ownedSince })
       .from(collectionItem)
       .where(and(eq(collectionItem.own, true), inCrowd(collectionItem.userId, crowd))),
     db
@@ -341,6 +342,8 @@ export async function getShelf(opts: { night?: Night; everyone?: boolean } = {})
   return mergeEditions(games.map((g) => ({
     ...g,
     ownerIds: owners.filter((o) => o.gameId === g.id).map((o) => o.userId),
+    // When it joined the shelf, by these people's copies (new-on-shelf.ts)
+    added: copiesAdded(owners.filter((o) => o.gameId === g.id)),
     plays: playMap.get(g.id)?.plays ?? 0,
     nightPlays: { core: playMap.get(g.id)?.core ?? 0, casual: playMap.get(g.id)?.casual ?? 0 },
     lastPlayed: playMap.get(g.id)?.lastPlayed ?? null,

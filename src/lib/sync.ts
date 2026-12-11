@@ -15,6 +15,7 @@ import {
 } from "./bgg";
 import { fetchBgaGames } from "./bga";
 import { normalizeTitle } from "./editions";
+import { ownedSinceFor } from "./new-on-shelf";
 import { type DiscordMessage, compareSnowflakes, fetchChannelMessagesAfter, playsChannel, snowflakeAt } from "./discord";
 import { componentText } from "./discord-message";
 import { nightTitle, zonedToUtc } from "./nights";
@@ -454,10 +455,50 @@ export async function syncBggCollections(): Promise<{ users: number; games: numb
   return { users: users.length, games, detailed };
 }
 
-export async function syncUserCollection(userId: string, username: string) {
-  const entries = await fetchCollection(username);
+export async function syncUserCollection(userId: string, username: string, signal?: AbortSignal) {
+  const entries = await fetchCollection(username, { signal });
   await replaceCollection(userId, entries);
+  await db.update(schema.user).set({ bggSyncedAt: new Date() }).where(eq(schema.user.id, userId));
   return entries;
+}
+
+/**
+ * The sync on each tick: the collections synced longest ago (never first), a few at a time so
+ * BGG isn't asked for everyone's at once, each at most once an hour, and for two minutes at most,
+ * as BGG can take a while to put a collection together. With the nightly sync too, a game someone
+ * adds on BGG reaches the shelf within the hour or so.
+ */
+export async function syncStalestCollections(limit = 3, every = 60 * 60_000, signal = AbortSignal.timeout(120_000)) {
+  const due = await db
+    .select({ id: schema.user.id, bggUsername: schema.user.bggUsername })
+    .from(schema.user)
+    .where(
+      and(
+        isNotNull(schema.user.bggUsername),
+        ne(schema.user.access, "removed"),
+        or(isNull(schema.user.bggSyncedAt), lt(schema.user.bggSyncedAt, new Date(Date.now() - every))),
+      ),
+    )
+    .orderBy(sql`${schema.user.bggSyncedAt} is not null`, schema.user.bggSyncedAt)
+    .limit(limit);
+  let games = 0;
+  let synced = 0;
+  for (const u of due) {
+    if (signal.aborted) break;
+    try {
+      games += (await syncUserCollection(u.id, u.bggUsername!, signal)).length;
+      synced++;
+    } catch (err) {
+      // Out of time: theirs goes first next time
+      if (signal.aborted) break;
+      // One person's failing (a renamed account, BGG busy) shouldn't hold up the others: try theirs next time
+      console.error(`Couldn't sync ${u.id}'s BGG collection`, err);
+      await db.update(schema.user).set({ bggSyncedAt: new Date() }).where(eq(schema.user.id, u.id));
+    }
+  }
+  // New games get their weight, player counts and the rest; nothing to fetch is one quick query
+  const detailed = synced > 0 ? await refreshStaleGameDetails(20) : 0;
+  return { users: synced, games, detailed };
 }
 
 export async function importCollectionCsv(userId: string, csv: string) {
@@ -479,6 +520,12 @@ export async function importCollectionCsv(userId: string, csv: string) {
 
 async function replaceCollection(userId: string, all: BggCollectionEntry[]) {
   const entries = mergeCollectionEntries(all);
+  // When each game they own was first found, kept across syncs (ownedSince)
+  const before = await db
+    .select({ gameId: schema.collectionItem.gameId, own: schema.collectionItem.own, ownedSince: schema.collectionItem.ownedSince })
+    .from(schema.collectionItem)
+    .where(eq(schema.collectionItem.userId, userId));
+  const since = ownedSinceFor(before, new Date());
   for (const e of entries) {
     await db
       .insert(schema.game)
@@ -506,6 +553,7 @@ async function replaceCollection(userId: string, all: BggCollectionEntry[]) {
         bggUserRating: e.userRating,
         bggPlays: e.plays,
         wishlistPriority: e.wishlistPriority,
+        ownedSince: e.own ? since(e.id) : null,
       })),
     );
   });

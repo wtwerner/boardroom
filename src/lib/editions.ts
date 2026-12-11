@@ -4,6 +4,8 @@
  * as several, with a play counted against only one of them. Pure, so it's tested.
  */
 
+import { type Added, firstAdded } from "./new-on-shelf";
+
 /** A title compared loosely: case, accents, punctuation and "&" for "and" don't matter */
 export const normalizeTitle = (s: string) =>
   s
@@ -29,6 +31,8 @@ type ShelfGame = {
   sentiments: { userId: string }[];
   wantToPlay: string[];
   mustPlay: string[];
+  /** When it joined the shelf */
+  added?: Added | null;
 };
 
 /**
@@ -93,6 +97,8 @@ export function mergeEditions<T extends ShelfGame>(games: T[]): T[] {
         sentiments: [...main.sentiments, ...others.flatMap((e) => e.sentiments).filter((s) => !rated.has(s.userId) && rated.add(s.userId))],
         wantToPlay: union((e) => e.wantToPlay),
         mustPlay: union((e) => e.mustPlay),
+        // A new edition of a game someone had already isn't a new game
+        added: firstAdded(editions.filter((e) => e.ownerIds.length > 0).map((e) => e.added)),
       },
     ];
   });
