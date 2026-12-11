@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NEW_ON_SHELF_DAYS, copiesAdded, firstAdded, newOnShelf, ownedSinceFor } from "./new-on-shelf";
+import { NEW_ON_SHELF_DAYS, backfillFromBgg, bggDate, copiesAdded, firstAdded, newOnShelf, ownedSinceFor } from "./new-on-shelf";
 
 const day = 86_400_000;
 const now = new Date("2026-12-10T12:00:00Z");
@@ -49,5 +49,26 @@ describe("newOnShelf", () => {
     ];
     expect(newOnShelf(games, Infinity, now.getTime()).map((g) => g.id)).toEqual([4, 1]);
     expect(newOnShelf(games, 1, now.getTime()).map((g) => g.id)).toEqual([4]);
+  });
+});
+
+describe("backfillFromBgg", () => {
+  it("dates the undated games changed on BGG since the cutoff, by that change", () => {
+    const after = new Date("2026-11-27T00:00:00Z");
+    const entries = [
+      { id: 1, own: true, lastModified: "2026-12-05 14:22:31" },
+      { id: 2, own: true, lastModified: "2025-03-01 09:00:00" },
+      { id: 3, own: false, lastModified: "2026-12-06 10:00:00" },
+      { id: 4, own: true, lastModified: null },
+    ];
+    expect(backfillFromBgg([{ gameId: 1 }, { gameId: 2 }, { gameId: 3 }, { gameId: 4 }, { gameId: 5 }], entries, after)).toEqual([
+      { gameId: 1, ownedSince: new Date("2026-12-05T14:22:31Z") },
+    ]);
+  });
+
+  it("reads BGG's dates", () => {
+    expect(bggDate("2026-12-05 14:22:31")?.toISOString()).toBe("2026-12-05T14:22:31.000Z");
+    expect(bggDate("")).toBeNull();
+    expect(bggDate("junk")).toBeNull();
   });
 });

@@ -24,6 +24,7 @@
     "crowd:sync": "tsx --conditions=react-server scripts/crowd-sync.ts",
     "refresh:posts": "tsx --conditions=react-server scripts/refresh-posts.ts",
     "refresh:logs": "tsx --conditions=react-server scripts/refresh-logs.ts",
+    "backfill:owned-since": "tsx --conditions=react-server scripts/backfill-owned-since.ts",
     "password:link": "tsx --conditions=react-server scripts/password-link.ts",
     "retitle:nights": "tsx --conditions=react-server scripts/retitle-nights.ts"
   },
