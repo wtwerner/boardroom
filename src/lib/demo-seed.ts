@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, isNotNull, lt, min, notInArray, sql } from "drizzle-orm";
 import { CASUAL_NIGHT, SETTINGS, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import type { DateAnswer, RsvpStatus } from "@/db/enums";
@@ -292,6 +292,27 @@ export async function seedGroup(now = new Date()) {
     if (k % 11 === 5) await setResult(p.id, "none", []);
     else if (coop.has(p.gameName)) await setResult(p.id, k % 3 === 0 ? "lost" : "won", seats);
     else await setResult(p.id, "won", [seats[k % 3 === 0 ? 0 : (k * 7 + p.gameName.length) % seats.length]]);
+  }
+
+  // A few games bought lately, so Home shows what's new on the shelf: each owned by one person, not played yet
+  const unplayed = await db
+    .select({ gameId: schema.collectionItem.gameId, userId: min(schema.collectionItem.userId) })
+    .from(schema.collectionItem)
+    .where(
+      and(
+        eq(schema.collectionItem.own, true),
+        notInArray(schema.collectionItem.gameId, db.select({ id: schema.play.gameId }).from(schema.play).where(isNotNull(schema.play.gameId))),
+      ),
+    )
+    .groupBy(schema.collectionItem.gameId)
+    .having(sql`count(*) = 1`)
+    .orderBy(schema.collectionItem.gameId)
+    .limit(3);
+  for (const [k, g] of unplayed.entries()) {
+    await db
+      .update(schema.collectionItem)
+      .set({ ownedSince: new Date(Date.now() - [2, 9, 23][k] * 86_400_000) })
+      .where(and(eq(schema.collectionItem.gameId, g.gameId), eq(schema.collectionItem.userId, g.userId!)));
   }
 
   const ids = Object.fromEntries(GAMES.map((g) => [g[1], g[0]]));

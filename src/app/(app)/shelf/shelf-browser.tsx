@@ -73,6 +73,7 @@ const SORT_LABEL: Record<Sort, string> = {
   light: "Lightest",
   short: "Shortest",
   bet: "Best bets",
+  added: "New to the shelf",
 };
 /** A preset list with the current value in it, for a value that came in a link */
 const withValue = (list: number[], v: number | null) => (v === null || list.includes(v) ? list : [...list, v].sort((a, b) => a - b));
@@ -99,6 +100,7 @@ export function ShelfBrowser({
   nightNames,
   linkIds,
   showBgg,
+  newOnShelf,
 }: {
   games: ShelfGame[];
   /** Games that can be played on Board Game Arena */
@@ -121,6 +123,8 @@ export function ShelfBrowser({
   linkIds: string[];
   /** The group shows people's own BGG ratings beside their faces (SHOW_BGG_RATINGS) */
   showBgg: boolean;
+  /** Games new on the shelf (new-on-shelf.ts), with the day each joined it */
+  newOnShelf: { id: number; date: string }[];
 }) {
   const fromQuery = (q: string) => allowedFilter(parseFilter(new URLSearchParams(q)), allowed);
   const params = useSearchParams().toString();
@@ -178,6 +182,8 @@ export function ShelfBrowser({
   };
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const linkable = useMemo(() => new Set(linkIds), [linkIds]);
+  const addedOn = useMemo(() => new Map(newOnShelf.map((n) => [n.id, n.date])), [newOnShelf]);
+  const anyDated = useMemo(() => games.some((g) => g.added), [games]);
   const names = useMemo(
     () => new Map<string, string>([...members.map((m) => [m.id, m.id === myId ? "me" : m.name] as const), ...groups.map((g) => [g.token, g.label] as const)]),
     [members, groups, myId],
@@ -302,7 +308,7 @@ export function ShelfBrowser({
             <span className="hidden sm:inline">Sort</span>
             <select aria-label="Sort" className="w-full min-w-0 rounded-lg border border-line bg-card px-2.5 py-2 text-sm text-ink" value={f.sort} onChange={(e) => update({ sort: e.target.value as Sort })}>
               {(Object.keys(SORT_LABEL) as Sort[])
-                .filter((s) => s !== "bet" || f.shame)
+                .filter((s) => (s !== "bet" || f.shame) && (s !== "added" || anyDated || f.sort === "added"))
                 .map((s) => (
                   <option key={s} value={s}>{s === "loved" && f.with.length ? "Their favorites" : SORT_LABEL[s]}</option>
                 ))}
@@ -384,6 +390,7 @@ export function ShelfBrowser({
                   <Link href={`/games/${g.id}`} className="group block">
                     <div className="relative">
                       <GameCover src={g.thumbnail} image={g.image} name={g.name} size="fluid" sizes="(min-width: 1280px) 16vw, (min-width: 640px) 30vw, 45vw" />
+                      {addedOn.has(g.id) && <NewTag date={addedOn.get(g.id)!} className="absolute top-1.5 right-1.5 shadow-sm" />}
                       {mustPlay.length > 0 && (
                         <span title={`Must play: ${mustNames}`} className="tabular absolute top-1.5 left-1.5 rounded-full border border-line bg-card/95 px-2 py-0.5 text-xs font-semibold text-ink shadow-sm">
                           <span aria-hidden>🔥 {mustPlay.length}</span>
@@ -417,7 +424,7 @@ export function ShelfBrowser({
             })}
           </ul>
         ) : (
-          <ShelfTable games={shown} memberById={memberById} chances={f.shame ? chanceOf : null} linkable={linkable} showBgg={showBgg} playing={playing} />
+          <ShelfTable games={shown} memberById={memberById} chances={f.shame ? chanceOf : null} linkable={linkable} showBgg={showBgg} playing={playing} addedOn={addedOn} />
         )}
       </div>
     </div>
@@ -894,6 +901,7 @@ function ShelfTable({
   linkable,
   showBgg,
   playing,
+  addedOn,
 }: {
   games: ShelfGame[];
   memberById: Map<string, Member>;
@@ -902,6 +910,8 @@ function ShelfTable({
   showBgg: boolean;
   /** Who's playing, whose say is shown; null for everyone's */
   playing: Set<string> | null;
+  /** The day each game new on the shelf joined it */
+  addedOn: Map<number, string>;
 }) {
   const th = "px-2 py-2 text-left text-xs font-medium text-slate";
   const none = <span className="text-slate/60">–</span>;
@@ -936,7 +946,12 @@ function ShelfTable({
                     <GameCover src={g.thumbnail} name={g.name} size="sm" />
                     <span className="min-w-0">
                       <span className="block max-w-72 truncate font-medium" title={g.name}>{g.name}</span>
-                      {g.year && <span className="tabular block text-xs text-slate">{g.year}</span>}
+                      {(g.year || addedOn.has(g.id)) && (
+                        <span className="flex items-center gap-1.5 text-xs text-slate">
+                          {g.year && <span className="tabular">{g.year}</span>}
+                          {addedOn.has(g.id) && <NewTag date={addedOn.get(g.id)!} />}
+                        </span>
+                      )}
                     </span>
                   </Link>
                 </td>
@@ -992,6 +1007,16 @@ function ShelfTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** A game new on the shelf, saying when it joined when pointed at */
+function NewTag({ date, className }: { date: string; className?: string }) {
+  const on = formatDate(date, { month: "short", day: "numeric" });
+  return (
+    <span title={`New to the shelf ${on}`} className={clsx("rounded-full bg-accent px-1.5 py-px text-xs font-semibold text-card", className)}>
+      New<span className="sr-only"> to the shelf {on}</span>
+    </span>
   );
 }
 

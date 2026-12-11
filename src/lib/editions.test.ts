@@ -13,6 +13,7 @@ type Game = {
   sentiments: { userId: string; sentiment: string }[];
   wantToPlay: string[];
   mustPlay: string[];
+  added?: { at: number; by: string } | null;
 };
 const game = (id: number, name: string, extra: Partial<Game> = {}): Game => ({
   id,
@@ -40,6 +41,16 @@ describe("mergeEditions", () => {
       [205398, ["casey", "sam"], 1, "2026-08-23"],
       [13, ["alex"], 0, null],
     ]);
+  });
+
+  it("is new on the shelf only when every edition's copies are, from the first of them", () => {
+    const sam = { at: 200, by: "sam" };
+    const alex = { at: 100, by: "alex" };
+    const merge = (a: typeof sam | null, b: typeof sam | null) =>
+      mergeEditions([game(1, "Root", { ownerIds: ["sam"], implementations: [2], added: a }), game(2, "Root", { ownerIds: ["alex"], added: b })])[0].added;
+    expect(merge(sam, alex)).toEqual(alex);
+    // Alex had another edition before dates were kept
+    expect(merge(sam, null)).toBeNull();
   });
 
   it("goes to the edition played most, then the one most people own", () => {

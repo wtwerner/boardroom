@@ -156,9 +156,11 @@ export function mergeCollectionEntries(entries: BggCollectionEntry[]): BggCollec
   return [...byId.values()];
 }
 
-export async function fetchCollection(username: string): Promise<BggCollectionEntry[]> {
+export async function fetchCollection(username: string, { signal }: { signal?: AbortSignal } = {}): Promise<BggCollectionEntry[]> {
   const body = await bggFetch(
     `/collection?username=${encodeURIComponent(username)}&subtype=boardgame&excludesubtype=boardgameexpansion&stats=1`,
+    API,
+    signal,
   );
   const doc = xml.parse(body);
   if (doc.errors) throw new Error(`BGG: ${JSON.stringify(doc.errors)}`);

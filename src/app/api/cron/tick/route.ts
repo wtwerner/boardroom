@@ -8,14 +8,18 @@ import { db, schema } from "@/db";
 import { eq } from "drizzle-orm";
 import { loadSettings } from "@/lib/settings-store";
 import { recordRun } from "@/lib/site-setup-store";
+import { DEMO } from "@/config";
+import { hasBggToken } from "@/lib/bgg";
+import { syncStalestCollections } from "@/lib/sync";
 
 /**
  * Every 15 minutes or so, from outside Vercel (Hobby's crons run once a day): the reminder
  * before a night starts, the morning-after DM asking for its plays, and saying so on the post of
  * a night finding its date once every date on offer has gone by, and pinging whoever started one
  * on the day they said it should be decided by, and the next of each repeating event once one's
- * over, posted and emailed like one someone made. See the README's "Reminders" section for the GitHub Actions workflow
- * that calls it.
+ * over, posted and emailed like one someone made. Last, a few BGG collections, the ones synced
+ * longest ago, so a game someone adds there reaches the shelf within the hour or so rather than
+ * the next night. See the README's "Reminders" section for the GitHub Actions workflow that calls it.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -71,6 +75,14 @@ export async function GET(request: Request) {
     results.decideBy = due.map((p) => p.nightId);
   } catch (err) {
     results.decideBy = { error: String(err) };
+  }
+  // A demo's made-up group has no BGG accounts
+  if (hasBggToken() && !DEMO) {
+    try {
+      results.bgg = await syncStalestCollections();
+    } catch (err) {
+      results.bgg = { error: String(err) };
+    }
   }
   return Response.json(results);
 }

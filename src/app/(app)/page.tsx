@@ -26,8 +26,10 @@ import {
   getPlaysByMonth,
   getReviewQueue,
   getSetupStatus,
+  getShelf,
   getWantToPlay,
   type PlayRow,
+  type ShelfGame,
   type SetupStatus,
 } from "@/lib/queries";
 import { getShelfOfShame } from "@/lib/recommend";
@@ -38,6 +40,7 @@ import { getSiteSetup } from "@/lib/site-setup-store";
 import { rankingsHref, tierHref } from "./rankings/tabs";
 import { EmailPrompt } from "./email-prompt";
 import { inSentence } from "@/lib/text";
+import { newOnShelf } from "@/lib/new-on-shelf";
 
 /** How far ahead an event asks whether you're coming, on Home */
 const ASK_DAYS = 14;
@@ -62,7 +65,8 @@ async function Home() {
   // A casual account's Home is their night's
   if (me.access !== "member") return <CasualHome me={me} />;
   const upcoming = getUpcomingNights();
-  const [stats, lastNight, mostPlayed, attendance, months, group, shame, wanted, review, setup, members, nights, newMembers, toRank, picking] = await Promise.all([
+  const shelf = getShelf();
+  const [stats, lastNight, mostPlayed, attendance, months, group, shelfNow, shame, wanted, review, setup, members, nights, newMembers, toRank, picking] = await Promise.all([
     getHeadlineStats(),
     // The last event is the last one that's over, not one that's still on
     upcoming.then((ns) => getLastNight(ns.filter(isOn))),
@@ -70,7 +74,12 @@ async function Home() {
     getAttendance(),
     getPlaysByMonth(),
     Promise.all([getGroupRanking("heavy", 3), getGroupRanking("light", 3)]),
-    getShelfOfShame(3),
+    shelf,
+    // New on the shelf has the newest unplayed games already
+    shelf.then(async (games) => {
+      const fresh = new Set(newOnShelf(games, 4).map((g) => g.id));
+      return (await getShelfOfShame(3 + fresh.size, games)).filter((g) => !fresh.has(g.id)).slice(0, 3);
+    }),
     getWantToPlay(5),
     getReviewQueue(),
     getSetupStatus(me),
@@ -136,6 +145,7 @@ async function Home() {
           <ThisYear stats={stats} months={months} />
         </div>
         <div className="min-w-0 space-y-10">
+          <NewOnShelf shelf={shelfNow} nameOf={nameOf} />
           <Section title="People want to play" action={<span className="text-sm text-slate">🔥 must play first</span>}>
             {wanted.length ? (
               <ul className="space-y-2">
@@ -636,13 +646,15 @@ function pollTodos(picking: Picking[]): Todo[] {
  * the next one, what was played last time and how the people who come rank games.
  */
 async function CasualHome({ me }: { me: CurrentUser }) {
-  const [nights, picking, crowd, setup, toRank, favorites] = await Promise.all([
+  const [nights, picking, crowd, setup, toRank, favorites, shelf] = await Promise.all([
     getUpcomingNights().then((all) => all.filter((n) => n.night === "casual")),
     pickingDates(me),
     getMembers("casual"),
     getSetupStatus(me),
     getNewToRank(me.id, me.playerId),
     Promise.all([getGroupRanking("light", 5, "casual"), getGroupRanking("heavy", 3, "casual")]),
+    // Everyone's games, as their Shelf has them
+    getShelf({ everyone: true }),
   ]);
   const [next, ...later] = [...nights.filter(isOn), ...nights.filter((n) => !isOn(n))];
   const last = await getLastNight(nights.filter(isOn), "casual");
@@ -664,6 +676,7 @@ async function CasualHome({ me }: { me: CurrentUser }) {
           {last && last.plays.length > 0 && <LastTime last={last} title={`Last ${inSentence(NIGHT_NAMES.casual)}`} />}
         </div>
         <div className="min-w-0 space-y-10">
+          <NewOnShelf shelf={shelf} nameOf={new Map(crowd.map((m) => [m.id, m.name]))} />
           <Favorites lists={[["light", favorites[0]], ["heavy", favorites[1]]]} crowd="casual" />
         </div>
       </div>
@@ -685,6 +698,34 @@ function GameRow({ id, name, thumb, meta, lead, tag }: { id: number; name: strin
         {tag}
       </Link>
     </li>
+  );
+}
+
+/** The games that joined the shelf lately, newest first, with whose they are; nothing when none did */
+function NewOnShelf({ shelf, nameOf }: { shelf: ShelfGame[]; nameOf: Map<string, string> }) {
+  const games = newOnShelf(shelf, 4);
+  if (games.length === 0) return null;
+  return (
+    <Section title="New on the shelf" action={<TextLink href="/shelf?sort=added">Newest first</TextLink>}>
+      <ul className="space-y-2">
+        {games.map((g) => (
+          <GameRow
+            key={g.id}
+            id={g.id}
+            name={g.name}
+            thumb={g.thumbnail}
+            meta={[
+              nameOf.has(g.added.by) ? `${nameOf.get(g.added.by)}'s` : null,
+              formatDate(localDate(new Date(g.added.at)), { month: "short", day: "numeric" }),
+              g.plays === 0 ? "not played yet" : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            tag={g.plays > 0 ? <span className="tabular text-sm text-slate">{g.plays}×</span> : undefined}
+          />
+        ))}
+      </ul>
+    </Section>
   );
 }
 

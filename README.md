@@ -175,7 +175,7 @@ pnpm install
 pnpm sync .env.production     # a file with the production variables (gitignored)
 ```
 
-After that, a nightly cron (`vercel.json`, 09:00 UTC) syncs Discord, BGG collections and Board Game Arena.
+After that, a nightly cron (`vercel.json`, 09:00 UTC) syncs Discord, BGG collections and Board Game Arena. The tick below also refreshes a few BGG collections each time it runs, so a game someone adds on BGG reaches the shelf within the hour or so.
 
 ### Reminders and the morning after
 
