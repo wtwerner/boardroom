@@ -41,6 +41,7 @@ import { rankingsHref, tierHref } from "./rankings/tabs";
 import { EmailPrompt } from "./email-prompt";
 import { inSentence } from "@/lib/text";
 import { newOnShelf } from "@/lib/new-on-shelf";
+import { ShowMore } from "@/components/show-more";
 
 /** How far ahead an event asks whether you're coming, on Home */
 const ASK_DAYS = 14;
@@ -77,7 +78,7 @@ async function Home() {
     shelf,
     // New on the shelf has the newest unplayed games already
     shelf.then(async (games) => {
-      const fresh = new Set(newOnShelf(games, 4).map((g) => g.id));
+      const fresh = new Set(newOnShelf(games, NEW_ON_HOME).map((g) => g.id));
       return (await getShelfOfShame(3 + fresh.size, games)).filter((g) => !fresh.has(g.id)).slice(0, 3);
     }),
     getWantToPlay(5),
@@ -701,13 +702,21 @@ function GameRow({ id, name, thumb, meta, lead, tag }: { id: number; name: strin
   );
 }
 
-/** The games that joined the shelf lately, newest first, with whose they are; nothing when none did */
+/** The most New on the shelf lists on Home, the first few of them shown; Shelf's sort has the rest */
+const NEW_ON_HOME = 12;
+
+/**
+ * The games that joined the shelf lately, newest first, with whose they are; nothing when none
+ * did. Four show, so the column keeps its place; the rest open in place, and past that Shelf
+ * sorted newest first has them all.
+ */
 function NewOnShelf({ shelf, nameOf }: { shelf: ShelfGame[]; nameOf: Map<string, string> }) {
-  const games = newOnShelf(shelf, 4);
+  const all = newOnShelf(shelf);
+  const games = all.slice(0, NEW_ON_HOME);
   if (games.length === 0) return null;
   return (
-    <Section title="New on the shelf" action={<TextLink href="/shelf?sort=added">Newest first</TextLink>}>
-      <ul className="space-y-2">
+    <Section title="New on the shelf" action={<TextLink href="/shelf?sort=added">{all.length > games.length ? `All ${all.length}` : "Newest first"}</TextLink>}>
+      <ShowMore listClassName="space-y-2">
         {games.map((g) => (
           <GameRow
             key={g.id}
@@ -724,7 +733,7 @@ function NewOnShelf({ shelf, nameOf }: { shelf: ShelfGame[]; nameOf: Map<string,
             tag={g.plays > 0 ? <span className="tabular text-sm text-slate">{g.plays}×</span> : undefined}
           />
         ))}
-      </ul>
+      </ShowMore>
     </Section>
   );
 }

@@ -35,6 +35,30 @@ export function copiesAdded(copies: { userId: string; ownedSince: Date | null }[
   return firstAdded(copies.map((c) => (c.ownedSince ? { at: c.ownedSince.getTime(), by: c.userId } : null)));
 }
 
+/** A date as BGG's API gives it ("2026-12-05 14:22:31"), or null */
+export function bggDate(s: string | null | undefined): Date | null {
+  const d = s ? new Date(`${s.replace(" ", "T")}Z`) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+}
+
+/**
+ * For games owned before dates were kept: the day each was last changed on BGG, for the ones
+ * changed since `after`. A game added on BGG lately was changed then, so it gets about the day it
+ * came in; so does an old game rated or edited lately, which is why it's only a short window and
+ * the list is for someone to check.
+ */
+export function backfillFromBgg(
+  undated: { gameId: number }[],
+  entries: { id: number; own: boolean; lastModified?: string | null }[],
+  after: Date,
+): { gameId: number; ownedSince: Date }[] {
+  const changed = new Map(entries.filter((e) => e.own).map((e) => [e.id, bggDate(e.lastModified)]));
+  return undated.flatMap(({ gameId }) => {
+    const d = changed.get(gameId);
+    return d && d >= after ? [{ gameId, ownedSince: d }] : [];
+  });
+}
+
 /** Whether a game is still new on the shelf at `now` */
 export function isNewOnShelf(added: Added | null | undefined, now: number) {
   return !!added && now - added.at < NEW_ON_SHELF_DAYS * 86_400_000;

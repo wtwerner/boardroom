@@ -23,6 +23,8 @@ export type BggCollectionEntry = {
   plays: number | null;
   /** How much they want a wishlisted game, 1 (must have) to 5 (don't buy this) */
   wishlistPriority: number | null;
+  /** When they last changed the entry on BGG ("2026-12-05 14:22:31"): added it, rated it, anything. Only from the API */
+  lastModified?: string | null;
 };
 
 export type BggGameDetails = {
@@ -179,6 +181,7 @@ export async function fetchCollection(username: string, { signal }: { signal?: A
     userRating: num(it.stats?.rating?.value),
     plays: num(it.numplays),
     wishlistPriority: it.status?.wishlist === "1" ? num(it.status?.wishlistpriority) : null,
+    lastModified: it.status?.lastmodified ?? null,
   }));
 }
 
