@@ -235,6 +235,7 @@ async function About() {
                 ["Never played together", `+2 if nobody coming has played it with the group, else +1${CASUAL_NIGHT ? ` (always +1 at ${casual})` : ""}`],
                 ["Played in the last 2 weeks", "−2 (2–4 weeks: −1)"],
                 ["Not played in 4 months", "+0.5"],
+                ["New on the shelf", `+1 for ${NEW_ON_SHELF_DAYS} days after someone adds it`],
                 ...(CASUAL_NIGHT
                   ? ([
                       [`Played 3+ times at ${casual}`, `+1, when planning the ${casual}`],
@@ -249,8 +250,7 @@ async function About() {
             <p>
               The labels on each game (&ldquo;Sam loves it&rdquo;, &ldquo;Best at 4&rdquo;, &ldquo;Suits Sam&apos;s taste&rdquo;, &ldquo;Sam rates it 9
               on BGG&rdquo;) say which of these apply. A game none of the people coming have played with the group says who has played it elsewhere
-              ({KNOWS_IT_PLAYS} or more plays logged on BGG), since they can teach it: &ldquo;Alex knows it: 12 plays on BGG&rdquo;. &ldquo;New on the shelf&rdquo; marks a game someone added in the
-              last {NEW_ON_SHELF_DAYS} days, without scoring it any higher. The taste guess is what lets a game nobody has played yet compete with the group&apos;s favorites; tick &ldquo;Only games
+              ({KNOWS_IT_PLAYS} or more plays logged on BGG), since they can teach it: &ldquo;Alex knows it: 12 plays on BGG&rdquo;. The taste guess is what lets a game nobody has played yet compete with the group&apos;s favorites; tick &ldquo;Only games
               nobody coming has played with the group&rdquo; to see just those. Legacy games (BGG&apos;s Legacy Game mechanic, like Gloomhaven or Pandemic
               Legacy) are left out, since they&apos;re a run of sessions rather than a pick for one.
             </p>
