@@ -22,6 +22,11 @@ describe("describeTaste", () => {
     expect(describeTaste({ kind: "designer", designer: "Uwe Rosenberg", games: 2, tone: "bad" }, "Sam", names)).toBe("Sam rates Uwe Rosenberg's games below their average (2)");
   });
 
+  it("says when it's the game's weight that suits someone", () => {
+    expect(describeTaste({ kind: "weight", tone: "good" }, null, names)).toBe("You rate games about this heavy highly");
+    expect(describeTaste({ kind: "weight", tone: "bad" }, "Sam", names)).toBe("Sam rates games about this heavy below their average");
+  });
+
   it("reads a lukewarm face naturally", () => {
     expect(describeTaste({ kind: "similar", gameId: 1, name: "Root", said: said({ sentiment: "meh" }), tone: "bad" }, null, names)).toBe("Like Root, which you feel lukewarm about");
   });

@@ -21,7 +21,9 @@ export type TasteReason =
   /** Someone else's take on this very game */
   | { kind: "theirs"; userId: string; said: SaidWords; tone: "good" | "bad" }
   /** A designer whose games they rate well above or below their usual */
-  | { kind: "designer"; designer: string; games: number; tone: "good" | "bad" };
+  | { kind: "designer"; designer: string; games: number; tone: "good" | "bad" }
+  /** Games about as heavy as this one, which they rate above or below their usual */
+  | { kind: "weight"; tone: "good" | "bad" };
 
 /**
  * What someone said, as a verb phrase for "you" or someone named, with `it` for the game when
@@ -48,7 +50,7 @@ export function saidVerb(s: SaidWords, you: boolean, it = false): string {
 /** Whether what someone said can be put in words that say how they feel (a face, a ranking well off the middle, a BGG rating) */
 export const saysHow = (s: SaidWords) => Boolean(s.sentiment || s.rank || s.bgg !== null);
 
-/** "Like Brass, which you love", "Alex loves it", "You rate Uwe Rosenberg's games highly"; `who` is a name, or null for the reader */
+/** "Like Brass, which you love", "Alex loves it", "You rate Uwe Rosenberg's games highly", "You rate games about this heavy highly"; `who` is a name, or null for the reader */
 export function describeTaste(r: TasteReason, who: string | null, nameOf: (userId: string) => string): string {
   const you = who === null;
   switch (r.kind) {
@@ -62,6 +64,10 @@ export function describeTaste(r: TasteReason, who: string | null, nameOf: (userI
       return r.tone === "good"
         ? `${you ? "You rate" : `${who} rates`} ${r.designer}'s games highly (${r.games})`
         : `${you ? "You rate" : `${who} rates`} ${r.designer}'s games below ${you ? "your" : "their"} average (${r.games})`;
+    case "weight":
+      return r.tone === "good"
+        ? `${you ? "You rate" : `${who} rates`} games about this heavy highly`
+        : `${you ? "You rate" : `${who} rates`} games about this heavy below ${you ? "your" : "their"} average`;
   }
 }
 
