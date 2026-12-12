@@ -4,6 +4,7 @@ import { GUESS_SHOWN } from "@/config";
 import { db, schema } from "@/db";
 import type { Night, Tier } from "@/db/enums";
 import type { Sentiment } from "@/db/enums";
+import { type GroupChance, groupScore } from "./group-chance";
 import { type PlannerTaste, isLegacy } from "./night";
 import { localDate } from "./nights";
 import { MIN_UPCOMING_CHANCE, UPCOMING_PER_GROUP, type UpcomingKind, upcomingStatus } from "./upcoming";
@@ -21,10 +22,7 @@ import { type FaceOdds, type GuessShown, type SaidWords, type TasteReason, saysH
  */
 export const MIN_EVIDENCE = 6;
 
-/** A person this unlikely to enjoy a game (and the model fairly sure of it) pulls the group's pick down: an average without misery */
-export const MISERY_CHANCE = 0.25;
-/** How hard: the group's score loses this much per point of chance someone falls below MISERY_CHANCE, shared over the group */
-const MISERY_WEIGHT = 2;
+export { MISERY_CHANCE, type GroupChance } from "./group-chance";
 
 /** Why a game is in the running */
 export type Source =
@@ -81,27 +79,8 @@ export type MemberFit = {
   odds?: FaceOdds;
 };
 
-/** The group's take on a game: how likely each is to enjoy it, averaged, and who probably won't */
-export type GroupChance = {
-  /** The average of everyone's chances: the share of the group you'd expect to enjoy it */
-  chance: number;
-  /** The average of the number each person shows (shownChance): what the group's number says */
-  shown: number;
-  of: number;
-  /** What lists are sorted by: the shown average, less a penalty for anyone unlikely to enjoy it */
-  score: number;
-  /** Who's unlikely to enjoy it (under MISERY_CHANCE), least likely first */
-  unlikely: string[];
-};
-
 export function groupChance(fits: [string, Pick<MemberFit, "chance" | "known" | "odds">][], shown: GuessShown = GUESS_SHOWN): GroupChance {
-  if (!fits.length) return { chance: 0.5, shown: 0.5, of: 0, score: 0.5, unlikely: [] };
-  const chance = fits.reduce((a, [, f]) => a + f.chance, 0) / fits.length;
-  const average = fits.reduce((a, [, f]) => a + shownChance(f, shown), 0) / fits.length;
-  // Only a guess the evidence backs counts as misery: a rough guess near the bottom is mostly doubt
-  const miserable = fits.filter(([, f]) => f.chance < MISERY_CHANCE && f.known >= 0.15).sort((a, b) => a[1].chance - b[1].chance);
-  const penalty = (MISERY_WEIGHT * miserable.reduce((a, [, f]) => a + (MISERY_CHANCE - f.chance), 0)) / fits.length;
-  return { chance, shown: average, of: fits.length, score: average - penalty, unlikely: miserable.map(([id]) => id) };
+  return groupScore(fits.map(([id, f]) => [id, { chance: f.chance, known: f.known, shown: shownChance(f, shown) }]));
 }
 
 /** Without enough casual night plays to learn from, it's taken to play games up to this weight */

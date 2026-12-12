@@ -191,6 +191,7 @@ async function About() {
                 ["Who counts", `People who've rated or ranked ${MIN_EVIDENCE} games. With fewer, a guess is mostly the group's taste, not theirs.`],
                 ["The line of faces", `Where each person sits, ${GUESS_SHOWN === "faces" ? "from 🙁 to 😍, by the odds of each face" : "from below their average game to above it"}. Bunched up, you agree; spread out, it splits you. A face with a dot is what they've said; a faint one is a rough guess.`],
                 ["Group number", `The average of everyone's ${GUESS_SHOWN === "faces" ? "chances of a 😍" : "chances"}. Lists put a game lower when someone is unlikely to enjoy it (under ${Math.round(MISERY_CHANCE * 100)}%, and the model fairly sure), so one unhappy player isn't outvoted.`],
+                ["On the Shelf", "Pick who's playing and the shelf puts first what they'd enjoy most together, by the same group number for just them. Games none of them has a say or a guess on go last."],
                 ["Why?", "Each card's Why? lists everyone: what they've said, or the guess, how sure it is and its main reason."],
                 ["Quick rate", "Asks about one game at a time, the ones you've likely played that the model is least sure of for you first, so a few answers do the most good."],
                 ["2-player games", "Games for 2 players at most are hidden unless you switch on Include 2-player games."],
