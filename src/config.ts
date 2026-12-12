@@ -13,6 +13,7 @@ import type { Night } from "@/db/enums";
 import { demoRefusal } from "@/lib/demo";
 import { type Mail, resolveMail } from "@/lib/mail-server";
 import { type GroupSettings, resolveSettings } from "@/lib/settings";
+import type { GuessShown } from "@/lib/taste-words";
 import { titleCase } from "@/lib/text";
 
 const env = (name: string) => process.env[name]?.trim() || undefined;
@@ -127,6 +128,13 @@ export let MIN_PEOPLE: Record<Night, number>;
 export let SHOW_BGG_RATINGS: boolean;
 
 /**
+ * How the taste model's guesses show: "average", the chance someone would rank a game above their
+ * average game; or "faces", their odds of each face, led by the chance they'd love it. It's the
+ * same guess either way; lists are ordered by the number they show, so their order can shift a little.
+ */
+export let GUESS_SHOWN: GuessShown;
+
+/**
  * The group says who won each game it plays: Who won? on its plays, a line for it in Discord, and
  * win records on Stats, games' pages and people's. Off, nothing about winning shows anywhere, and
  * any results already saved stay as they are.
@@ -157,6 +165,7 @@ export function applySettings(s: GroupSettings, mailServer: unknown = mailServer
   GROUP_NIGHTS = s.casualNight ? ["core", "casual"] : ["core"];
   HEAVY_WEIGHT = s.heavyWeight;
   SHOW_BGG_RATINGS = s.showBggRatings;
+  GUESS_SHOWN = s.guessShown;
   TRACK_WINS = s.trackWins;
   REMINDER_HOURS = s.reminderHours;
   NIGHT_HOURS = s.nightHours;

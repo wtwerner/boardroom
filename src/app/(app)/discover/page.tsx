@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import clsx from "clsx";
 import { Plus } from "lucide-react";
-import { CASUAL_NIGHT, NIGHT_NAMES } from "@/config";
+import { CASUAL_NIGHT, GUESS_SHOWN, NIGHT_NAMES } from "@/config";
 import type { MeepleColor, Night } from "@/db/enums";
 import { nightParam } from "@/components/night-switch";
 import { Empty, GameCover, PageHeader, Section, Skeleton, TextLink, buttonClass, playerRange, playtime } from "@/components/ui";
@@ -16,8 +16,8 @@ import { bggUrl } from "@/lib/bgg-links";
 import { bgaGameUrl } from "@/lib/bga";
 import { getBgaByBggId } from "@/lib/queries";
 import { type Candidate, MIN_EVIDENCE, getRecommendations } from "@/lib/recommend";
-import { describeTaste, saidVerb, sureness } from "@/lib/taste-words";
-import { TasteStrip, WhyPopover, percent } from "@/components/taste-strip";
+import { describeTaste, saidVerb, shownLabel, sureness } from "@/lib/taste-words";
+import { GuessNumber, TasteStrip, WhyPopover, percent } from "@/components/taste-strip";
 import { ReasonText } from "@/components/reason-text";
 import { inSentence } from "@/lib/text";
 import { PRELAUNCH_LIST_URL, UPCOMING_GROUPS } from "@/lib/upcoming";
@@ -247,10 +247,10 @@ function PickCard({ c, members, meId, scoredIds, mode, buyList, bga, limited, sl
             {designers && <p className="truncate text-xs text-slate">by {designers}</p>}
           </div>
           {mode === "group" && c.group.of > 0 && !c.unscored && (
-            <div className="shrink-0 text-right" title="Each person's chance it beats the average game they've rated, averaged over everyone">
-              <div className="font-display tabular text-2xl leading-none">{percent(c.group.chance)}</div>
-              <div className="ml-auto max-w-24 text-[0.7rem] leading-tight text-slate">chance it beats their average</div>
-              {counted.length > 1 && <WhyPopover id={slot} people={counted} fits={c.fits} meId={meId} />}
+            <div className="shrink-0 text-right" title={`Each person's ${shownLabel(GUESS_SHOWN)}, averaged over everyone`}>
+              <div className="font-display tabular text-2xl leading-none">{percent(c.group.shown)}</div>
+              <div className="ml-auto max-w-24 text-[0.7rem] leading-tight text-balance text-slate">{shownLabel(GUESS_SHOWN)}</div>
+              {counted.length > 1 && <WhyPopover id={slot} people={counted} fits={c.fits} shown={GUESS_SHOWN} meId={meId} />}
             </div>
           )}
           {mode === "me" && mine && scoredIds.includes(meId) && !c.unscored && (
@@ -259,9 +259,11 @@ function PickCard({ c, members, meId, scoredIds, mode, buyList, bga, limited, sl
                 <div className="text-xs text-slate">You {saidVerb(mine.said, true, true)}</div>
               ) : (
                 <>
-                  <div className="font-display tabular text-2xl leading-none">{percent(mine.chance)}</div>
+                  <div className="font-display tabular text-2xl leading-none">
+                    <GuessNumber fit={mine} shown={GUESS_SHOWN} />
+                  </div>
                   <div className="text-[0.7rem] text-slate">{sureness(mine.known)}</div>
-                  {counted.length > 1 && <WhyPopover id={slot} people={counted} fits={c.fits} meId={meId} label="Everyone" />}
+                  {counted.length > 1 && <WhyPopover id={slot} people={counted} fits={c.fits} shown={GUESS_SHOWN} meId={meId} label="Everyone" />}
                 </>
               )}
             </div>
@@ -294,7 +296,7 @@ function PickCard({ c, members, meId, scoredIds, mode, buyList, bga, limited, sl
         )}
 
         <div className="mt-auto flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pt-2">
-          {mode === "group" && counted.length > 1 && !c.unscored ? <TasteStrip people={counted} fits={c.fits} meId={meId} labels={first} className="min-w-40 flex-1 sm:max-w-72" /> : <span />}
+          {mode === "group" && counted.length > 1 && !c.unscored ? <TasteStrip people={counted} fits={c.fits} shown={GUESS_SHOWN} meId={meId} labels={first} className="min-w-40 flex-1 sm:max-w-72" /> : <span />}
           {!limited && (
             <span className="flex flex-wrap items-center justify-end gap-2">
               {c.suggestion && c.suggestion.score !== 0 && <span className="tabular text-xs text-slate">{c.suggestion.score} {Math.abs(c.suggestion.score) === 1 ? "vote" : "votes"}</span>}
@@ -318,15 +320,22 @@ function HowScored() {
       <summary className="cursor-pointer font-medium text-ink">How the percentages work</summary>
       <div className="mt-2 space-y-2">
         <p>
-          A percentage is the chance someone would enjoy a game more than the average game they&apos;ve rated. Most of what people rate they like, so a game they like but rank low can sit under 50%. It comes from everything they&apos;ve said (faces,
+          {GUESS_SHOWN === "faces" ? (
+            <>
+              A percentage is the chance someone would love a game, give it a 😍. The odds of each face come from where the game would likely sit among what they&apos;ve rated,
+              and how often they give each face: someone who likes most of what they play will likely like this too. It comes from everything they&apos;ve said (faces,
+            </>
+          ) : (
+            <>A percentage is the chance someone would enjoy a game more than the average game they&apos;ve rated. Most of what people rate they like, so a game they like but rank low can sit under 50%. It comes from everything they&apos;ve said (faces,</>
+          )}
           rankings and their own BGG ratings, each read against how they usually rate), what the others think of that very game, the games
           they&apos;ve rated that it&apos;s most like (by mechanics, designers, themes and weight), and BGG&apos;s rating. With little to go on
-          it stays near 50% and says it&apos;s a rough guess. Tested on games people had already rated, as if they were new, a 70% came true
-          about 70% of the time.
+          it stays near {GUESS_SHOWN === "faces" ? "how often they give a 😍" : "50%"} and says it&apos;s a rough guess. Tested on games people had already rated, as if they were new,{" "}
+          {GUESS_SHOWN === "faces" ? "the odds of each face came true about as often as they said" : "a 70% came true about 70% of the time"}.
         </p>
         <p>
           The group&apos;s number is the average of everyone&apos;s chances. The line under it puts each person where the model expects them, from
-          below their average to above it: bunched up, you agree; spread out, it splits you. A face with a dot is what that person has said; a faint one
+          {GUESS_SHOWN === "faces" ? " 🙁 to 😍" : " below their average to above it"}: bunched up, you agree; spread out, it splits you. A face with a dot is what that person has said; a faint one
           is a rough guess. Games someone is unlikely to enjoy sit lower than their average says, so one unhappy player doesn&apos;t get
           outvoted. People count once they&apos;ve rated or ranked {MIN_EVIDENCE} games.
         </p>

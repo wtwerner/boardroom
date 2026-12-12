@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { CASUAL_NIGHT, NIGHT_NAMES, SHOW_BGG_RATINGS } from "@/config";
+import { CASUAL_NIGHT, GUESS_SHOWN, NIGHT_NAMES, SHOW_BGG_RATINGS } from "@/config";
+import { shownLabel } from "@/lib/taste-words";
 import { Empty, PageHeader, Skeleton, TextLink } from "@/components/ui";
 import { nightsFor, requireUser } from "@/lib/session";
 import { getBgaByBggId, getMembers, getSavedFilters, getShelf, getWholeShelf } from "@/lib/queries";
@@ -82,7 +83,8 @@ async function Shelf() {
         allowed={{ people: [...people.map((p) => p.id), ...groups.map((g) => g.token)], played: playedOptions.map((o) => o.value), shame: shame.length > 0 }}
         saved={saved}
         // Best bets first; the chance is null when nobody has enough ratings for a guess
-        shame={shame.map((g) => ({ id: g.id, chance: g.group.of ? g.group.chance : null }))}
+        shame={shame.map((g) => ({ id: g.id, chance: g.group.of ? g.group.shown : null }))}
+        chanceLabel={shownLabel(GUESS_SHOWN)}
         // Everyone with an account has a People page
         linkIds={people.map((m) => m.id)}
         showBgg={SHOW_BGG_RATINGS}

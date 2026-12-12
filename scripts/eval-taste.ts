@@ -13,7 +13,7 @@
 import { createClient } from "@libsql/client";
 import { crowdSimilarity } from "../src/lib/crowd";
 import type { Sentiment } from "../src/db/enums";
-import { type GameFacts, HYPER, type Hyper, type Said, fitTaste, personalScales, predict, qualityZ, saidZ } from "../src/lib/taste-model";
+import { type GameFacts, HYPER, type Hyper, type Said, faceOdds, fitTaste, personalScales, predict, qualityZ, saidZ } from "../src/lib/taste-model";
 
 try {
   process.loadEnvFile(".env.local");
@@ -101,7 +101,18 @@ async function main() {
     return [...xs].sort(() => r() - 0.5);
   }
 
-  type Row = { user: string; game: number; truth: number; othersRated: boolean; inApp: boolean; scores: Record<string, { score: number; p?: number }> };
+  type Row = {
+    user: string;
+    game: number;
+    truth: number;
+    othersRated: boolean;
+    inApp: boolean;
+    scores: Record<string, { score: number; p?: number }>;
+    /** The face they gave it, if any, and the odds of each face the model gave */
+    face?: Sentiment;
+    odds?: Record<Sentiment, number>;
+  };
+  const faceOf = new Map(dump.opinions.filter((o) => o.sentiment).map((o) => [`${o.user_id}:${o.game_id}`, o.sentiment!]));
 
   /** How much of the crowd's guess to add to the model's, to compare */
 const BLENDS = (process.env.BLENDS ?? "").split(",").filter(Boolean).map(Number);
@@ -120,9 +131,11 @@ function run(hyper: Hyper, methods = new Set(["bgg", "others", "new"]), folds = 
           const game = games.get(g)!;
           const others = train.filter((s) => s.gameId === g && s.userId !== u).map((s) => saidZ(s, trainScales.get(s.userId)!)!);
           const scores: Row["scores"] = {};
+          let odds: Row["odds"];
           if (m) {
             const p = predict(m, u, game);
             scores.new = { score: p.z, p: p.chance };
+            odds = faceOdds(p, trainScales.get(u)!);
           }
           scores.bgg = { score: qualityZ(game) ?? 0 };
           scores.others = { score: others.length ? others.reduce((a, b) => a + b, 0) / others.length : 0 };
@@ -143,7 +156,7 @@ function run(hyper: Hyper, methods = new Set(["bgg", "others", "new"]), folds = 
           }
           scores.crowd = { score: den ? num / den : 0 };
           if (scores.new) for (const a of BLENDS) scores[`new+crowd×${a}`] = { score: scores.new.score + a * scores.crowd.score };
-          rows.push({ user: u, game: g, truth: truth.get(`${u}:${g}`)!, othersRated: others.length > 0, inApp: inApp.has(`${u}:${g}`), scores });
+          rows.push({ user: u, game: g, truth: truth.get(`${u}:${g}`)!, othersRated: others.length > 0, inApp: inApp.has(`${u}:${g}`), scores, face: faceOf.get(`${u}:${g}`), odds });
         }
       }
     }
@@ -181,6 +194,39 @@ function run(hyper: Hyper, methods = new Set(["bgg", "others", "new"]), folds = 
       return `${Math.round(lo * 100)}–${Math.min(100, Math.round(hi * 100))}%: said ${b.length ? Math.round((100 * b.filter((r) => y(r)).length) / b.length) : "–"}% (n=${b.length})`;
     });
     return { brier, logLoss, bins };
+  }
+
+  /**
+   * Whether the odds of each face come true, on the hidden games someone gave a face: of the games
+   * given "a like or better" at 70%, about 70% should be. Beside it, each person's own share of
+   * each face (from the games not hidden), the guess that knows nothing about the game.
+   */
+  function faceCalibration(rows: Row[]) {
+    const rs = rows.filter((r) => r.face && r.odds);
+    if (!rs.length) return;
+    console.log(`\n== faces: ${rs.length} hidden games with a face`);
+    const events: [string, (o: Record<Sentiment, number>) => number, (f: Sentiment) => boolean][] = [
+      ["a like or better", (o) => o.love + o.like, (f) => f === "love" || f === "like"],
+      ["a love", (o) => o.love, (f) => f === "love"],
+      ["a meh or nope", (o) => o.meh + o.nope, (f) => f === "meh" || f === "nope"],
+    ];
+    for (const [name, odds, happened] of events) {
+      const ps = rs.map((r) => ({ p: odds(r.odds!), y: happened(r.face!) ? 1 : 0, user: r.user }));
+      // The guess that knows nothing about the game: how often this person said it, on everything else
+      const base = (user: string, self: number) => {
+        const theirs = ps.filter((x) => x.user === user);
+        return (theirs.reduce((t, x) => t + x.y, 0) - self) / Math.max(1, theirs.length - 1);
+      };
+      const brier = ps.reduce((t, x) => t + (x.p - x.y) ** 2, 0) / ps.length;
+      const baseBrier = ps.reduce((t, x) => t + (base(x.user, x.y) - x.y) ** 2, 0) / ps.length;
+      const edges = [0, 0.2, 0.4, 0.6, 0.8, 1.01];
+      const bins = edges.slice(0, -1).map((lo, i) => {
+        const b = ps.filter((x) => x.p >= lo && x.p < edges[i + 1]);
+        const mean = b.length ? Math.round((100 * b.reduce((t, x) => t + x.p, 0)) / b.length) : 0;
+        return `${Math.round(lo * 100)}–${Math.min(100, Math.round(edges[i + 1] * 100))}%: gave ${mean}%, came true ${b.length ? Math.round((100 * b.reduce((t, x) => t + x.y, 0)) / b.length) : "–"}% (n=${b.length})`;
+      });
+      console.log(`  ${name}: Brier ${brier.toFixed(3)} (their own share ${baseBrier.toFixed(3)})\n    ${bins.join("\n    ")}`);
+    }
   }
 
   function report(rows: Row[], label: string) {
@@ -242,7 +288,11 @@ function run(hyper: Hyper, methods = new Set(["bgg", "others", "new"]), folds = 
       console.log(`  without ${k} term: ${concordance(run(h, new Set(["new"])), "new").toFixed(3)}`);
     }
   }
-  if (mode === "compare") report(run(HYPER), "concordance (share of pairs in the right order; 0.5 = coin flip)");
+  if (mode === "compare") {
+    const rows = run(HYPER);
+    report(rows, "concordance (share of pairs in the right order; 0.5 = coin flip)");
+    faceCalibration(rows);
+  }
   if (mode === "tune") {
     // Coordinate search on cross-validated concordance plus calibration
     let best = structuredClone(HYPER);

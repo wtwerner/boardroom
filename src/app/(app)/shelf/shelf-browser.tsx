@@ -95,6 +95,7 @@ export function ShelfBrowser({
   allowed,
   saved,
   shame,
+  chanceLabel,
   groups,
   playedOptions,
   nightNames,
@@ -111,8 +112,10 @@ export function ShelfBrowser({
   allowed: Allowed;
   /** This person's saved searches */
   saved: Saved[];
-  /** The shelf of shame, best bets first, with the group's chance of liking each */
+  /** The shelf of shame, best bets first, with the group's number for each (as GUESS_SHOWN shows it) */
   shame: { id: number; chance: number | null }[];
+  /** What that number is: "chance it beats their average", "chance they'll love it" */
+  chanceLabel: string;
   /** Groups that can be picked as one, beside people: the casual night's regulars, and for members the core group */
   groups: Group[];
   /** Where it's been played, as this person can see the nights */
@@ -411,7 +414,7 @@ export function ShelfBrowser({
                       {[g.weight ? `Weight ${formatWeight(g.weight)}` : null, g.plays ? `${g.plays}× played` : "Unplayed"].filter(Boolean).join(" · ")}
                     </div>
                     {f.shame && chanceOf.get(g.id) != null && (
-                      <div className="tabular mt-1 text-xs font-semibold text-accent">{Math.round(chanceOf.get(g.id)! * 100)}% chance it beats their average</div>
+                      <div className="tabular mt-1 text-xs font-semibold text-accent">{Math.round(chanceOf.get(g.id)! * 100)}% {chanceLabel}</div>
                     )}
                     {sentiments.length > 0 && (
                       <div className="mt-1 flex gap-1 text-sm leading-none">
@@ -424,7 +427,7 @@ export function ShelfBrowser({
             })}
           </ul>
         ) : (
-          <ShelfTable games={shown} memberById={memberById} chances={f.shame ? chanceOf : null} linkable={linkable} showBgg={showBgg} playing={playing} addedOn={addedOn} />
+          <ShelfTable games={shown} memberById={memberById} chances={f.shame ? chanceOf : null} chanceLabel={chanceLabel} linkable={linkable} showBgg={showBgg} playing={playing} addedOn={addedOn} />
         )}
       </div>
     </div>
@@ -898,6 +901,7 @@ function ShelfTable({
   games,
   memberById,
   chances,
+  chanceLabel,
   linkable,
   showBgg,
   playing,
@@ -906,6 +910,7 @@ function ShelfTable({
   games: ShelfGame[];
   memberById: Map<string, Member>;
   chances: Map<number, number | null> | null;
+  chanceLabel: string;
   linkable: Set<string>;
   showBgg: boolean;
   /** Who's playing, whose say is shown; null for everyone's */
@@ -971,7 +976,7 @@ function ShelfTable({
                   ) : (
                     <span className="text-slate/60">never</span>
                   )}
-                  {chance != null && <span className="block text-xs font-semibold text-accent">{Math.round(chance * 100)}% chance it beats their average</span>}
+                  {chance != null && <span className="block text-xs font-semibold text-accent">{Math.round(chance * 100)}% {chanceLabel}</span>}
                 </td>
                 <td className="px-2">
                   <span className="flex gap-1">

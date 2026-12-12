@@ -3,14 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import clsx from "clsx";
 import { Suspense } from "react";
-import { CASUAL_NIGHT, DEMO, GROUP_NIGHTS, NIGHT_NAMES, SHOW_BGG_RATINGS, TRACK_WINS } from "@/config";
+import { CASUAL_NIGHT, DEMO, GROUP_NIGHTS, GUESS_SHOWN, NIGHT_NAMES, SHOW_BGG_RATINGS, TRACK_WINS } from "@/config";
 import { NightTag } from "@/components/night-row";
 import { PrepLinks } from "@/components/prep-links";
 import { Empty, Face, GameCover, Panel, PlayerChip, Section, Skeleton, formatDate, PLAY_DATE, playerRange, playtime } from "@/components/ui";
-import { TasteStrip, percent } from "@/components/taste-strip";
+import { GuessNumber, OddsBar, TasteStrip, oddsWords, percent } from "@/components/taste-strip";
 import { ReasonText } from "@/components/reason-text";
 import { getGameTaste } from "@/lib/recommend";
-import { sureness } from "@/lib/taste-words";
+import { shownLabel, sureness } from "@/lib/taste-words";
 import { requireUser } from "@/lib/session";
 import { getBgaGame, getGame, getGamePlaces, getMembers, getMustPlayLeft, getMyBggRatings } from "@/lib/queries";
 import { formatBggRating, suggestSentiments } from "@/lib/bgg-ratings";
@@ -158,14 +158,14 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
           title="Who'd enjoy it"
           action={
             taste && taste.group.of > 0 ? (
-              <span className="text-right" title="Each person's chance it beats the average game they've rated, averaged over everyone">
-                <span className="font-display tabular block text-xl leading-none">{percent(taste.group.chance)}</span>
-                <span className="ml-auto block max-w-28 text-xs leading-tight text-slate">chance it beats their average</span>
+              <span className="text-right" title={`Each person's ${shownLabel(GUESS_SHOWN)}, averaged over everyone`}>
+                <span className="font-display tabular block text-xl leading-none">{percent(taste.group.shown)}</span>
+                <span className="ml-auto block max-w-28 text-xs leading-tight text-balance text-slate">{shownLabel(GUESS_SHOWN)}</span>
               </span>
             ) : undefined
           }
         >
-          {taste && taste.people.length > 1 && <TasteStrip people={taste.people} fits={taste.fits} meId={me.id} className="mb-3 max-w-md" />}
+          {taste && taste.people.length > 1 && <TasteStrip people={taste.people} fits={taste.fits} shown={GUESS_SHOWN} meId={me.id} className="mb-3 max-w-md" />}
           <Panel className="divide-y divide-line">
             {thinkers.map((m) => {
               const o = opinions.find((x) => x.userId === m.id);
@@ -189,8 +189,12 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
                         {SENTIMENT_LABEL[o.sentiment].emoji} {SENTIMENT_LABEL[o.sentiment].label}
                       </span>
                     ) : f && !f.said ? (
-                      <span title="The model's guess: the chance it beats the average game they've rated">
-                        <span className="tabular text-ink">{percent(f.chance)}</span> <span className="text-xs">{sureness(f.known)}</span>
+                      <span title={GUESS_SHOWN === "faces" && f.odds ? `The model's guess: ${oddsWords(f.odds)}` : "The model's guess: the chance it beats the average game they've rated"}>
+                        <span className="tabular text-ink">
+                          <GuessNumber fit={f} shown={GUESS_SHOWN} />
+                        </span>{" "}
+                        <span className="text-xs">{sureness(f.known)}</span>
+                        {GUESS_SHOWN === "faces" && f.odds && <OddsBar odds={f.odds} className="mt-1 ml-auto w-24" />}
                       </span>
                     ) : bgg ? null : (
                       <span className="text-xs">no opinion yet</span>

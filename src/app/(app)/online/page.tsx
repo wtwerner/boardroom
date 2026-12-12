@@ -5,7 +5,8 @@ import { ExternalLink } from "lucide-react";
 import { Empty, Faces, GameCover, Meeple, PageHeader, Panel, Section, Skeleton, TextLink, buttonClass, formatDate } from "@/components/ui";
 import { ShowMore } from "@/components/show-more";
 import { bgaFacts, bgaGameUrl } from "@/lib/bga";
-import { CASUAL_NIGHT, NIGHT_NAMES } from "@/config";
+import { CASUAL_NIGHT, GUESS_SHOWN, NIGHT_NAMES } from "@/config";
+import { shownLabel } from "@/lib/taste-words";
 import { type BgaListing, type OnlineGame, getBgaByBggId, getBgaCasualPlayers, getBgaMembers, getOnlineGames } from "@/lib/queries";
 import { type Candidate, MIN_EVIDENCE, getRecommendations } from "@/lib/recommend";
 import { requireUser } from "@/lib/session";
@@ -202,13 +203,13 @@ function PickRow({ c, bga, members, meId, scoredIds, first }: { c: Candidate; bg
             </span>
           )}
         </span>
-        <span className="shrink-0 text-right" title="Each person's chance it beats the average game they've rated, averaged over everyone">
-          <span className="font-display tabular block text-xl leading-none">{percent(c.group.chance)}</span>
-          <span className="ml-auto block max-w-24 text-[0.7rem] leading-tight text-slate">chance it beats their average</span>
+        <span className="shrink-0 text-right" title={`Each person's ${shownLabel(GUESS_SHOWN)}, averaged over everyone`}>
+          <span className="font-display tabular block text-xl leading-none">{percent(c.group.shown)}</span>
+          <span className="ml-auto block max-w-24 text-[0.7rem] leading-tight text-balance text-slate">{shownLabel(GUESS_SHOWN)}</span>
         </span>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 sm:pl-[4.625rem]">
-        {counted.length > 1 ? <TasteStrip people={counted} fits={c.fits} meId={meId} labels={first} className="min-w-40 flex-1 sm:max-w-72" /> : <span />}
+        {counted.length > 1 ? <TasteStrip people={counted} fits={c.fits} shown={GUESS_SHOWN} meId={meId} labels={first} className="min-w-40 flex-1 sm:max-w-72" /> : <span />}
         <span className="flex gap-2">
           <OnlineToggle gameId={g.id} on={false} />
           <a

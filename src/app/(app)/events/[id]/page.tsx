@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { ArrowLeft, CalendarPlus, Clock, ExternalLink, MapPin, Repeat } from "lucide-react";
 import { type RepeatRule, ruleLabel } from "@/lib/repeat";
 import { SeriesDates } from "./series-dates";
-import { DEMO, GROUP_NIGHTS, NIGHT_NAMES, NIGHT_TITLES, TABLES, TIME_ZONE, TRACK_WINS } from "@/config";
+import { DEMO, GROUP_NIGHTS, GUESS_SHOWN, NIGHT_NAMES, NIGHT_TITLES, TABLES, TIME_ZONE, TRACK_WINS } from "@/config";
 import { db, schema } from "@/db";
 import { DateBadge, NightTag, NightWhen, OnNow, isOn, nightName } from "@/components/night-row";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -202,6 +202,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
     })),
     rankings: [rankings.heavy, rankings.light],
     taste: taste,
+    shown: GUESS_SHOWN,
     bggRatings: bgg.ratings,
     bggPlays: bgg.plays,
     today: new Date().toLocaleDateString("en-CA", { timeZone: TIME_ZONE }),

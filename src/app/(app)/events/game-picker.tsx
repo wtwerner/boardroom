@@ -5,6 +5,7 @@ import { Fragment, useDeferredValue, useMemo, useState, useTransition } from "re
 import { Check, Minus, Plus, Search, SlidersHorizontal } from "lucide-react";
 import clsx from "clsx";
 import type { MeepleColor, Night } from "@/db/enums";
+import type { GuessShown } from "@/lib/taste-words";
 import { type ActionResult, addGameToNight, askToBring, setTableGame } from "@/app/actions";
 import { type NightGame, type NightInput, type NightOpinion, type Reason, scoreNight, sharedReasons } from "@/lib/night";
 import { BggMatches } from "@/components/bgg-search";
@@ -56,6 +57,8 @@ export function GamePicker(props: {
   opinions: NightOpinion[];
   rankings: Record<string, number[]>[];
   taste: NonNullable<NightInput["taste"]>;
+  /** How guesses show (GUESS_SHOWN) */
+  shown: GuessShown;
   /** People's own BGG ratings, so a guess that comes from one can say so */
   bggRatings: Record<number, Record<string, number>>;
   /** Plays people have logged on BGG, so someone who knows a game from elsewhere counts as able to teach it */
@@ -273,7 +276,7 @@ export function GamePicker(props: {
               const fits = Object.fromEntries(
                 coming.map((m) => {
                   const t = takes[m.id];
-                  return [m.id, { chance: t.chance, z: t.z, said: t.said ?? (t.from === "guess" ? null : { sentiment: null, bgg: null, rank: null }), known: t.known ?? 1, reasons: [] }];
+                  return [m.id, { chance: t.chance, z: t.z, said: t.said ?? (t.from === "guess" ? null : { sentiment: null, bgg: null, rank: null }), known: t.known ?? 1, reasons: [], odds: t.odds }];
                 }),
               );
               const strip = coming.length > 1;
@@ -297,8 +300,8 @@ export function GamePicker(props: {
                       )}
                       {strip && (
                         <div className="mt-1.5 flex items-end gap-3">
-                          <TasteStrip people={coming} fits={fits} meId={props.meId} gap={10} labels={i === 0} className="max-w-64" />
-                          <WhyPopover id={`plan-${game.id}`} people={coming} fits={fits} meId={props.meId} label="Who" />
+                          <TasteStrip people={coming} fits={fits} shown={props.shown} meId={props.meId} gap={10} labels={i === 0} className="max-w-64" />
+                          <WhyPopover id={`plan-${game.id}`} people={coming} fits={fits} shown={props.shown} meId={props.meId} label="Who" />
                         </div>
                       )}
                       {chips.length > 0 && <ReasonChips reasons={chips} quiet={shared.most} className="mt-1.5" />}

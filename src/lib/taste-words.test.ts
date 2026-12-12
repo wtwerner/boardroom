@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeTaste, saidVerb, sureness, tasteParts } from "./taste-words";
+import { describeTaste, saidVerb, shownChance, shownLabel, sureness, tasteParts } from "./taste-words";
 
 const said = (over: Partial<Parameters<typeof saidVerb>[0]>) => ({ sentiment: null, bgg: null, rank: null, ...over });
 const names = (id: string) => ({ b: "Alex" })[id] ?? "Someone";
@@ -42,5 +42,25 @@ describe("tasteParts", () => {
   });
   it("leaves a reason without a game whole", () => {
     expect(tasteParts({ kind: "theirs", userId: "b", said: said({ sentiment: "love" }), tone: "good" }, null, names)).toEqual(["Alex loves it", null, ""]);
+  });
+});
+
+describe("the number a guess shows", () => {
+  const odds = { love: 0.38, like: 0.41, meh: 0.14, nope: 0.07 };
+
+  it("is the chance it beats their average, or with faces shown, the chance of a love", () => {
+    expect(shownChance({ chance: 0.58, odds }, "average")).toBe(0.58);
+    expect(shownChance({ chance: 0.58, odds }, "faces")).toBe(0.38);
+  });
+
+  it("falls back to the chance for someone with no odds", () => {
+    expect(shownChance({ chance: 0.75 }, "faces")).toBe(0.75);
+  });
+
+  it("says what the number is", () => {
+    expect(shownLabel("average")).toBe("chance it beats their average");
+    expect(shownLabel("average", true)).toBe("chance it beats your average");
+    expect(shownLabel("faces")).toBe("chance they'll love it");
+    expect(shownLabel("faces", true)).toBe("chance you'll love it");
   });
 });
