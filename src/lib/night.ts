@@ -27,7 +27,7 @@ export type NightGame = {
   playCount: number;
   /** Members who've played it with the group */
   playedBy: string[];
-  /** When it came to the shelf, if it's known: a recent one is labeled, without changing its score */
+  /** When it came to the shelf, if it's known: a recent one gets a small lift */
   added?: Added | null;
 };
 
@@ -107,6 +107,8 @@ export const KNOWS_IT_PLAYS = 2;
 const PLAYER_COUNT_POINTS = 1.5;
 /** On the core group's nights, for a game none of them have played: they prep, so it's a draw in itself */
 const NEW_GAME_POINTS = 2;
+/** For a game someone added lately: they want it on the table, but less than anyone's vote for a game */
+const NEW_ON_SHELF_POINTS = 1;
 
 
 export function scoreNight(input: NightInput): ScoredGame[] {
@@ -225,8 +227,10 @@ export function scoreNight(input: NightInput): ScoredGame[] {
       reasons.push({ text: "Nobody coming has played it", tone: "bad" });
     }
 
-    // Said, not scored: a new arrival is news, but no reason in itself to play it over the rest
-    if (isNewOnShelf(game.added, Date.parse(input.today))) reasons.push({ text: "New on the shelf", tone: "neutral" });
+    if (isNewOnShelf(game.added, Date.parse(input.today))) {
+      score += NEW_ON_SHELF_POINTS;
+      reasons.push({ text: "New on the shelf", tone: "neutral" });
+    }
 
     // Someone at the table already knows it, and newcomers have liked it before
     if (casual && game.playCount >= CASUAL_STAPLE_PLAYS) {

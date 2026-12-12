@@ -231,7 +231,7 @@ describe("scoreNight", () => {
     expect(result[1].reasons[0].text).toBe("Played 4 days ago");
   });
 
-  it("labels a game new on the shelf without moving it up", () => {
+  it("labels a game new on the shelf and gives it a small lift", () => {
     const day = 86_400_000;
     const today = Date.parse(base.today);
     const result = scoreNight({
@@ -240,7 +240,10 @@ describe("scoreNight", () => {
     });
     const labeled = (name: string) => result.find((r) => r.game.name === name)!.reasons.some((r) => r.text === "New on the shelf");
     expect([labeled("Fresh"), labeled("Old"), labeled("Undated")]).toEqual([true, false, false]);
-    expect(new Set(result.map((r) => r.score)).size).toBe(1);
+    const score = (name: string) => result.find((r) => r.game.name === name)!.score;
+    expect(score("Fresh")).toBe(score("Old") + 1);
+    expect(score("Old")).toBe(score("Undated"));
+    expect(result[0].game.name).toBe("Fresh");
   });
 });
 
