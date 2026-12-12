@@ -191,6 +191,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
       lastPlayedOn: g.lastPlayed,
       playCount: g.plays,
       playedBy: playedBy.get(g.id) ?? [],
+      added: g.added,
     })),
     opinions: opinions.map((o) => ({
       userId: o.userId,

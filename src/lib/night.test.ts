@@ -230,6 +230,18 @@ describe("scoreNight", () => {
     expect(result.map((r) => r.game.name)).toEqual(["Older", "Recent"]);
     expect(result[1].reasons[0].text).toBe("Played 4 days ago");
   });
+
+  it("labels a game new on the shelf without moving it up", () => {
+    const day = 86_400_000;
+    const today = Date.parse(base.today);
+    const result = scoreNight({
+      ...base,
+      games: [game({ id: 1, name: "Fresh", added: { at: today - 3 * day, by: "a" } }), game({ id: 2, name: "Old", added: { at: today - 200 * day, by: "a" } }), game({ id: 3, name: "Undated" })],
+    });
+    const labeled = (name: string) => result.find((r) => r.game.name === name)!.reasons.some((r) => r.text === "New on the shelf");
+    expect([labeled("Fresh"), labeled("Old"), labeled("Undated")]).toEqual([true, false, false]);
+    expect(new Set(result.map((r) => r.score)).size).toBe(1);
+  });
 });
 
 describe("sharedReasons", () => {

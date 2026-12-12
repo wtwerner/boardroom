@@ -8,6 +8,7 @@ import { AVERAGE_RANGE, BANDS, OWN_AVERAGE_FROM, TYPICAL_AVERAGE } from "@/lib/b
 import { MIN_EVIDENCE, MISERY_CHANCE } from "@/lib/recommend";
 import { MIN_GAMES, MIN_SHARED } from "@/lib/taste-insights";
 import { KNOWS_IT_PLAYS } from "@/lib/night";
+import { NEW_ON_SHELF_DAYS } from "@/lib/new-on-shelf";
 import { CLEAR_BGG_GAP } from "@/lib/ranking";
 import { SENTIMENT_LABEL } from "@/lib/sentiment";
 import { inSentence } from "@/lib/text";
@@ -248,7 +249,8 @@ async function About() {
             <p>
               The labels on each game (&ldquo;Sam loves it&rdquo;, &ldquo;Best at 4&rdquo;, &ldquo;Suits Sam&apos;s taste&rdquo;, &ldquo;Sam rates it 9
               on BGG&rdquo;) say which of these apply. A game none of the people coming have played with the group says who has played it elsewhere
-              ({KNOWS_IT_PLAYS} or more plays logged on BGG), since they can teach it: &ldquo;Alex knows it: 12 plays on BGG&rdquo;. The taste guess is what lets a game nobody has played yet compete with the group&apos;s favorites; tick &ldquo;Only games
+              ({KNOWS_IT_PLAYS} or more plays logged on BGG), since they can teach it: &ldquo;Alex knows it: 12 plays on BGG&rdquo;. &ldquo;New on the shelf&rdquo; marks a game someone added in the
+              last {NEW_ON_SHELF_DAYS} days, without scoring it any higher. The taste guess is what lets a game nobody has played yet compete with the group&apos;s favorites; tick &ldquo;Only games
               nobody coming has played with the group&rdquo; to see just those. Legacy games (BGG&apos;s Legacy Game mechanic, like Gloomhaven or Pandemic
               Legacy) are left out, since they&apos;re a run of sessions rather than a pick for one.
             </p>
