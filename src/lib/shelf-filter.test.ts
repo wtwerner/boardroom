@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_FILTER, type FilterableGame, activeCount, allowedFilter, applyFilter, describeFilter, filterChips, filterGames, filterQuery, freeName, normalizeQuery, parseFilter, shelfTags, suitsPlayers } from "./shelf-filter";
+import type { PersonChance } from "./group-chance";
+import { EMPTY_FILTER, type FilterableGame, activeCount, allowedFilter, applyFilter, describeFilter, filterChips, filterGames, filterQuery, freeName, groupFor, normalizeQuery, parseFilter, shelfTags, sortFits, suitsPlayers } from "./shelf-filter";
 
 const game = (id: number, name: string, extra: Partial<FilterableGame> = {}): FilterableGame => ({
   id,
@@ -63,6 +64,14 @@ describe("parseFilter and filterQuery", () => {
     expect(parse("shame=1").sort).toBe("bet");
     expect(filterQuery(parse("shame=1"))).toBe("shame=1");
     expect(filterQuery({ ...parse("shame=1"), sort: "name" })).toBe("shame=1&sort=name");
+  });
+
+  it("puts what suits them first once people are picked as playing", () => {
+    expect(parse("with=u-sam").sort).toBe("best");
+    expect(parse("with=u-sam&shame=1").sort).toBe("best");
+    expect(filterQuery(parse("with=u-sam"))).toBe("with=u-sam");
+    expect(filterQuery({ ...parse("with=u-sam"), sort: "name" })).toBe("with=u-sam&sort=name");
+    expect(sortFits("best", parse(""))).toBe(false);
   });
 
   it("normalizes the order a query comes in", () => {
@@ -140,6 +149,24 @@ describe("applyFilter", () => {
     expect(names(applyFilter(shelf, parse("wanted=1&with=u-sam"), ctx))).toEqual([]);
     expect(names(applyFilter(shelf, parse("sort=loved&with=@casual"), ctx))[0]).toBe("Azul");
     expect(names(applyFilter(shelf, parse("sort=loved&with=@casual"), ctx)).at(-1)).toBe("Brass");
+  });
+
+  it("puts first what the people playing would enjoy together, keeping anyone from a game they'd hate", () => {
+    const fit = (chance: number, known = 1) => ({ chance, shown: chance, known });
+    const taste = new Map<number, Record<string, PersonChance>>([
+      [1, { "u-sam": fit(0.9), "u-alex": fit(0.8), "u-jordan": fit(0.1) }],
+      [2, { "u-sam": fit(0.6), "u-alex": fit(0.6), "u-jordan": fit(0.6) }],
+      [3, { "u-sam": fit(0.3), "u-alex": fit(0.4) }],
+      // Dune: nobody has a say or a guess, so it goes last
+    ]);
+    const tasted = { ...ctx, taste };
+    expect(names(applyFilter(shelf, parse("with=u-sam,u-alex"), tasted))).toEqual(["Azul", "Brass", "Cascadia", "Dune"]);
+    // Jordan would hate Azul: with Jordan playing, it drops below Brass, though its average is higher
+    expect(names(applyFilter(shelf, parse("with=u-sam,u-alex,u-jordan"), tasted))).toEqual(["Brass", "Azul", "Cascadia", "Dune"]);
+    // A different crowd, a different order
+    expect(names(applyFilter(shelf, parse("with=u-jordan"), tasted))).toEqual(["Brass", "Azul", "Cascadia", "Dune"]);
+    expect(groupFor(3, new Set(["u-jordan"]), taste)).toBeNull();
+    expect(groupFor(1, new Set(["u-sam", "u-alex"]), taste)?.shown).toBeCloseTo(0.85);
   });
 
   it("narrows to must-plays and puts them first, going by the people playing", () => {
@@ -220,11 +247,16 @@ describe("allowedFilter", () => {
   const link = parse("owners=@core,u-alex,u-gone&with=@casual,@core&played=new-core&shame=1");
 
   it("keeps everything a member can pick", () => {
-    expect(allowedFilter(link, { ...member, played: [...member.played] })).toMatchObject({ owners: ["@core", "u-alex"], with: ["@casual", "@core"], played: "new-core", shame: true, sort: "bet" });
+    expect(allowedFilter(link, { ...member, played: [...member.played] })).toMatchObject({ owners: ["@core", "u-alex"], with: ["@casual", "@core"], played: "new-core", shame: true, sort: "best" });
   });
 
   it("drops the core group, its night and the shelf of shame for a casual account", () => {
-    expect(allowedFilter(link, { ...casual, played: [...casual.played] })).toMatchObject({ owners: ["u-alex"], with: ["@casual"], played: null, shame: false, sort: "name" });
+    expect(allowedFilter(link, { ...casual, played: [...casual.played] })).toMatchObject({ owners: ["u-alex"], with: ["@casual"], played: null, shame: false, sort: "best" });
+  });
+
+  it("goes back to the usual order when nobody it can pick is left playing", () => {
+    expect(allowedFilter(parse("with=@core"), { ...casual, played: [...casual.played] })).toMatchObject({ with: [], sort: "name" });
+    expect(allowedFilter(parse("with=@core&shame=1"), { ...member, people: ["u-sam"], played: [...member.played] })).toMatchObject({ with: [], sort: "bet" });
   });
 });
 

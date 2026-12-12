@@ -27,6 +27,7 @@ import {
   activeCount,
   allowedFilter,
   applyFilter,
+  defaultSort,
   describeFilter,
   expandPeople,
   filterChips,
@@ -34,8 +35,10 @@ import {
   filterQuery,
   freeName,
   formatWeight,
+  groupFor,
   parseFilter,
   shelfTags,
+  sortFits,
 } from "@/lib/shelf-filter";
 
 type Member = { id: string; name: string; image: string | null; color: MeepleColor | null };
@@ -62,6 +65,7 @@ const FIT_LABEL: Record<Fit, { label: string; hint: string }> = {
   best: { label: "Best", hint: "BGG's voters call it best at that count" },
 };
 const SORT_LABEL: Record<Sort, string> = {
+  best: "Best for who's playing",
   name: "A–Z",
   must: "Must play first",
   loved: "Group's favorites",
@@ -102,6 +106,7 @@ export function ShelfBrowser({
   linkIds,
   showBgg,
   newOnShelf,
+  taste,
 }: {
   games: ShelfGame[];
   /** Games that can be played on Board Game Arena */
@@ -128,6 +133,8 @@ export function ShelfBrowser({
   showBgg: boolean;
   /** Games new on the shelf (new-on-shelf.ts), with the day each joined it */
   newOnShelf: { id: number; date: string }[];
+  /** How each person would take each game, by game and then user id, as [chance, the number shown, how sure]: for the order that suits who's playing */
+  taste: Record<number, Record<string, [number, number, number]>>;
 }) {
   const fromQuery = (q: string) => allowedFilter(parseFilter(new URLSearchParams(q)), allowed);
   const params = useSearchParams().toString();
@@ -162,13 +169,17 @@ export function ShelfBrowser({
   }, [f]);
   const update = (patch: Partial<ShelfFilter>) => {
     const next = { ...f, ...patch };
-    // Best bets only means something on the shelf of shame
-    if (patch.shame !== undefined && patch.sort === undefined) next.sort = patch.shame ? "bet" : f.sort === "bet" ? "name" : f.sort;
+    // An order left as it came keeps up with the filter (picking who's playing puts what suits them first), and one that no longer means anything goes back to it
+    if (patch.sort === undefined && (f.sort === defaultSort(f) || !sortFits(f.sort, next))) next.sort = defaultSort(next);
     show(next);
   };
 
   const shameRank = useMemo(() => new Map(shame.map((g, i) => [g.id, i])), [shame]);
   const chanceOf = useMemo(() => new Map(shame.map((g) => [g.id, g.chance])), [shame]);
+  const tasteMap = useMemo(
+    () => new Map(Object.entries(taste).map(([id, each]) => [Number(id), Object.fromEntries(Object.entries(each).map(([u, [chance, shown, known]]) => [u, { chance, shown, known }]))])),
+    [taste],
+  );
   const onBga = useMemo(() => new Set(onBgaIds), [onBgaIds]);
   const groupIds = useMemo(() => Object.fromEntries(groups.map((g) => [g.token, g.ownerIds])), [groups]);
   // The server always renders covers; a remembered "list" choice applies once loaded
@@ -194,7 +205,7 @@ export function ShelfBrowser({
 
   const typed = useDeferredValue(f.q);
   const filter = useMemo(() => ({ ...f, q: typed }), [f, typed]);
-  const ctx = useMemo(() => ({ myId, groups: groupIds, onBga, shameRank }), [myId, groupIds, onBga, shameRank]);
+  const ctx = useMemo(() => ({ myId, groups: groupIds, onBga, shameRank, taste: tasteMap }), [myId, groupIds, onBga, shameRank, tasteMap]);
   const shown = useMemo(() => applyFilter(games, filter, ctx), [games, filter, ctx]);
   // How many games each choice would leave, worked out once per search (and after typing pauses), to dim the ones that leave none
   const counts = useMemo(() => {
@@ -207,6 +218,11 @@ export function ShelfBrowser({
     const ids = expandPeople(f.with, groupIds);
     return ids.size ? ids : null;
   }, [f.with, groupIds]);
+  // The number beside each game: the group's for who's playing in their order, or on the shelf of shame its best-bets number
+  const numbers = useMemo(() => {
+    if (f.sort === "best" && playing) return new Map(shown.map((g) => [g.id, groupFor(g.id, playing, tasteMap)?.shown ?? null]));
+    return f.shame ? chanceOf : null;
+  }, [f.sort, f.shame, playing, shown, tasteMap, chanceOf]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const chips = filterChips(f, names, nightNames);
   const count = activeCount(f);
@@ -246,7 +262,7 @@ export function ShelfBrowser({
         <div className="flex items-baseline justify-between pb-1">
           <h2 className="font-wide text-base">Filters</h2>
           {count > 0 && (
-            <button type="button" onClick={() => show({ ...EMPTY_FILTER, q: f.q, sort: f.sort === "bet" ? "name" : f.sort })} className="text-sm text-slate underline-offset-4 hover:text-ink hover:underline">
+            <button type="button" onClick={() => show({ ...EMPTY_FILTER, q: f.q, sort: sortFits(f.sort, EMPTY_FILTER) ? f.sort : "name" })} className="text-sm text-slate underline-offset-4 hover:text-ink hover:underline">
               Clear all
             </button>
           )}
@@ -270,7 +286,7 @@ export function ShelfBrowser({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">{sheetOpen && panel}</div>
         <div className="flex items-center gap-3 border-t border-line px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <button type="button" disabled={count === 0} onClick={() => show({ ...EMPTY_FILTER, q: f.q, sort: f.sort === "bet" ? "name" : f.sort })} className={buttonClass("ghost")}>
+          <button type="button" disabled={count === 0} onClick={() => show({ ...EMPTY_FILTER, q: f.q, sort: sortFits(f.sort, EMPTY_FILTER) ? f.sort : "name" })} className={buttonClass("ghost")}>
             Clear all
           </button>
           <button type="button" autoFocus onClick={() => sheet.current?.close()} className={buttonClass("primary", "flex-1")}>
@@ -311,7 +327,7 @@ export function ShelfBrowser({
             <span className="hidden sm:inline">Sort</span>
             <select aria-label="Sort" className="w-full min-w-0 rounded-lg border border-line bg-card px-2.5 py-2 text-sm text-ink" value={f.sort} onChange={(e) => update({ sort: e.target.value as Sort })}>
               {(Object.keys(SORT_LABEL) as Sort[])
-                .filter((s) => (s !== "bet" || f.shame) && (s !== "added" || anyDated || f.sort === "added"))
+                .filter((s) => sortFits(s, f) && (s !== "added" || anyDated || f.sort === "added"))
                 .map((s) => (
                   <option key={s} value={s}>{s === "loved" && f.with.length ? "Their favorites" : SORT_LABEL[s]}</option>
                 ))}
@@ -361,7 +377,7 @@ export function ShelfBrowser({
             </button>
           ))}
           {chips.length > 1 && (
-            <button type="button" onClick={() => show({ ...EMPTY_FILTER, q: f.q, sort: f.sort === "bet" ? "name" : f.sort })} className="px-1 text-xs text-slate underline-offset-4 hover:text-ink hover:underline">
+            <button type="button" onClick={() => show({ ...EMPTY_FILTER, q: f.q, sort: sortFits(f.sort, EMPTY_FILTER) ? f.sort : "name" })} className="px-1 text-xs text-slate underline-offset-4 hover:text-ink hover:underline">
               Clear all
             </button>
           )}
@@ -413,8 +429,8 @@ export function ShelfBrowser({
                     <div className="tabular mt-0.5 text-xs text-slate">
                       {[g.weight ? `Weight ${formatWeight(g.weight)}` : null, g.plays ? `${g.plays}× played` : "Unplayed"].filter(Boolean).join(" · ")}
                     </div>
-                    {f.shame && chanceOf.get(g.id) != null && (
-                      <div className="tabular mt-1 text-xs font-semibold text-accent">{Math.round(chanceOf.get(g.id)! * 100)}% {chanceLabel}</div>
+                    {numbers?.get(g.id) != null && (
+                      <div className="tabular mt-1 text-xs font-semibold text-accent">{Math.round(numbers.get(g.id)! * 100)}% {chanceLabel}</div>
                     )}
                     {sentiments.length > 0 && (
                       <div className="mt-1 flex gap-1 text-sm leading-none">
@@ -427,7 +443,7 @@ export function ShelfBrowser({
             })}
           </ul>
         ) : (
-          <ShelfTable games={shown} memberById={memberById} chances={f.shame ? chanceOf : null} chanceLabel={chanceLabel} linkable={linkable} showBgg={showBgg} playing={playing} addedOn={addedOn} />
+          <ShelfTable games={shown} memberById={memberById} chances={numbers} chanceLabel={chanceLabel} linkable={linkable} showBgg={showBgg} playing={playing} addedOn={addedOn} />
         )}
       </div>
     </div>
@@ -517,7 +533,7 @@ function FilterPanel({
       </Facet>
 
       <Facet title="Playing with" on={f.with.length > 0} open>
-        <p className="mb-2 text-xs text-slate">Their opinions sort and narrow the shelf, and theirs are the faces shown.</p>
+        <p className="mb-2 text-xs text-slate">The games they&apos;d enjoy most together come first, and theirs are the faces shown and the votes counted.</p>
         <PeopleList people={members} groups={groups} myId={myId} value={f.with} onChange={(w) => update({ with: w })} />
       </Facet>
 

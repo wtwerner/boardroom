@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CASUAL_NIGHT, GUESS_SHOWN, NIGHT_NAMES, SHOW_BGG_RATINGS } from "@/config";
-import { shownLabel } from "@/lib/taste-words";
+import { shownChance, shownLabel } from "@/lib/taste-words";
 import { Empty, PageHeader, Skeleton, TextLink } from "@/components/ui";
 import { nightsFor, requireUser } from "@/lib/session";
 import { getBgaByBggId, getMembers, getSavedFilters, getShelf, getWholeShelf } from "@/lib/queries";
 import { type Played, groupToken } from "@/lib/shelf-filter";
-import { getShelfOfShame } from "@/lib/recommend";
+import { getPlannerTaste, getShelfOfShame } from "@/lib/recommend";
 import { inSentence } from "@/lib/text";
 import { newOnShelf } from "@/lib/new-on-shelf";
 import { localDate } from "@/lib/nights";
@@ -49,7 +49,24 @@ async function Shelf() {
       </Empty>
     );
   }
-  const shame = coreShelf.length ? await getShelfOfShame(Infinity, coreShelf) : [];
+  const [shame, taste] = await Promise.all([
+    coreShelf.length ? getShelfOfShame(Infinity, coreShelf) : [],
+    // Everyone's taste, as an event's planner has it, for putting first what suits whoever's picked as playing
+    getPlannerTaste(games.map((g) => g.id), "casual"),
+  ]);
+  const pickable = new Set(people.map((p) => p.id));
+  const round = (n: number) => Math.round(n * 1000) / 1000;
+  // Short, for the page: [chance, the number shown, how sure], for the people this person can pick
+  const tasteFor = Object.fromEntries(
+    Object.entries(taste).map(([id, each]) => [
+      id,
+      Object.fromEntries(
+        Object.entries(each)
+          .filter(([u]) => pickable.has(u))
+          .map(([u, t]) => [u, [round(t.chance), round(shownChance(t, GUESS_SHOWN)), round(t.known ?? 1)] as [number, number, number]]),
+      ),
+    ]),
+  );
   const groups = [
     ...(member && CASUAL_NIGHT ? [{ token: groupToken("core"), label: `${NIGHT_NAMES.core} group`, ownerIds: members.map((m) => m.id) }] : []),
     ...(CASUAL_NIGHT ? [{ token: groupToken("casual"), label: `${NIGHT_NAMES.casual} regulars`, ownerIds: regulars }] : []),
@@ -88,6 +105,7 @@ async function Shelf() {
         // Everyone with an account has a People page
         linkIds={people.map((m) => m.id)}
         showBgg={SHOW_BGG_RATINGS}
+        taste={tasteFor}
         newOnShelf={newOnShelf(games).map((g) => ({ id: g.id, date: localDate(new Date(g.added.at)) }))}
       />
     </div>

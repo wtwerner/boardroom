@@ -6,6 +6,7 @@
 
 import type { Night, Sentiment } from "@/db/enums";
 import type { Added } from "./new-on-shelf";
+import { type GroupChance, type PersonChance, groupScore } from "./group-chance";
 
 /** How a game has to suit the player count: it plays that many, BGG's voters don't advise against it, or they voted it best */
 export const FITS = ["plays", "good", "best"] as const;
@@ -19,7 +20,7 @@ export type Played = (typeof PLAYED)[number];
 export const MINE = ["unrated", "liked", "want"] as const;
 export type Mine = (typeof MINE)[number];
 
-export const SORTS = ["name", "must", "loved", "plays", "stale", "recent", "rating", "weight", "light", "short", "bet", "added"] as const;
+export const SORTS = ["name", "must", "loved", "plays", "stale", "recent", "rating", "weight", "light", "short", "bet", "added", "best"] as const;
 export type Sort = (typeof SORTS)[number];
 
 /** The most a link keeps: longer searches and more tags than this aren't offered */
@@ -43,7 +44,7 @@ export type ShelfFilter = {
   time: number | null;
   /** Owned by any of these people (or groups, as tokens) */
   owners: string[];
-  /** Who's playing: their opinions sort and narrow it, and their faces are the ones shown */
+  /** Who's playing: the games they'd enjoy most come first, their votes are the ones counted, and their faces the ones shown */
   with: string[];
   played: Played | null;
   mine: Mine | null;
@@ -83,8 +84,11 @@ export const EMPTY_FILTER: ShelfFilter = {
   sort: "name",
 };
 
-/** The shelf of shame is in best-bets order unless something else is picked */
-const defaultSort = (f: Pick<ShelfFilter, "shame">): Sort => (f.shame ? "bet" : "name");
+/** With people picked, what suits them comes first; the shelf of shame is otherwise in best-bets order */
+export const defaultSort = (f: Pick<ShelfFilter, "shame" | "with">): Sort => (f.with.length ? "best" : f.shame ? "bet" : "name");
+
+/** Whether an order means anything for this filter: best bets need the shelf of shame, and what suits them someone playing */
+export const sortFits = (sort: Sort, f: Pick<ShelfFilter, "shame" | "with">) => (sort !== "bet" || f.shame) && (sort !== "best" || f.with.length > 0);
 
 type Params = URLSearchParams | Record<string, string | string[] | undefined>;
 
@@ -114,6 +118,7 @@ export function parseFilter(params: Params): ShelfFilter {
   let weightMax = num(hi, WEIGHT_RANGE[0], WEIGHT_RANGE[1]);
   if (weightMin !== null && weightMax !== null && weightMin > weightMax) [weightMin, weightMax] = [weightMax, weightMin];
   const shame = read(params, "shame") === "1";
+  const playing = ids(read(params, "with"));
   return {
     q: (read(params, "q") ?? "").slice(0, MAX_SEARCH),
     players: num(read(params, "players"), 1, 20, true),
@@ -122,7 +127,7 @@ export function parseFilter(params: Params): ShelfFilter {
     weightMax,
     time: num(read(params, "time"), 1, 1000, true),
     owners: ids(read(params, "owners") ?? read(params, "owner")),
-    with: ids(read(params, "with")),
+    with: playing,
     played: oneOf(PLAYED, read(params, "played")),
     mine: oneOf(MINE, read(params, "mine")),
     tags: [...new Set(readAll(params, "tag").map((t) => t.trim().slice(0, 100)).filter(Boolean))].slice(0, MAX_TAGS),
@@ -132,7 +137,7 @@ export function parseFilter(params: Params): ShelfFilter {
     noNopes: read(params, "nonope") === "1",
     bga: read(params, "bga") === "1",
     shame,
-    sort: oneOf(SORTS, read(params, "sort")) ?? defaultSort({ shame }),
+    sort: oneOf(SORTS, read(params, "sort")) ?? defaultSort({ shame, with: playing }),
   };
 }
 
@@ -200,7 +205,17 @@ export type FilterContext = {
   onBga: Set<number>;
   /** The shelf of shame's games, best bet first */
   shameRank: Map<number, number>;
+  /** How each person would take each game, by game and then user id: what they've said, or the model's guess */
+  taste?: Map<number, Record<string, PersonChance>>;
 };
+
+/** How the people playing would take a game together (group-chance.ts); null when none of them has a say or a guess for it */
+export function groupFor(gameId: number, playing: Set<string>, taste: FilterContext["taste"]): GroupChance | null {
+  const each = taste?.get(gameId);
+  if (!each || playing.size === 0) return null;
+  const g = groupScore(Object.entries(each).filter(([id]) => playing.has(id)));
+  return g.of ? g : null;
+}
 
 /** People and group tokens as the people they stand for; ones this person can't see drop out */
 export function expandPeople(list: string[], groups: Record<string, string[]>): Set<string> {
@@ -260,6 +275,8 @@ export function applyFilter<T extends FilterableGame>(games: T[], f: ShelfFilter
   const counts = whoCounts(f, ctx);
   const loved = (g: T) => g.sentiments.reduce((n, s) => n + (counts(s.userId) ? SENTIMENT_SCORE[s.sentiment] : 0), 0);
   const votes = (ids: string[]) => ids.filter(counts).length;
+  const playing = expandPeople(f.with, ctx.groups);
+  const best = f.sort === "best" ? new Map(out.map((g) => [g.id, groupFor(g.id, playing, ctx.taste)?.score ?? null])) : null;
   // Games missing the number sorted on go last, whichever way it sorts
   const by = (pick: (g: T) => number | null, dir: 1 | -1) => (a: T, b: T) => {
     const [x, y] = [pick(a), pick(b)];
@@ -281,6 +298,8 @@ export function applyFilter<T extends FilterableGame>(games: T[], f: ShelfFilter
     bet: (a, b) => (ctx.shameRank.get(a.id) ?? Infinity) - (ctx.shameRank.get(b.id) ?? Infinity),
     // Newest first; what was on the shelf before dates were kept goes after, A–Z
     added: by((g) => g.added?.at ?? null, -1),
+    // The people playing's group score; games none of them has a say on go last
+    best: by((g) => best?.get(g.id) ?? null, -1),
   };
   return out.sort((a, b) => cmp[f.sort](a, b) || a.name.localeCompare(b.name));
 }
@@ -295,14 +314,15 @@ export type Allowed = { people: string[]; played: Played[]; shame: boolean };
 export function allowedFilter(f: ShelfFilter, allowed: Allowed): ShelfFilter {
   const people = new Set(allowed.people);
   const shame = f.shame && allowed.shame;
-  return {
+  const out: ShelfFilter = {
     ...f,
     owners: f.owners.filter((id) => people.has(id)),
     with: f.with.filter((id) => people.has(id)),
     played: f.played !== null && allowed.played.includes(f.played) ? f.played : null,
     shame,
-    sort: f.sort === "bet" && !shame ? "name" : f.sort,
+    sort: f.sort,
   };
+  return sortFits(out.sort, out) ? out : { ...out, sort: defaultSort(out) };
 }
 
 /** A name not already taken: "4 players", then "4 players (2)" */
