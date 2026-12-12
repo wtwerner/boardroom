@@ -169,7 +169,9 @@ async function About() {
             </p>
             <p>
               The reasons on a card are the model&apos;s own, not a story told afterwards: each guess is a sum of what people have said, so
-              &ldquo;Like Brass, which you love&rdquo; is the rating that moved it most. Tested on the games people had already rated, each
+              &ldquo;Like Brass, which you love&rdquo; is the rating that moved it most among the games that are like it, sharing much of their
+              mechanics, themes and designers. A game you love can also lift a guess just by being as heavy, which a card says as &ldquo;You rate
+              games about this heavy highly&rdquo; rather than calling the two alike. Tested on the games people had already rated, each
               hidden and guessed as if it were new, it put about 7 in 10 pairs of games in the right order, and a 70% came true about 70% of the
               time. BGG&apos;s rating alone gets most of the way; what you&apos;ve each said adds the rest.
             </p>

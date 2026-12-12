@@ -251,19 +251,29 @@ function crowdUnit(g: GameFacts): number[] | null {
 
 /** How alike two games are, from 0 to about 1 (a game with itself) */
 function contentSim(a: Encoded, b: Encoded, h: Hyper): number {
+  const p = simParts(a, b, h);
+  return p.alike + p.weight + p.quality;
+}
+
+/**
+ * contentSim in its three parts: what the games have in common (mechanics, themes, designers,
+ * and which BGG raters like them), how close their weights are, and BGG's rating of both. Only
+ * the first says one game is like the other; the others hold for any game as heavy or as well rated.
+ */
+function simParts(a: Encoded, b: Encoded, h: Hyper) {
   const k = h.kinds;
-  let s =
+  let alike =
     k.mechanic * dotVec(a.sets.mechanic, b.sets.mechanic) +
     k.category * dotVec(a.sets.category, b.sets.category) +
     k.designer * dotVec(a.sets.designer, b.sets.designer) +
     k.family * dotVec(a.sets.family, b.sets.family) +
     k.subdomain * dotVec(a.sets.subdomain, b.sets.subdomain);
-  if (a.weight && b.weight) s += k.weight * Math.exp(-((a.weight - b.weight) ** 2) / (2 * h.weightScale ** 2));
-  // Quality is a slope, not a likeness: better-rated games are liked more, by an amount the data sets
-  if (a.quality !== null && b.quality !== null) s += k.quality * a.quality * b.quality;
   // Games the same BGG raters rate highly together: a dot product of vectors, so it stays a valid kernel
-  if (a.crowd && b.crowd && k.crowd) s += k.crowd * a.crowd.reduce((t, x, i) => t + x * b.crowd![i], 0);
-  return s;
+  if (a.crowd && b.crowd && k.crowd) alike += k.crowd * a.crowd.reduce((t, x, i) => t + x * b.crowd![i], 0);
+  const weight = a.weight && b.weight ? k.weight * Math.exp(-((a.weight - b.weight) ** 2) / (2 * h.weightScale ** 2)) : 0;
+  // Quality is a slope, not a likeness: better-rated games are liked more, by an amount the data sets
+  const quality = a.quality !== null && b.quality !== null ? k.quality * a.quality * b.quality : 0;
+  return { alike, weight, quality };
 }
 
 export type Observation = { userId: string; gameId: number; z: number };
@@ -399,14 +409,57 @@ function kVector(model: TasteModel, userId: string, gameId: number, e: Encoded) 
   return k;
 }
 
+/** Each game's likeness to itself, the scale `likeness` is read on */
+const selfAlike = new WeakMap<Encoded, number>();
+function alikeWithSelf(e: Encoded, h: Hyper) {
+  let v = selfAlike.get(e);
+  if (v === undefined) {
+    v = simParts(e, e, h).alike;
+    selfAlike.set(e, v);
+  }
+  return v;
+}
+
+export type Pull = {
+  userId: string;
+  gameId: number;
+  z: number;
+  /** How much it moved the prediction */
+  pull: number;
+  /** The part of `pull` from what the two games have in common: the part that makes it "like" this game */
+  alike: number;
+  /** The part from how close their weights are */
+  weight: number;
+  /** How much the two games have in common, from 0 (nothing) to 1 (the same mechanics, themes and designers) */
+  likeness: number;
+};
+
 /**
  * Why the model expects what it does: each thing someone said, and how much it moved this
  * prediction. The prediction is exactly the sum of these, so the biggest are the real reasons.
+ * Each pull is split by where it comes from, since a game can move a guess a lot only because
+ * it's as heavy, or as well rated on BGG, without being anything like it.
  */
-export function because(model: TasteModel, userId: string, g: GameFacts): { userId: string; gameId: number; z: number; pull: number }[] {
+export function because(model: TasteModel, userId: string, g: GameFacts): Pull[] {
   const e = model.encoded.get(g.id) ?? encode(g, model.vocab);
-  const k = kVector(model, userId, g.id, e);
-  return model.obs.map((o, i) => ({ ...o, pull: k[i] * model.alpha[i] })).filter((r) => r.pull !== 0);
+  const h = model.hyper;
+  const own = alikeWithSelf(e, h);
+  const parts = new Map<number, ReturnType<typeof simParts> & { likeness: number }>();
+  return model.obs
+    .map((o, i) => {
+      let p = parts.get(o.gameId);
+      if (!p) {
+        const other = model.encoded.get(o.gameId)!;
+        const sp = simParts(other, e, h);
+        const norm = Math.sqrt(own * alikeWithSelf(other, h));
+        p = { ...sp, likeness: norm ? sp.alike / norm : 0 };
+        parts.set(o.gameId, p);
+      }
+      const scale = (h.shared + (o.userId === userId ? h.own : 0)) * model.alpha[i];
+      const k = (p.alike + p.weight + p.quality) * (h.shared + (o.userId === userId ? h.own : 0)) + (o.gameId === g.id ? h.item : 0);
+      return { ...o, pull: k * model.alpha[i], alike: p.alike * scale, weight: p.weight * scale, likeness: p.likeness };
+    })
+    .filter((r) => r.pull !== 0);
 }
 
 // ---------------------------------------------------------------------------

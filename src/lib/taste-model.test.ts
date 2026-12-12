@@ -122,6 +122,32 @@ describe("fitTaste and predict", () => {
     expect(total).toBeCloseTo(predict(model, "a", g).z, 8);
   });
 
+  it("tells a game that's like the one rated from one that's only as heavy and as well rated", () => {
+    const g = (id: number, mechanics: string[]): GameFacts => ({ id, weight: 2, bggRating: 8, mechanics, categories: [] });
+    const games = new Map<number, GameFacts>([
+      [1, g(1, ["Trick-taking", "Cooperative Game"])],
+      [2, g(2, ["Worker Placement", "Dice Rolling"])],
+      [3, g(3, ["Trick-taking", "Cooperative Game"])],
+      [4, g(4, ["Worker Placement", "Dice Rolling"])],
+    ]);
+    const said: Said[] = [
+      { userId: "a", gameId: 1, sentiment: "love" },
+      { userId: "a", gameId: 2, sentiment: "nope" },
+      { userId: "b", gameId: 3, sentiment: "like" },
+      { userId: "b", gameId: 4, sentiment: "like" },
+    ];
+    const model = fitTaste(said, games);
+    const likeIt = because(model, "a", games.get(3)!).find((p) => p.gameId === 1)!;
+    const sameWeight = because(model, "a", games.get(4)!).find((p) => p.gameId === 1)!;
+    expect(likeIt.likeness).toBeCloseTo(1, 6);
+    expect(likeIt.alike).toBeGreaterThan(0);
+    // Unlike it but just as heavy: the loved game still lifts the guess, through weight, but isn't like it
+    expect(sameWeight.pull).toBeGreaterThan(0);
+    expect(sameWeight.weight).toBeGreaterThan(0);
+    expect(sameWeight.likeness).toBeLessThan(0.4);
+    expect(sameWeight.alike).toBeLessThan(sameWeight.weight);
+  });
+
   it("predicts the same for several people at once as one at a time", () => {
     const { games, said, unseen } = simulate(5);
     const model = fitTaste(said, games);

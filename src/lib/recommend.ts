@@ -208,6 +208,14 @@ function designerTaste(t: Taste, userId: string) {
 
 /** A pull this big (in score) from one game counts as a reason */
 const REASON_PULL = 0.05;
+/**
+ * A game is named as "like" this one only when they have this much in common (taste-model's
+ * likeness, 0–1). Below it, a loved game can still move the guess a lot by being as heavy or as
+ * well rated on BGG, and naming it would say the games are alike when they aren't.
+ */
+const LIKENESS = 0.4;
+/** Everything someone has said, pulling this much through weight alone, makes "games about this heavy" a reason */
+const WEIGHT_PULL = 0.1;
 /** Designers whose games someone rates this far from their usual, over 2 or more games, are a reason */
 const DESIGNER_LEAN = 0.6;
 
@@ -246,9 +254,13 @@ function reasonsFor(t: Taste, model: TasteModel, userId: string, g: GameFacts): 
     // Only what says how they feel about it: "which you have played" explains nothing
     return said && game && saysHow(wordsOf(said)) ? { kind: "similar", gameId: p.gameId, name: game.name, said: wordsOf(said), tone } : null;
   };
-  // A liked game pulls up and a disliked one down; a game they're lukewarm on that happens to pull up isn't a reason
-  const good = own.filter((p) => p.pull >= REASON_PULL && p.z > 0.3).sort((a, b) => b.pull - a.pull).slice(0, 2).map((p) => reason(p, "good"));
-  const bad = own.filter((p) => p.pull <= -REASON_PULL && p.z < -0.3).sort((a, b) => a.pull - b.pull).slice(0, 1).map((p) => reason(p, "bad"));
+  // A liked game pulls up and a disliked one down; a game they're lukewarm on that happens to pull up isn't a reason.
+  // Only a game that's like this one is named, the most by what they have in common.
+  const alike = own.filter((p) => p.likeness >= LIKENESS);
+  const good = alike.filter((p) => p.pull >= REASON_PULL && p.z > 0.3).sort((a, b) => b.alike - a.alike).slice(0, 2).map((p) => reason(p, "good"));
+  const bad = alike.filter((p) => p.pull <= -REASON_PULL && p.z < -0.3).sort((a, b) => a.alike - b.alike).slice(0, 1).map((p) => reason(p, "bad"));
+  const byWeight = own.reduce((sum, p) => sum + p.weight, 0);
+  const weight: TasteReason[] = Math.abs(byWeight) >= WEIGHT_PULL ? [{ kind: "weight", tone: byWeight > 0 ? "good" : "bad" }] : [];
   const theirs = pulls
     .filter((p) => p.gameId === g.id && p.userId !== userId && Math.abs(p.pull) >= REASON_PULL / 2)
     .sort((a, b) => Math.abs(b.pull) - Math.abs(a.pull))
@@ -262,7 +274,17 @@ function reasonsFor(t: Taste, model: TasteModel, userId: string, g: GameFacts): 
     const mean = zs.reduce((a, b) => a + b, 0) / zs.length;
     return Math.abs(mean) >= DESIGNER_LEAN ? [{ kind: "designer", designer: d, games: zs.length, tone: mean > 0 ? "good" : "bad" }] : [];
   });
-  return [...byDesigner.filter((r) => r.tone === "good"), ...good, ...theirs.filter((r) => r.tone === "good"), ...byDesigner.filter((r) => r.tone === "bad"), ...bad, ...theirs.filter((r) => r.tone === "bad")].filter(
+  const of = (rs: TasteReason[], tone: "good" | "bad") => rs.filter((r) => r.tone === tone);
+  return [
+    ...of(byDesigner, "good"),
+    ...good,
+    ...of(weight, "good"),
+    ...of(theirs, "good"),
+    ...of(byDesigner, "bad"),
+    ...bad,
+    ...of(weight, "bad"),
+    ...of(theirs, "bad"),
+  ].filter(
     (r): r is TasteReason => r !== null,
   );
 }
