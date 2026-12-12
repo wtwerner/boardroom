@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seededRandom } from "./pairwise";
-import { type GameFacts, type Said, because, fitTaste, normalCdf, personalScales, predict, predictFor, probit, rankZ, saidZ } from "./taste-model";
+import { type GameFacts, type Said, because, faceOdds, fitTaste, normalCdf, personalScales, predict, predictFor, probit, rankZ, saidZ } from "./taste-model";
 
 describe("the common scale", () => {
   it("has a normal CDF and its inverse that undo each other", () => {
@@ -31,6 +31,38 @@ describe("the common scale", () => {
     expect(s.faces.like).toBeLessThan(0);
     expect(s.faces.love).toBeGreaterThan(s.faces.like);
     expect(s.faces.meh).toBeLessThanOrEqual(s.faces.like);
+  });
+});
+
+describe("the odds of each face", () => {
+  // Sam likes nearly everything; Alex gives plenty of mehs and nopes
+  const faces = (userId: string, list: Said["sentiment"][]): Said[] => list.map((sentiment, i) => ({ userId, gameId: i, sentiment, rank: { position: i, of: list.length } }));
+  const scales = personalScales([
+    ...faces("a", ["love", "love", "love", "like", "like", "like", "like", "like", "like", "like", "like", "meh"]),
+    ...faces("b", ["love", "love", "like", "like", "like", "meh", "meh", "meh", "nope", "nope", "nope", "nope"]),
+  ]);
+
+  it("adds up to one, with each face's odds between 0 and 1", () => {
+    for (const z of [-2, -0.5, 0, 0.7, 2]) {
+      const o = faceOdds({ z, sd: 0.9 }, scales.get("a")!);
+      expect(o.love + o.like + o.meh + o.nope).toBeCloseTo(1, 10);
+      for (const p of Object.values(o)) expect(p).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("reads an average game against how often someone gives each face", () => {
+    const sam = faceOdds({ z: 0, sd: 0.9 }, scales.get("a")!);
+    const alex = faceOdds({ z: 0, sd: 0.9 }, scales.get("b")!);
+    // Most of what Sam rates is a like, so an average game for Sam likely is one; not so for Alex
+    expect(sam.love + sam.like).toBeGreaterThan(0.75);
+    expect(alex.love + alex.like).toBeLessThan(sam.love + sam.like);
+    expect(alex.meh + alex.nope).toBeGreaterThan(sam.meh + sam.nope);
+  });
+
+  it("gives a better guess better odds of a love, and a surer one odds further from even", () => {
+    const s = scales.get("a")!;
+    expect(faceOdds({ z: 1, sd: 0.9 }, s).love).toBeGreaterThan(faceOdds({ z: 0, sd: 0.9 }, s).love);
+    expect(faceOdds({ z: 1, sd: 0.7 }, s).love).toBeGreaterThan(faceOdds({ z: 1, sd: 1.2 }, s).love);
   });
 });
 

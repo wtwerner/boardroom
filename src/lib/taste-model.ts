@@ -94,13 +94,57 @@ export const rankZ = (position: number, of: number) => (of > 1 ? probit((of - po
 export type Scale = {
   bgg: { mean: number; sd: number } | null;
   faces: Record<Sentiment, number>;
+  /** Where each face starts on their scale, for the odds of each face (faceOdds) */
+  cuts: FaceCuts;
 };
+
+/** A score above `love` would be a love, above `like` a like or better, above `meh` a meh or better */
+export type FaceCuts = { love: number; like: number; meh: number };
+
+/** Pseudo-faces pulling how often someone gives each face toward how often the group does */
+const SHARE_PRIOR_N = 10;
+
+/**
+ * Where each face starts: placed so the shares of each face match how often this person gives it
+ * (shrunk toward the group's), reading their scores as roughly normal, as rankings are. Measured
+ * with `pnpm eval:taste`, this came true where cuts halfway between where their faces sit didn't:
+ * most of what people rate they like, so a like starts well below their average game.
+ */
+function faceCuts(counts: Record<Sentiment, number>, group: Record<Sentiment, number>): FaceCuts {
+  const n = counts.love + counts.like + counts.meh + counts.nope;
+  const g = group.love + group.like + group.meh + group.nope || 1;
+  const share = (f: Sentiment) => (counts[f] + (SHARE_PRIOR_N * group[f]) / g) / (n + SHARE_PRIOR_N);
+  const clamp = (p: number) => Math.min(0.99, Math.max(0.01, p));
+  return {
+    meh: probit(clamp(share("nope"))),
+    like: probit(clamp(share("nope") + share("meh"))),
+    love: probit(clamp(share("nope") + share("meh") + share("like"))),
+  };
+}
+
+/**
+ * The odds of each face from a guess on someone's scale: what they'd likely say if they played
+ * it. `sd` should include how much one rating wobbles, as taste-model's predictions do.
+ */
+export function faceOdds(p: { z: number; sd: number }, scale: Scale): Record<Sentiment, number> {
+  const above = (cut: number) => 1 - normalCdf((cut - p.z) / p.sd);
+  const love = above(scale.cuts.love);
+  const likeUp = above(scale.cuts.like);
+  const mehUp = above(scale.cuts.meh);
+  return { love, like: likeUp - love, meh: mehUp - likeUp, nope: 1 - mehUp };
+}
 
 /** How each person uses each way of saying: their BGG average and spread, and where their faces sit */
 export function personalScales(said: Said[]): Map<string, Scale> {
   const byUser = new Map<string, Said[]>();
   for (const s of said) byUser.set(s.userId, [...(byUser.get(s.userId) ?? []), s]);
   const out = new Map<string, Scale>();
+  const count = (ss: Said[]) => {
+    const c: Record<Sentiment, number> = { love: 0, like: 0, meh: 0, nope: 0 };
+    for (const s of ss) if (s.sentiment) c[s.sentiment]++;
+    return c;
+  };
+  const group = count(said);
   for (const [userId, own] of byUser) {
     const ratings = own.map((s) => s.bggRating).filter((r): r is number => !!r);
     const n = ratings.length;
@@ -121,7 +165,7 @@ export function personalScales(said: Said[]): Map<string, Scale> {
     faces.like = Math.min(faces.like, faces.love);
     faces.meh = Math.min(faces.meh, faces.like);
     faces.nope = Math.min(faces.nope, faces.meh);
-    out.set(userId, { bgg, faces });
+    out.set(userId, { bgg, faces, cuts: faceCuts(count(own), group) });
   }
   return out;
 }
