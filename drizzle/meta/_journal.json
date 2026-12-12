@@ -211,6 +211,13 @@
       "when": 1797023800161,
       "tag": "0029_curly_changeling",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1797052172395,
+      "tag": "0030_faces_default_for_new_groups",
+      "breakpoints": true
     }
   ]
 }

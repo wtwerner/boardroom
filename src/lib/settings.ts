@@ -82,8 +82,8 @@ const SETTINGS = {
   heavyWeight: { schema: number(1, 5, 2.75), env: "HEAVY_GAME_WEIGHT" },
   // Newer than the settings page: off until an admin turns it on
   showBggRatings: { schema: flag, env: () => null },
-  // Newer than the settings page: the chance it beats their average until an admin picks faces
-  guessShown: { schema: z.preprocess((v) => (v === "faces" ? "faces" : "average"), z.enum(["average", "faces"])), env: () => null },
+  // Faces for a new group; groups running before it was the default keep "average" (drizzle/0030)
+  guessShown: { schema: z.preprocess((v) => (v === "average" ? "average" : "faces"), z.enum(["average", "faces"])), env: () => null },
   reminderHours: { schema: number(0, 72, 3, "int"), env: "NIGHT_REMINDER_HOURS" },
   // Newer than the settings page, so there's no environment variable to fall back to
   nightHours: { schema: number(0.5, 24, 3), env: () => null },

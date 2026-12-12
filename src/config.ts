@@ -128,8 +128,9 @@ export let MIN_PEOPLE: Record<Night, number>;
 export let SHOW_BGG_RATINGS: boolean;
 
 /**
- * How the taste model's guesses show: "average", the chance someone would rank a game above their
- * average game; or "faces", their odds of each face, led by the chance they'd love it. It's the
+ * How the taste model's guesses show: "faces" (a new group's default), their odds of each face, led
+ * by the chance they'd love it; or "average", the chance someone would rank a game above their
+ * average game. It's the
  * same guess either way; lists are ordered by the number they show, so their order can shift a little.
  */
 export let GUESS_SHOWN: GuessShown;

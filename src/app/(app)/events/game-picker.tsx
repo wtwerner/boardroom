@@ -300,7 +300,7 @@ export function GamePicker(props: {
                       )}
                       {strip && (
                         <div className="mt-1.5 flex items-end gap-3">
-                          <TasteStrip people={coming} fits={fits} shown={props.shown} meId={props.meId} gap={10} labels={i === 0} className="max-w-64" />
+                          <TasteStrip people={coming} fits={fits} shown={props.shown} meId={props.meId} labels={i === 0} className="max-w-64" />
                           <WhyPopover id={`plan-${game.id}`} people={coming} fits={fits} shown={props.shown} meId={props.meId} label="Who" />
                         </div>
                       )}

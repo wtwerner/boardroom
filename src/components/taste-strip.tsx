@@ -48,7 +48,6 @@ export function TasteStrip({
   fits,
   shown,
   meId,
-  gap = 8,
   labels = true,
   className,
 }: {
@@ -56,7 +55,6 @@ export function TasteStrip({
   fits: Record<string, MemberFit>;
   shown: GuessShown;
   meId?: string;
-  gap?: number;
   /** The line's ends and middle in words; a list says them once, on its first */
   labels?: boolean;
   className?: string;
@@ -66,10 +64,7 @@ export function TasteStrip({
     .filter((p) => fits[p.id])
     .map((p) => ({ p, f: fits[p.id] }))
     .sort((a, b) => place(a.f) - place(b.f));
-  const at = dodge(
-    placed.map(({ f }) => place(f) * 100),
-    gap,
-  );
+  const at = spread(placed.map(({ f }) => place(f) * 100));
   const said = placed.map(({ p, f }) => fitWords(p.id === meId ? "You" : p.name, f, shown, p.id === meId)).join("; ");
   return (
     <div className={clsx("w-full", className)} role="img" aria-label={said}>
@@ -86,7 +81,7 @@ export function TasteStrip({
             key={p.id}
             title={fitWords(p.id === meId ? "You" : p.name, f, shown, p.id === meId)}
             className="absolute bottom-2 block size-4.5 -translate-x-1/2 leading-none"
-            style={{ left: `${at[i]}%` }}
+            style={{ left: faceLeft(at[i]) }}
           >
             <Face
               src={p.image}
@@ -118,33 +113,43 @@ export function TasteStrip({
   );
 }
 
+/** Pixels between the centers of faces side by side: a face (18px) and a sliver */
+const FACE_STEP = 20;
+/** The narrowest a line gets (min-w-40, less its margins), for working out which faces would touch */
+const NARROWEST = 140;
+
 /**
- * Positions (0–100, sorted) nudged apart to at least `gap`, each bunch spread evenly around where
- * it really sits, so faces never cover each other and stay near their true place.
+ * Where each face goes, from where it really sits (0–100, sorted). Faces that would touch on the
+ * narrowest line form a bunch: its faces sit FACE_STEP pixels apart around the bunch's middle, so
+ * they never cover each other however wide the line is. `shift` is a face's place in its bunch in
+ * steps from the middle, and `half` is half the bunch's width in steps, so a bunch at an end can
+ * be kept on the line.
  */
-export function dodge(xs: number[], gap: number): number[] {
-  const out: number[] = [];
-  let start = 0;
-  const settle = (from: number, to: number) => {
-    const n = to - from;
-    const centre = xs.slice(from, to).reduce((a, b) => a + b, 0) / n;
-    const first = Math.min(100 - (n - 1) * gap, Math.max(0, centre - ((n - 1) * gap) / 2));
-    for (let i = 0; i < n; i++) out[from + i] = first + i * gap;
-  };
-  for (let i = 1; i <= xs.length; i++) {
-    // A bunch ends where the next face is clear of where this bunch would reach
-    const n = i - start;
-    const reach = xs.slice(start, i).reduce((a, b) => a + b, 0) / n + ((n - 1) * gap) / 2;
-    if (i === xs.length || xs[i] - reach >= gap) {
-      settle(start, i);
-      start = i;
+export function spread(xs: number[]): { at: number; shift: number; half: number }[] {
+  const step = (FACE_STEP / NARROWEST) * 100;
+  type Bunch = { from: number; n: number; at: number };
+  let bunches: Bunch[] = xs.map((x, i) => ({ from: i, n: 1, at: x }));
+  // Two bunches touch when their faces, spread out, would come within a step of each other
+  const reach = (b: Bunch) => ((b.n - 1) / 2) * step;
+  for (let merged = true; merged; ) {
+    merged = false;
+    for (let i = 1; i < bunches.length; i++) {
+      const a = bunches[i - 1];
+      const b = bunches[i];
+      if (b.at - reach(b) - (a.at + reach(a)) < step) {
+        const n = a.n + b.n;
+        bunches = [...bunches.slice(0, i - 1), { from: a.from, n, at: (a.at * a.n + b.at * b.n) / n }, ...bunches.slice(i + 1)];
+        merged = true;
+        break;
+      }
     }
   }
-  // Bunches settled apart can still meet: push any overlap to the right, then back from the end
-  for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i], out[i - 1] + gap);
-  for (let i = out.length - 1; i >= 0; i--) out[i] = Math.min(out[i], i === out.length - 1 ? 100 : out[i + 1] - gap);
-  return out.map((x) => Math.max(0, Math.min(100, x)));
+  return bunches.flatMap((b) => Array.from({ length: b.n }, (_, k) => ({ at: b.at, shift: k - (b.n - 1) / 2, half: (b.n - 1) / 2 })));
 }
+
+/** A face's place as CSS: its bunch's middle, kept far enough from the ends for the whole bunch, plus its own steps */
+const faceLeft = ({ at, shift, half }: ReturnType<typeof spread>[number]) =>
+  `calc(clamp(${half * FACE_STEP}px, ${at}%, 100% - ${half * FACE_STEP}px) + ${shift * FACE_STEP}px)`;
 
 /**
  * "Why?": everyone's take on one game in a popover, for anyone who wants more than the card says.

@@ -577,7 +577,7 @@ export async function resetDemo() {
   const now = new Date();
   const summary = await seedGroup(now);
   // A demo shows what the site can do, so the settings that are off for a new group are on
-  await saveSettings({ ...SETTINGS, tables: true, trackWins: true });
+  await saveSettings({ ...SETTINGS, tables: true, trackWins: true, guessShown: "faces" });
   await loadSettings({ fresh: true });
   await seedGameDay(now);
   return summary;
