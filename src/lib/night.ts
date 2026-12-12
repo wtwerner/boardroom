@@ -2,6 +2,7 @@ import type { Night, Sentiment } from "@/db/enums";
 import { formatBggRating } from "./bgg-ratings";
 import { groupRanking } from "./ranking";
 import { FACE_Z, rankZ } from "./taste-model";
+import { type Added, isNewOnShelf } from "./new-on-shelf";
 import { inSentence } from "./text";
 import type { SaidWords } from "./taste-words";
 
@@ -26,6 +27,8 @@ export type NightGame = {
   playCount: number;
   /** Members who've played it with the group */
   playedBy: string[];
+  /** When it came to the shelf, if it's known: a recent one is labeled, without changing its score */
+  added?: Added | null;
 };
 
 export type NightOpinion = {
@@ -221,6 +224,9 @@ export function scoreNight(input: NightInput): ScoredGame[] {
       score -= CASUAL_NO_TEACHER_POINTS;
       reasons.push({ text: "Nobody coming has played it", tone: "bad" });
     }
+
+    // Said, not scored: a new arrival is news, but no reason in itself to play it over the rest
+    if (isNewOnShelf(game.added, Date.parse(input.today))) reasons.push({ text: "New on the shelf", tone: "neutral" });
 
     // Someone at the table already knows it, and newcomers have liked it before
     if (casual && game.playCount >= CASUAL_STAPLE_PLAYS) {
