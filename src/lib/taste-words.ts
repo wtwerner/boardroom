@@ -71,6 +71,22 @@ export function describeTaste(r: TasteReason, who: string | null, nameOf: (userI
   }
 }
 
+/** How the site shows the taste model's guesses, as the group set it (GUESS_SHOWN in src/config.ts) */
+export type GuessShown = "average" | "faces";
+
+/** The odds of each face, from taste-model's faceOdds */
+export type FaceOdds = Record<Sentiment, number>;
+
+/**
+ * The number a guess shows: the chance it beats their average game, or the chance they'd love it.
+ * Without odds (someone the planner only knows a ranking for), the chance stands in.
+ */
+export const shownChance = (f: { chance: number; odds?: FaceOdds }, shown: GuessShown) => (shown === "faces" && f.odds ? f.odds.love : f.chance);
+
+/** What that number is: "chance it beats their average", "chance you'll love it" */
+export const shownLabel = (shown: GuessShown, you = false) =>
+  shown === "faces" ? `chance ${you ? "you'll" : "they'll"} love it` : `chance it beats ${you ? "your" : "their"} average`;
+
 /** How sure a guess is, in words, from taste-model's `known` (0 = nothing to go on, 1 = certain) */
 export const sureness = (known: number) => (known >= 0.35 ? "good guess" : known >= 0.15 ? "fair guess" : "rough guess");
 

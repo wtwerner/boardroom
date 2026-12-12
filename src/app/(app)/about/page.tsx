@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
-import { CASUAL_NIGHT, DISCORD_BOT, MIN_PEOPLE, NIGHT_NAMES, TABLES, TRACK_WINS } from "@/config";
+import { CASUAL_NIGHT, DISCORD_BOT, GUESS_SHOWN, MIN_PEOPLE, NIGHT_NAMES, TABLES, TRACK_WINS } from "@/config";
 import { emailReady } from "@/lib/email";
 import { MUST_PLAY_LIMIT, SENTIMENTS } from "@/db/enums";
 import { PageHeader, Panel, Skeleton, TextLink } from "@/components/ui";
@@ -153,10 +153,20 @@ async function About() {
           </Part>
 
           <Part id="discover" title="Discover's percentages">
-            <p>
-              A percentage is the chance someone would enjoy a game more than the average game they&apos;ve rated: rank it in the top half of what they&apos;ve
-              rated. 50% means no idea either way, and the card says how sure it is: a <em>good</em>, <em>fair</em> or <em>rough guess</em>.
-            </p>
+            {GUESS_SHOWN === "faces" ? (
+              <p>
+                A percentage is the chance someone would love a game: give it a 😍. Behind it are the odds of each face, 😍 🙂 😐 🙁, from where the
+                game would likely sit among what they&apos;ve rated and how often they give each face. Most of what people rate they like, so for most
+                games a 🙂 is likely; the chance of a 😍 is what sets one apart. The card says how sure it is: a <em>good</em>, <em>fair</em> or{" "}
+                <em>rough guess</em>, and a rough one spreads its odds across all four faces.
+              </p>
+            ) : (
+              <p>
+                A percentage is the chance someone would enjoy a game more than the average game they&apos;ve rated: rank it in the top half of what
+                they&apos;ve rated. Most of what people rate they like, so their average game is a good one, and 50% is a fair bet. The card says how
+                sure it is: a <em>good</em>, <em>fair</em> or <em>rough guess</em>.
+              </p>
+            )}
             <p>
               Everything people say counts, each read against how that person usually rates, since one person&apos;s 7 is another&apos;s 9:
               faces, where a game sits in their ranking, and their own BGG ratings. From that, a model (a Gaussian process, the statistics
@@ -173,13 +183,14 @@ async function About() {
               mechanics, themes and designers. A game you love can also lift a guess just by being as heavy, which a card says as &ldquo;You rate
               games about this heavy highly&rdquo; rather than calling the two alike. Tested on the games people had already rated, each
               hidden and guessed as if it were new, it put about 7 in 10 pairs of games in the right order, and a 70% came true about 70% of the
-              time. BGG&apos;s rating alone gets most of the way; what you&apos;ve each said adds the rest.
+              time{GUESS_SHOWN === "faces" ? "; the odds of each face came true about as often as they said, though a 😍 given over 60% came true a little less often" : ""}.
+              BGG&apos;s rating alone gets most of the way; what you&apos;ve each said adds the rest.
             </p>
             <Facts
               rows={[
                 ["Who counts", `People who've rated or ranked ${MIN_EVIDENCE} games. With fewer, a guess is mostly the group's taste, not theirs.`],
-                ["The line of faces", "Where each person sits, from below their average game to above it. Bunched up, you agree; spread out, it splits you. A face with a dot is what they've said; a faint one is a rough guess."],
-                ["Group number", `The average of everyone's chances. Lists put a game lower when someone is unlikely to enjoy it (under ${Math.round(MISERY_CHANCE * 100)}%, and the model fairly sure), so one unhappy player isn't outvoted.`],
+                ["The line of faces", `Where each person sits, ${GUESS_SHOWN === "faces" ? "from 🙁 to 😍, by the odds of each face" : "from below their average game to above it"}. Bunched up, you agree; spread out, it splits you. A face with a dot is what they've said; a faint one is a rough guess.`],
+                ["Group number", `The average of everyone's ${GUESS_SHOWN === "faces" ? "chances of a 😍" : "chances"}. Lists put a game lower when someone is unlikely to enjoy it (under ${Math.round(MISERY_CHANCE * 100)}%, and the model fairly sure), so one unhappy player isn't outvoted.`],
                 ["Why?", "Each card's Why? lists everyone: what they've said, or the guess, how sure it is and its main reason."],
                 ["Quick rate", "Asks about one game at a time, the ones you've likely played that the model is least sure of for you first, so a few answers do the most good."],
                 ["2-player games", "Games for 2 players at most are hidden unless you switch on Include 2-player games."],

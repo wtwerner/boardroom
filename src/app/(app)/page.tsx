@@ -2,7 +2,7 @@ import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import clsx from "clsx";
 import { ArrowRight, Armchair, BookOpen, CalendarCheck, CalendarDays, ListChecks, ListOrdered, type LucideIcon, Puzzle, UserPlus } from "lucide-react";
-import { CASUAL_NIGHT, DEMO, NIGHT_NAMES, PASSWORD_SIGN_IN, SITE_NAME, TIME_ZONE } from "@/config";
+import { CASUAL_NIGHT, DEMO, GUESS_SHOWN, NIGHT_NAMES, PASSWORD_SIGN_IN, SITE_NAME, TIME_ZONE } from "@/config";
 import { canPostToDiscord, postsNights } from "@/lib/discord";
 import { MonthColumns, Stat } from "@/components/charts";
 import type { MeepleColor, Night, RsvpStatus, Tier } from "@/db/enums";
@@ -185,7 +185,7 @@ async function Home() {
                     name={g.name}
                     thumb={g.thumbnail}
                     tag={<TierTag tier={g.tier} />}
-                    meta={g.group.of ? `${Math.round(g.group.chance * 100)}%` : undefined}
+                    meta={g.group.of ? `${Math.round(g.group.shown * 100)}%${GUESS_SHOWN === "faces" ? " 😍" : ""}` : undefined}
                   />
                 ))}
               </ul>

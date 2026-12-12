@@ -1,5 +1,6 @@
 import "server-only";
 import { and, count, desc, eq, isNotNull } from "drizzle-orm";
+import { GUESS_SHOWN } from "@/config";
 import { db, schema } from "@/db";
 import type { Night, Tier } from "@/db/enums";
 import type { Sentiment } from "@/db/enums";
@@ -10,9 +11,9 @@ import { type RankingLists, type ShelfGame, getMembers, getNightPeople, getShelf
 import { crowdNeighbors } from "./crowd-store";
 import { askValue, pickToAsk } from "./quick-rate";
 import { NIGHT_TIER, gameTier } from "./tier";
-import { type GameFacts, HYPER, type Said, type TasteModel, because, fitTaste, normalCdf, personalScales, predictFor, saidZ } from "./taste-model";
+import { type GameFacts, HYPER, type Said, type TasteModel, because, certainFace, faceOdds, fitTaste, newcomerScale, normalCdf, personalScales, predictFor, saidZ } from "./taste-model";
 import { type Leaning, agreement, alikeness, followsCrowd, groupLeanings, personLeanings, weightCurve } from "./taste-insights";
-import { type SaidWords, type TasteReason, saysHow } from "./taste-words";
+import { type FaceOdds, type GuessShown, type SaidWords, type TasteReason, saysHow, shownChance } from "./taste-words";
 
 /**
  * People need this many games with something said about them before their guesses are shown or
@@ -76,26 +77,31 @@ export type MemberFit = {
   known: number;
   /** Why the model guesses what it does (only for games they haven't said anything about) */
   reasons: TasteReason[];
+  /** The odds of each face: the face they gave, or what the guess says they'd likely give */
+  odds?: FaceOdds;
 };
 
 /** The group's take on a game: how likely each is to enjoy it, averaged, and who probably won't */
 export type GroupChance = {
   /** The average of everyone's chances: the share of the group you'd expect to enjoy it */
   chance: number;
+  /** The average of the number each person shows (shownChance): what the group's number says */
+  shown: number;
   of: number;
-  /** What lists are sorted by: the average, less a penalty for anyone unlikely to enjoy it */
+  /** What lists are sorted by: the shown average, less a penalty for anyone unlikely to enjoy it */
   score: number;
   /** Who's unlikely to enjoy it (under MISERY_CHANCE), least likely first */
   unlikely: string[];
 };
 
-export function groupChance(fits: [string, Pick<MemberFit, "chance" | "known">][]): GroupChance {
-  if (!fits.length) return { chance: 0.5, of: 0, score: 0.5, unlikely: [] };
+export function groupChance(fits: [string, Pick<MemberFit, "chance" | "known" | "odds">][], shown: GuessShown = GUESS_SHOWN): GroupChance {
+  if (!fits.length) return { chance: 0.5, shown: 0.5, of: 0, score: 0.5, unlikely: [] };
   const chance = fits.reduce((a, [, f]) => a + f.chance, 0) / fits.length;
+  const average = fits.reduce((a, [, f]) => a + shownChance(f, shown), 0) / fits.length;
   // Only a guess the evidence backs counts as misery: a rough guess near the bottom is mostly doubt
   const miserable = fits.filter(([, f]) => f.chance < MISERY_CHANCE && f.known >= 0.15).sort((a, b) => a[1].chance - b[1].chance);
   const penalty = (MISERY_WEIGHT * miserable.reduce((a, [, f]) => a + (MISERY_CHANCE - f.chance), 0)) / fits.length;
-  return { chance, of: fits.length, score: chance - penalty, unlikely: miserable.map(([id]) => id) };
+  return { chance, shown: average, of: fits.length, score: average - penalty, unlikely: miserable.map(([id]) => id) };
 }
 
 /** Without enough casual night plays to learn from, it's taken to play games up to this weight */
@@ -187,10 +193,11 @@ async function loadTaste(people: { id: string }[], night: Night) {
   // A big crowd keeps the model quick: each person's most telling games, up to about 1200 in all
   const model = fitTaste(said, games, HYPER, Math.max(40, Math.min(220, Math.floor(1200 / Math.max(1, ids.size)))));
   const scales = personalScales(said);
+  const newcomer = newcomerScale(said);
   const saidBy = new Map(said.map((s) => [`${s.userId}:${s.gameId}`, s]));
   const evidence = new Map<string, number>();
   for (const s of said) evidence.set(s.userId, (evidence.get(s.userId) ?? 0) + 1);
-  return { games, said, saidBy, scales, model, evidence, opinions, collection };
+  return { games, said, saidBy, scales, newcomer, model, evidence, opinions, collection };
 }
 type Taste = Awaited<ReturnType<typeof loadTaste>>;
 
@@ -235,12 +242,14 @@ function fitsFor(t: Taste, people: string[], g: GameRow, opts: { withoutBgg?: bo
   return Object.fromEntries(
     people.map((id) => {
       const s = t.saidBy.get(`${id}:${g.id}`);
+      const scale = t.scales.get(id) ?? t.newcomer;
       if (s) {
-        const z = saidZ(s, t.scales.get(id)!)!;
-        return [id, { chance: normalCdf(z / noiseSd), z, said: wordsOf(s), known: 1, reasons: [] }];
+        const z = saidZ(s, scale)!;
+        const odds = s.sentiment ? certainFace(s.sentiment) : faceOdds({ z, sd: noiseSd }, scale);
+        return [id, { chance: normalCdf(z / noiseSd), z, said: wordsOf(s), known: 1, reasons: [], odds }];
       }
       const p = guesses.get(id)!;
-      return [id, { chance: p.chance, z: p.z, said: null, known: p.known, reasons: opts.reasons === false ? [] : reasonsFor(t, t.model, id, facts) }];
+      return [id, { chance: p.chance, z: p.z, said: null, known: p.known, reasons: opts.reasons === false ? [] : reasonsFor(t, t.model, id, facts), odds: faceOdds(p, scale) }];
     }),
   );
 }
@@ -555,7 +564,7 @@ export async function getPlannerTaste(gameIds: number[], night: Night = "core"):
     const fits = fitsFor(taste, who, g, { reasons: false });
     for (const [u, f] of Object.entries(fits)) {
       const s = taste.saidBy.get(`${u}:${id}`);
-      (out[id] ??= {})[u] = { z: f.z, chance: f.chance, from: !s ? "guess" : s.sentiment || s.rank ? "app" : "bgg", said: f.said, known: f.known };
+      (out[id] ??= {})[u] = { z: f.z, chance: f.chance, from: !s ? "guess" : s.sentiment || s.rank ? "app" : "bgg", said: f.said, known: f.known, odds: f.odds };
     }
   }
   return out;

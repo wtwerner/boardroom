@@ -314,7 +314,7 @@ type Lists = { heavy: string; light: string };
 
 export function RankingsForm({ settings: s, games, lists, readOnly }: { settings: GroupSettings; games: Weighed[]; lists: Lists; readOnly: boolean }) {
   return (
-    <SettingsForm saved={[s.heavyWeight, s.showBggRatings]} readOnly={readOnly}>
+    <SettingsForm saved={[s.heavyWeight, s.showBggRatings, s.guessShown]} readOnly={readOnly}>
       <RankingsFields settings={s} games={games} lists={lists} />
     </SettingsForm>
   );
@@ -372,6 +372,18 @@ function RankingsFields({ settings: s, games, lists }: { settings: GroupSettings
           Shows each person&apos;s BGG rating next to their face on a game&apos;s page, and on the shelf when you point at a face. BGG ratings are used either way: they
           suggest how you&apos;d rate a game, settle easy calls when ranking, and fill in for missing ratings in the planner.
         </Toggle>
+      </Group>
+      <Group title="Guesses" intro="How Discover, a game's page and the planner show what someone would likely think of a game they haven't rated.">
+        <Field
+          label="Show each guess as"
+          id="guessShown"
+          hint="Most of what people rate they like, so their average game is a good one: beating it half the time is a fine bet, not a coin flip. The faces read the same guess as the odds of each face, 😍 🙂 😐 🙁, from how often each person gives each. It's the same guess either way; lists go by the number they show, so their order can shift a little."
+        >
+          <Select id="guessShown" defaultValue={s.guessShown} className="w-auto">
+            <option value="average">The chance it beats their average game</option>
+            <option value="faces">The chance they&apos;d love it, with the odds of each face</option>
+          </Select>
+        </Field>
       </Group>
     </>
   );

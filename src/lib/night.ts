@@ -4,10 +4,10 @@ import { groupRanking } from "./ranking";
 import { FACE_Z, rankZ } from "./taste-model";
 import { type Added, isNewOnShelf } from "./new-on-shelf";
 import { inSentence } from "./text";
-import type { SaidWords } from "./taste-words";
+import type { FaceOdds, SaidWords } from "./taste-words";
 
 /** One person's take on a game for the planner (getPlannerTaste): what they said, or the taste model's guess */
-export type PlannerTaste = { z: number; chance: number; from: "app" | "bgg" | "guess"; said?: SaidWords | null; known?: number };
+export type PlannerTaste = { z: number; chance: number; from: "app" | "bgg" | "guess"; said?: SaidWords | null; known?: number; odds?: FaceOdds };
 
 export type NightGame = {
   id: number;

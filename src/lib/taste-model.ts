@@ -170,6 +170,15 @@ export function personalScales(said: Said[]): Map<string, Scale> {
   return out;
 }
 
+/** The scale for someone who hasn't said anything yet: the group's habits, as personalScales shrinks toward them */
+export function newcomerScale(said: Said[]): Scale {
+  const nobody = "\u0000newcomer";
+  return personalScales([...said, { userId: nobody, gameId: -1 }]).get(nobody)!;
+}
+
+/** The odds of each face once they've given one: that face, for certain */
+export const certainFace = (face: Sentiment): Record<Sentiment, number> => ({ love: 0, like: 0, meh: 0, nope: 0, [face]: 1 });
+
 /** The score from rankings and BGG ratings alone, for placing faces */
 function otherZ(s: Said, bgg: Scale["bgg"]): number | null {
   const zs: number[] = [];
