@@ -55,7 +55,7 @@ export function TasteStrip({
   fits: Record<string, MemberFit>;
   shown: GuessShown;
   meId?: string;
-  /** The line's ends and middle in words; a list says them once, on its first */
+  /** The line's ends and middle in words; a list says them once, on its first. With faces shown, each face always marks its place: they're what the line means */
   labels?: boolean;
   className?: string;
 }) {
@@ -93,7 +93,7 @@ export function TasteStrip({
           </span>
         ))}
       </div>
-      {labels &&
+      {(labels || shown === "faces") &&
         (shown === "faces" ? (
           <div className="relative mx-2.5 mt-0.5 h-4 text-xs" aria-hidden>
             {[...FACES].reverse().map((f, i) => (
