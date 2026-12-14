@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { type ReactNode, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { Fragment, type ReactNode, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Bookmark, Check, ChevronDown, LayoutGrid, List, Search, Share2, SlidersHorizontal, X } from "lucide-react";
 import clsx from "clsx";
 import type { MeepleColor, Night, Sentiment } from "@/db/enums";
@@ -36,7 +36,9 @@ import {
   freeName,
   formatWeight,
   groupFor,
+  ownedByAny,
   parseFilter,
+  playerCount,
   shelfTags,
   sortFits,
 } from "@/lib/shelf-filter";
@@ -79,16 +81,18 @@ const SORT_LABEL: Record<Sort, string> = {
   bet: "Best bets",
   added: "New to the shelf",
 };
+/** Over the games in the order for who's playing that only someone else owns */
+const OTHERS_HEADING = "Nobody playing owns these";
 /** A preset list with the current value in it, for a value that came in a link */
 const withValue = (list: number[], v: number | null) => (v === null || list.includes(v) ? list : [...list, v].sort((a, b) => a - b));
 const shortMinutes = (m: number) => (m >= 60 && m % 60 === 0 ? `${m / 60} h` : `${m} min`);
 
-/** A choice that's on or off, as a button: players, length, rating */
-const chipClass = (on: boolean, empty = false) =>
+/** A choice that's on or off, as a button: players, length, rating. `implied` is on without being picked: the count who's playing makes. */
+const chipClass = (on: boolean, empty = false, implied = false) =>
   clsx(
     "tabular rounded-lg border px-2.5 py-1.5 text-sm transition-colors",
-    on ? "border-felt bg-felt font-semibold text-felt-ink" : "border-line bg-card hover:border-ink/40",
-    !on && empty && "text-slate/60",
+    on ? "border-felt bg-felt font-semibold text-felt-ink" : implied ? "border-dashed border-felt bg-felt-soft font-semibold" : "border-line bg-card hover:border-ink/40",
+    !on && !implied && empty && "text-slate/60",
   );
 
 export function ShelfBrowser({
@@ -211,14 +215,18 @@ export function ShelfBrowser({
   const counts = useMemo(() => {
     const left = (patch: Partial<ShelfFilter>) => filterGames(games, { ...filter, ...patch }, ctx).length;
     const each = (list: number[], key: "players" | "time" | "rating") => new Map(list.map((v) => [v, left({ [key]: v })]));
-    return { players: each(withValue(PLAYER_COUNTS, filter.players), "players"), time: each(withValue(LENGTHS, filter.time), "time"), rating: each(withValue(RATINGS, filter.rating), "rating") };
-  }, [games, filter, ctx]);
+    return { players: each(withValue(PLAYER_COUNTS, playerCount(filter, groupIds)), "players"), time: each(withValue(LENGTHS, filter.time), "time"), rating: each(withValue(RATINGS, filter.rating), "rating") };
+  }, [games, filter, ctx, groupIds]);
+  // How many the people picked as playing make, when no count is picked
+  const impliedPlayers = f.players === null ? playerCount(f, groupIds) : null;
   // Who's playing, for whose faces to show; nobody picked (or a group with nobody in it) shows everyone's
   const playing = useMemo(() => {
     const ids = expandPeople(f.with, groupIds);
     return ids.size ? ids : null;
   }, [f.with, groupIds]);
   // The number beside each game: the group's for who's playing in their order, or on the shelf of shame its best-bets number
+  // In their order, the games they own come first: where the ones only someone else owns start
+  const othersFrom = f.sort === "best" && playing ? shown.findIndex((g) => !ownedByAny(g, playing)) : -1;
   const numbers = useMemo(() => {
     if (f.sort === "best" && playing) return new Map(shown.map((g) => [g.id, groupFor(g.id, playing, tasteMap)?.shown ?? null]));
     return f.shame ? chanceOf : null;
@@ -246,6 +254,7 @@ export function ShelfBrowser({
       f={f}
       update={update}
       counts={counts}
+      impliedPlayers={impliedPlayers}
       games={games}
       members={members}
       groups={groups}
@@ -400,12 +409,14 @@ export function ShelfBrowser({
           </Empty>
         ) : view === "grid" ? (
           <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 xl:grid-cols-4">
-            {shown.map((g) => {
+            {shown.map((g, i) => {
               const sentiments = playing ? g.sentiments.filter((s) => playing.has(s.userId)) : g.sentiments;
               const mustPlay = playing ? g.mustPlay.filter((id) => playing.has(id)) : g.mustPlay;
               const mustNames = mustPlay.map((id) => memberById.get(id)?.name).filter(Boolean).join(", ");
               return (
-                <li key={g.id}>
+                <Fragment key={g.id}>
+                {i === othersFrom && <li className="col-span-full -mb-2 border-t border-line pt-3 text-sm font-semibold text-slate">{OTHERS_HEADING}</li>}
+                <li>
                   <Link href={`/games/${g.id}`} className="group block">
                     <div className="relative">
                       <GameCover src={g.thumbnail} image={g.image} name={g.name} size="fluid" sizes="(min-width: 1280px) 16vw, (min-width: 640px) 30vw, 45vw" />
@@ -439,11 +450,12 @@ export function ShelfBrowser({
                     )}
                   </Link>
                 </li>
+                </Fragment>
               );
             })}
           </ul>
         ) : (
-          <ShelfTable games={shown} memberById={memberById} chances={numbers} chanceLabel={chanceLabel} linkable={linkable} showBgg={showBgg} playing={playing} addedOn={addedOn} />
+          <ShelfTable games={shown} memberById={memberById} chances={numbers} chanceLabel={chanceLabel} linkable={linkable} showBgg={showBgg} playing={playing} addedOn={addedOn} othersFrom={othersFrom} />
         )}
       </div>
     </div>
@@ -458,6 +470,7 @@ function FilterPanel({
   f,
   update,
   counts,
+  impliedPlayers,
   games,
   members,
   groups,
@@ -470,6 +483,8 @@ function FilterPanel({
   update: (patch: Partial<ShelfFilter>) => void;
   /** How many games each player count, time and rating would leave */
   counts: Record<"players" | "time" | "rating", Map<number, number>>;
+  /** The count who's playing makes, when no count is picked */
+  impliedPlayers: number | null;
   games: ShelfGame[];
   members: Member[];
   groups: Group[];
@@ -483,16 +498,16 @@ function FilterPanel({
     <div className="divide-y divide-line">
       <Facet title="Players" on={f.players !== null} open>
         <div className="grid grid-cols-5 gap-1.5">
-          {withValue(PLAYER_COUNTS, f.players).map((n) => {
+          {withValue(PLAYER_COUNTS, f.players ?? impliedPlayers).map((n) => {
             const left = counts.players.get(n) ?? 0;
             return (
               <button
                 key={n}
                 type="button"
                 aria-pressed={f.players === n}
-                title={`${left} ${left === 1 ? "game" : "games"}`}
+                title={`${left} ${left === 1 ? "game" : "games"}${impliedPlayers === n ? ", counting who's playing" : ""}`}
                 onClick={() => update({ players: f.players === n ? null : n })}
-                className={chipClass(f.players === n, left === 0)}
+                className={chipClass(f.players === n, left === 0, impliedPlayers === n)}
               >
                 {n}
               </button>
@@ -515,6 +530,11 @@ function FilterPanel({
           ))}
         </div>
         <p className="mt-1.5 text-xs text-slate">{FIT_LABEL[f.fit].hint}.</p>
+        {impliedPlayers !== null && (
+          <p className="mt-1 text-xs text-slate">
+            Counting the {impliedPlayers} picked under Playing with. Pick a count if others are joining.
+          </p>
+        )}
       </Facet>
 
       <Facet title="Time" on={f.time !== null} open>
@@ -533,7 +553,10 @@ function FilterPanel({
       </Facet>
 
       <Facet title="Playing with" on={f.with.length > 0} open>
-        <p className="mb-2 text-xs text-slate">The games they&apos;d enjoy most together come first, and theirs are the faces shown and the votes counted.</p>
+        <p className="mb-2 text-xs text-slate">
+          Only games for that many. Their own games come first, then others&apos;, each in order of what they&apos;d enjoy most together. Their faces are shown and their
+          votes counted.
+        </p>
         <PeopleList people={members} groups={groups} myId={myId} value={f.with} onChange={(w) => update({ with: w })} />
       </Facet>
 
@@ -922,6 +945,7 @@ function ShelfTable({
   showBgg,
   playing,
   addedOn,
+  othersFrom,
 }: {
   games: ShelfGame[];
   memberById: Map<string, Member>;
@@ -933,6 +957,8 @@ function ShelfTable({
   playing: Set<string> | null;
   /** The day each game new on the shelf joined it */
   addedOn: Map<number, string>;
+  /** Where the games nobody playing owns start, to head them; -1 for nowhere */
+  othersFrom: number;
 }) {
   const th = "px-2 py-2 text-left text-xs font-medium text-slate";
   const none = <span className="text-slate/60">–</span>;
@@ -955,13 +981,21 @@ function ShelfTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
-          {games.map((g) => {
+          {games.map((g, i) => {
             const owners = g.ownerIds.flatMap((id) => memberById.get(id) ?? []);
             const chance = chances?.get(g.id);
             const mustPlay = g.mustPlay.filter(counts);
             const wantToPlay = g.wantToPlay.filter(counts);
             return (
-              <tr key={g.id} className="hover:bg-felt-soft/50">
+              <Fragment key={g.id}>
+              {i === othersFrom && (
+                <tr>
+                  <th colSpan={8} scope="rowgroup" className="bg-table px-3 py-2 text-left text-xs font-semibold text-slate">
+                    {OTHERS_HEADING}
+                  </th>
+                </tr>
+              )}
+              <tr className="hover:bg-felt-soft/50">
                 <td className="py-1.5 pr-2 pl-3">
                   <Link href={`/games/${g.id}`} className="flex items-center gap-2.5 hover:underline">
                     <GameCover src={g.thumbnail} name={g.name} size="sm" />
@@ -1023,6 +1057,7 @@ function ShelfTable({
                   )}
                 </td>
               </tr>
+              </Fragment>
             );
           })}
         </tbody>

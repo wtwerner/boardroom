@@ -160,13 +160,52 @@ describe("applyFilter", () => {
       // Dune: nobody has a say or a guess, so it goes last
     ]);
     const tasted = { ...ctx, taste };
-    expect(names(applyFilter(shelf, parse("with=u-sam,u-alex"), tasted))).toEqual(["Azul", "Brass", "Cascadia", "Dune"]);
+    // Sam owns every one and none is best at either count, so it's their taste alone that orders them
+    const shelf2 = shelf.map((g) => ({ ...g, ownerIds: ["u-sam"], bestPlayers: [] }));
+    expect(names(applyFilter(shelf2, parse("with=u-sam,u-alex"), tasted))).toEqual(["Azul", "Brass", "Cascadia", "Dune"]);
     // Jordan would hate Azul: with Jordan playing, it drops below Brass, though its average is higher
-    expect(names(applyFilter(shelf, parse("with=u-sam,u-alex,u-jordan"), tasted))).toEqual(["Brass", "Azul", "Cascadia", "Dune"]);
+    expect(names(applyFilter(shelf2, parse("with=u-sam,u-alex,u-jordan"), tasted))).toEqual(["Brass", "Azul", "Cascadia", "Dune"]);
     // A different crowd, a different order
-    expect(names(applyFilter(shelf, parse("with=u-jordan"), tasted))).toEqual(["Brass", "Azul", "Cascadia", "Dune"]);
+    expect(names(applyFilter(shelf2, parse("with=u-jordan&players=2"), tasted))).toEqual(["Brass", "Azul", "Cascadia", "Dune"]);
     expect(groupFor(3, new Set(["u-jordan"]), taste)).toBeNull();
     expect(groupFor(1, new Set(["u-sam", "u-alex"]), taste)?.shown).toBeCloseTo(0.85);
+  });
+
+  it("leaves out games that don't play as many as are playing, unless a count is picked", () => {
+    const counts = [game(1, "Azul", { minPlayers: 2, maxPlayers: 2, bestPlayers: [2] }), game(2, "Brass", { minPlayers: 3, maxPlayers: 4 }), game(3, "Cascadia", { minPlayers: 1, maxPlayers: 6 })];
+    expect(names(applyFilter(counts, parse("with=u-sam,u-alex"), ctx))).toEqual(["Azul", "Cascadia"]);
+    // A group counts as its people
+    expect(names(applyFilter(counts, parse("with=@casual"), ctx))).toEqual(["Brass", "Cascadia"]);
+    // A count picked wins: three of them and a guest
+    expect(names(applyFilter(counts, parse("with=@casual&players=4"), ctx))).toEqual(["Brass", "Cascadia"]);
+    expect(names(applyFilter(counts, parse("with=u-sam,u-alex&players=6"), ctx))).toEqual(["Cascadia"]);
+    // The fit goes with the count they make
+    expect(names(applyFilter(counts, parse("with=u-sam,u-alex&fit=best"), ctx))).toEqual(["Azul"]);
+    expect(names(applyFilter(counts, parse("with=@casual&fit=best"), ctx))).toEqual(["Brass", "Cascadia"]);
+  });
+
+  it("puts the games someone playing owns first, then lifts what's best at their count", () => {
+    const fit = (chance: number) => ({ chance, shown: chance, known: 1 });
+    const taste = new Map<number, Record<string, PersonChance>>([
+      [1, { "u-sam": fit(0.9), "u-alex": fit(0.9) }],
+      [2, { "u-sam": fit(0.6), "u-alex": fit(0.6) }],
+      [3, { "u-sam": fit(0.65), "u-alex": fit(0.65) }],
+      [4, { "u-sam": fit(0.7), "u-alex": fit(0.7) }],
+    ]);
+    const owned = [
+      // Jordan's, so it comes after theirs however much they'd enjoy it
+      game(1, "Azul", { ownerIds: ["u-jordan"], bestPlayers: [] }),
+      // Best at 2: lifted over Dune
+      game(2, "Brass", { ownerIds: ["u-alex"], bestPlayers: [2] }),
+      // BGG advises against 2: dropped below Brass
+      game(3, "Cascadia", { ownerIds: ["u-sam"], bestPlayers: [], notRecommendedPlayers: [2] }),
+      game(4, "Dune", { ownerIds: ["u-sam", "u-jordan"], bestPlayers: [] }),
+    ];
+    expect(names(applyFilter(owned, parse("with=u-sam,u-alex"), { ...ctx, taste }))).toEqual(["Brass", "Dune", "Cascadia", "Azul"]);
+    // At 4, nothing's best or advised against: theirs by taste, then Jordan's
+    expect(names(applyFilter(owned, parse("with=u-sam,u-alex&players=4"), { ...ctx, taste }))).toEqual(["Dune", "Cascadia", "Brass", "Azul"]);
+    // Ownership only orders "Best for who's playing"
+    expect(names(applyFilter(owned, parse("with=u-sam,u-alex&sort=name"), { ...ctx, taste }))).toEqual(["Azul", "Brass", "Cascadia", "Dune"]);
   });
 
   it("narrows to must-plays and puts them first, going by the people playing", () => {
