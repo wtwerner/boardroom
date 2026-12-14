@@ -44,7 +44,10 @@ export type ShelfFilter = {
   time: number | null;
   /** Owned by any of these people (or groups, as tokens) */
   owners: string[];
-  /** Who's playing: the games they'd enjoy most come first, their votes are the ones counted, and their faces the ones shown */
+  /**
+   * Who's playing: unless a count is picked, they're the count; games one of them owns come first,
+   * then the ones they'd enjoy most; their votes are the ones counted, and their faces the ones shown
+   */
   with: string[];
   played: Played | null;
   mine: Mine | null;
@@ -222,6 +225,21 @@ export function expandPeople(list: string[], groups: Record<string, string[]>): 
   return new Set(list.flatMap((id) => (id.startsWith("@") ? (groups[id] ?? []) : [id])));
 }
 
+/** How many are playing: the count picked, or else how many people are picked as playing. Null for neither. */
+export function playerCount(f: Pick<ShelfFilter, "players" | "with">, groups: Record<string, string[]>): number | null {
+  return f.players ?? (expandPeople(f.with, groups).size || null);
+}
+
+/** Whether one of these people owns a game, so it can come with them */
+export const ownedByAny = (g: Pick<FilterableGame, "ownerIds">, people: Set<string>) => g.ownerIds.some((id) => people.has(id));
+
+/**
+ * How much BGG's voters calling a game best at the count lifts it in the order for who's playing,
+ * and advising against that count drops it: on the group's 0–1 score, about as much as
+ * PLAYER_COUNT_POINTS weighs against taste in an event's recommendations (src/lib/night.ts).
+ */
+export const BEST_COUNT_LIFT = 0.1;
+
 /** How long a game takes, going by BGG's longest listed time */
 export const gameLength = (g: Pick<FilterableGame, "minPlaytime" | "maxPlaytime">) => g.maxPlaytime ?? g.minPlaytime;
 
@@ -245,12 +263,13 @@ export function filterGames<T extends FilterableGame>(games: T[], f: ShelfFilter
   const q = f.q.trim().toLowerCase();
   const owners = expandPeople(f.owners, ctx.groups);
   const counts = whoCounts(f, ctx);
+  const players = playerCount(f, ctx.groups);
   return games.filter((g) => {
     const length = gameLength(g);
     const mine = g.sentiments.find((s) => s.userId === ctx.myId)?.sentiment;
     return (
       (!q || g.name.toLowerCase().includes(q)) &&
-      (f.players === null || suitsPlayers(g, f.players, f.fit)) &&
+      (players === null || suitsPlayers(g, players, f.fit)) &&
       (f.weightMin === null || (g.weight !== null && g.weight >= f.weightMin)) &&
       (f.weightMax === null || (g.weight !== null && g.weight <= f.weightMax)) &&
       (f.time === null || (length !== null && length <= f.time)) &&
@@ -276,7 +295,18 @@ export function applyFilter<T extends FilterableGame>(games: T[], f: ShelfFilter
   const loved = (g: T) => g.sentiments.reduce((n, s) => n + (counts(s.userId) ? SENTIMENT_SCORE[s.sentiment] : 0), 0);
   const votes = (ids: string[]) => ids.filter(counts).length;
   const playing = expandPeople(f.with, ctx.groups);
-  const best = f.sort === "best" ? new Map(out.map((g) => [g.id, groupFor(g.id, playing, ctx.taste)?.score ?? null])) : null;
+  const players = playerCount(f, ctx.groups);
+  const lift = (g: T) =>
+    players === null ? 0 : g.bestPlayers?.includes(players) ? BEST_COUNT_LIFT : g.notRecommendedPlayers?.includes(players) ? -BEST_COUNT_LIFT : 0;
+  const best =
+    f.sort === "best"
+      ? new Map(
+          out.map((g) => {
+            const score = groupFor(g.id, playing, ctx.taste)?.score;
+            return [g.id, score === undefined ? null : score + lift(g)];
+          }),
+        )
+      : null;
   // Games missing the number sorted on go last, whichever way it sorts
   const by = (pick: (g: T) => number | null, dir: 1 | -1) => (a: T, b: T) => {
     const [x, y] = [pick(a), pick(b)];
@@ -298,8 +328,9 @@ export function applyFilter<T extends FilterableGame>(games: T[], f: ShelfFilter
     bet: (a, b) => (ctx.shameRank.get(a.id) ?? Infinity) - (ctx.shameRank.get(b.id) ?? Infinity),
     // Newest first; what was on the shelf before dates were kept goes after, A–Z
     added: by((g) => g.added?.at ?? null, -1),
-    // The people playing's group score; games none of them has a say on go last
-    best: by((g) => best?.get(g.id) ?? null, -1),
+    // Games one of them owns first, since they can bring them; then the people playing's group score, lifted for a game
+    // at its best at their count, and with games none of them has a say on last
+    best: (a, b) => Number(ownedByAny(b, playing)) - Number(ownedByAny(a, playing)) || by((g) => best?.get(g.id) ?? null, -1)(a, b),
   };
   return out.sort((a, b) => cmp[f.sort](a, b) || a.name.localeCompare(b.name));
 }
