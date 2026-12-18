@@ -8,8 +8,8 @@ import type { Night, Sentiment } from "@/db/enums";
 import type { Added } from "./new-on-shelf";
 import { type GroupChance, type PersonChance, groupScore } from "./group-chance";
 
-/** How a game has to suit the player count: it plays that many, BGG's voters don't advise against it, or they voted it best */
-export const FITS = ["plays", "good", "best"] as const;
+/** How a game has to suit the player count: it plays that many, BGG's voters don't advise against it, they voted it best, or it plays that many and no other number */
+export const FITS = ["plays", "good", "best", "only"] as const;
 export type Fit = (typeof FITS)[number];
 
 /** Played together at all, never, at one kind of night, or never at one kind of night */
@@ -247,6 +247,7 @@ export const gameLength = (g: Pick<FilterableGame, "minPlaytime" | "maxPlaytime"
 export function suitsPlayers(g: Pick<FilterableGame, "minPlayers" | "maxPlayers" | "bestPlayers" | "notRecommendedPlayers">, n: number, fit: Fit) {
   if (fit === "best") return (g.bestPlayers ?? []).includes(n);
   if (g.minPlayers === null || g.maxPlayers === null || n < g.minPlayers || n > g.maxPlayers) return false;
+  if (fit === "only") return g.minPlayers === g.maxPlayers;
   return fit === "plays" || !(g.notRecommendedPlayers ?? []).includes(n);
 }
 
@@ -419,7 +420,7 @@ export function filterChips(f: ShelfFilter, names: Map<string, string>, nightNam
   const chips: (FilterChip | false)[] = [
     f.players !== null && {
       key: "players",
-      label: `${f.players} ${f.players === 1 ? "player" : "players"}${f.fit === "best" ? ", best at it" : f.fit === "good" ? ", recommended" : ""}`,
+      label: `${f.players} ${f.players === 1 ? "player" : "players"}${f.fit === "best" ? ", best at it" : f.fit === "good" ? ", recommended" : f.fit === "only" ? " only" : ""}`,
       clear: { players: null, fit: "plays" },
     },
     f.time !== null && { key: "time", label: `Up to ${formatMinutes(f.time)}`, clear: { time: null } },

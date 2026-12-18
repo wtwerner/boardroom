@@ -65,6 +65,7 @@ const FIT_LABEL: Record<Fit, { label: string; hint: string }> = {
   plays: { label: "Plays it", hint: "In its box's player range" },
   good: { label: "Recommended", hint: "BGG's voters don't advise against that count" },
   best: { label: "Best", hint: "BGG's voters call it best at that count" },
+  only: { label: "Only", hint: "Plays exactly that many, no more and no fewer" },
 };
 const SORT_LABEL: Record<Sort, string> = {
   best: "Best for who's playing",
@@ -514,7 +515,7 @@ function FilterPanel({
             );
           })}
         </div>
-        <div role="radiogroup" aria-label="How well it plays at that count" className="mt-2 grid grid-cols-[1fr_1.5fr_1fr] rounded-lg border border-line bg-card p-0.5 text-xs">
+        <div role="radiogroup" aria-label="How well it plays at that count" className="mt-2 grid grid-cols-[1.1fr_1.6fr_0.8fr_0.8fr] rounded-lg border border-line bg-card p-0.5 text-xs">
           {(Object.keys(FIT_LABEL) as Fit[]).map((fit) => (
             <button
               key={fit}
