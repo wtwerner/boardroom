@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CalendarEvent, buildCalendar, deviceFrom, googleCalendarUrl, googleSubscribeUrl, isFeedToken, isSyncOrigin, outlookCalendarUrl, readNightKey, signNightKey, webcalUrl } from "./calendar";
+import { type CalendarEvent, buildCalendar, deviceFrom, googleCalendarUrl, googleSubscribeUrl, isFeedToken, isSyncOrigin, outlookCalendarUrl, readNightKey, signNightKey, syncBack, webcalUrl } from "./calendar";
 
 const night: CalendarEvent = {
   id: 7,
@@ -118,6 +118,15 @@ describe("what the calendar pages take from their addresses", () => {
     expect(isSyncOrigin("events")).toBe(true);
     expect(isSyncOrigin(signNightKey(12, "secret"))).toBe(true);
     for (const s of ["https://example.com", "//example.com", "settings", "plan", "", undefined, ["events"]]) expect(isSyncOrigin(s)).toBe(false);
+  });
+
+  it("goes back to the event in one press signed in, and to its calendar page signed out", () => {
+    const key = signNightKey(12, "secret");
+    expect(syncBack(key, "token", true)).toEqual({ href: "/events/12", label: "Back to event" });
+    expect(syncBack(key, "token", false)).toEqual({ href: `/calendar/${key}?sync=token`, label: "Add to calendar" });
+    expect(syncBack("events", "token", true)).toEqual({ href: "/events", label: "All events" });
+    expect(syncBack("https://example.com", "token", true)).toEqual({ href: "/settings", label: "Settings" });
+    expect(syncBack(undefined, "token", false)).toBeNull();
   });
 });
 

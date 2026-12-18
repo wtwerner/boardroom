@@ -129,6 +129,17 @@ export const isFeedToken = (s: unknown): s is string => typeof s === "string" &&
 /** Where someone came to the sync page from: Events, or a night's calendar page by its key */
 export const isSyncOrigin = (s: unknown): s is string => typeof s === "string" && /^(events|\d{1,15}-[\w-]{22})$/.test(s);
 
+/**
+ * The sync page's way back. Signed in, it's the event itself: its calendar page has a "Back to event"
+ * of its own, so going there took two presses. Signed out (from Discord), the event may not open, so
+ * it's that calendar page, with their feed's secret so it can offer the sync again.
+ */
+export function syncBack(from: unknown, token: string, signedIn: boolean): { href: string; label: string } | null {
+  if (from === "events") return { href: "/events", label: "All events" };
+  if (isSyncOrigin(from)) return signedIn ? { href: `/events/${parseInt(from, 10)}`, label: "Back to event" } : { href: `/calendar/${from}?sync=${token}`, label: "Add to calendar" };
+  return signedIn ? { href: "/settings", label: "Settings" } : null;
+}
+
 export type CalendarDevice = "apple" | "android" | "other";
 
 /** Which calendars to offer first. The web can't see someone's default calendar app, so this goes by their phone. */

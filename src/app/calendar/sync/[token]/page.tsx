@@ -6,11 +6,11 @@ import { RefreshCw } from "lucide-react";
 import { SITE_NAME, SITE_URL } from "@/config";
 import { Panel, Skeleton } from "@/components/ui";
 import { auth } from "@/lib/auth";
-import { deviceFrom, googleSubscribeUrl, isSyncOrigin, webcalUrl } from "@/lib/calendar";
+import { deviceFrom, googleSubscribeUrl, syncBack, webcalUrl } from "@/lib/calendar";
 import { feedEvents, upcomingCount } from "@/lib/calendar-store";
 import { loadSettings } from "@/lib/settings-store";
 import { CopyLink } from "../../copy-link";
-import { type BackLink, CalendarOption, CalendarShell } from "../../shared";
+import { CalendarOption, CalendarShell } from "../../shared";
 
 export const metadata: Metadata = { title: "Sync my events", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
@@ -28,13 +28,6 @@ export default function SyncCalendarPage(props: PageProps<"/calendar/sync/[token
   );
 }
 
-/** Back to wherever they came here from. An event's page keeps this link, so it can offer it again signed out. */
-function backFrom(from: unknown, token: string, signedIn: boolean): BackLink | null {
-  if (from === "events") return { href: "/events", label: "All events" };
-  if (isSyncOrigin(from)) return { href: `/calendar/${from}?sync=${token}`, label: "Back to event" };
-  return signedIn ? { href: "/settings", label: "Settings" } : null;
-}
-
 async function SyncCalendar({ params, searchParams }: Pick<PageProps<"/calendar/sync/[token]">, "params" | "searchParams">) {
   const { token } = await params;
   const { from } = await searchParams;
@@ -43,7 +36,7 @@ async function SyncCalendar({ params, searchParams }: Pick<PageProps<"/calendar/
   const requestHeaders = await headers();
   const session = await auth.api.getSession({ headers: requestHeaders });
   const events = await feedEvents(token);
-  const shell = { siteName: SITE_NAME, back: backFrom(from, token, Boolean(session)), home: Boolean(session) };
+  const shell = { siteName: SITE_NAME, back: syncBack(from, token, Boolean(session)), home: Boolean(session) };
 
   if (!events || !SITE_URL) {
     return (
