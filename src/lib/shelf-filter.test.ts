@@ -90,8 +90,16 @@ describe("suitsPlayers", () => {
   it("best: only BGG's best counts", () => {
     expect([3, 4].map((n) => suitsPlayers(g, n, "best"))).toEqual([false, true]);
   });
+  it("only: games for exactly that many", () => {
+    const duel = { ...g, minPlayers: 2, maxPlayers: 2 };
+    expect([1, 2, 3].map((n) => suitsPlayers(duel, n, "only"))).toEqual([false, true, false]);
+    expect(suitsPlayers(g, 2, "only")).toBe(false);
+    // A solo mode makes it a game for one or two
+    expect(suitsPlayers({ ...duel, minPlayers: 1 }, 2, "only")).toBe(false);
+  });
   it("leaves out a game with no player counts", () => {
     expect(suitsPlayers({ ...g, minPlayers: null }, 3, "plays")).toBe(false);
+    expect(suitsPlayers({ ...g, minPlayers: null, maxPlayers: null }, 2, "only")).toBe(false);
   });
 });
 
@@ -272,6 +280,7 @@ describe("shelfTags", () => {
 describe("describeFilter", () => {
   const people = new Map([["u-sam", "Sam"], ["u-alex", "Alex"], ["@casual", "Open night regulars"]]);
   it("says what it narrows to", () => {
+    expect(describeFilter(parse("players=2&fit=only"), people, { core: "game night", casual: "open night" })).toBe("2 players only");
     expect(describeFilter(parse("players=4&fit=best&weight=1-2.5&time=90&owners=@casual&with=u-sam,u-alex"), people, { core: "game night", casual: "open night" })).toBe(
       "4 players, best at it · Up to 90 min · Weight 1.0–2.5 · Owned by Open night regulars · With Sam, Alex",
     );
