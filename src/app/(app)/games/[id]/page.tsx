@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Breadcrumb } from "@/components/breadcrumb";
 import { notFound } from "next/navigation";
 import clsx from "clsx";
 import { Suspense } from "react";
@@ -96,9 +97,9 @@ async function Game({ params }: { params: PageProps<"/games/[id]">["params"] }) 
   return (
     <div className="space-y-10">
       <header className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-8">
-        <Link href="/shelf" className="col-span-2 inline-flex items-center gap-1 text-sm font-medium text-accent underline-offset-4 hover:underline">
+        <Breadcrumb href="/shelf" className="col-span-2">
           <span aria-hidden>←</span> Shelf
-        </Link>
+        </Breadcrumb>
         <GameCover src={g.thumbnail} image={g.image} name={g.name} size="xl" className="max-sm:size-24! sm:row-span-2" />
         <div className="min-w-0 self-center sm:self-start">
           <h1 className="font-display text-3xl leading-tight sm:text-4xl">

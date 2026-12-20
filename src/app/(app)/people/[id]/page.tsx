@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Breadcrumb } from "@/components/breadcrumb";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Avatar, Empty, GameCover, NewBadge, Section, Skeleton, TextLink, formatDate } from "@/components/ui";
@@ -37,9 +38,9 @@ async function Person({ params }: { params: PageProps<"/people/[id]">["params"] 
   return (
     <div className="space-y-10">
       <header className="space-y-3">
-        <Link href="/people" className="inline-flex items-center gap-1 text-sm font-medium text-accent underline-offset-4 hover:underline">
+        <Breadcrumb href="/people">
           <span aria-hidden>←</span> People
-        </Link>
+        </Breadcrumb>
         <div className="flex items-center gap-4">
           <Avatar src={m.image} name={m.name} color={m.color} className="size-16" />
           <div className="min-w-0">

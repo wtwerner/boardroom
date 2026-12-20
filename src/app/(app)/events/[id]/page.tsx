@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Breadcrumb } from "@/components/breadcrumb";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import clsx from "clsx";
@@ -557,12 +558,12 @@ function RulesAndTeach({ n }: { n: NightDetail }) {
   );
 }
 
-/** Back to every night */
+/** Back to every night, as the events page was left */
 function BackLink() {
   return (
-    <TextLink href="/events" className="inline-flex items-center gap-1 text-sm">
+    <Breadcrumb href="/events">
       <ArrowLeft className="size-3.5" /> All events
-    </TextLink>
+    </Breadcrumb>
   );
 }
 
