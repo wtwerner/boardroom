@@ -33,12 +33,22 @@ Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) �
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/clips/ranking-dark.gif">
-  <img alt="Ranking: answering 'Which would you rather play?' a few times, each game slotting into your list with its place in the group's list beside it" src="docs/assets/clips/ranking-light.gif">
+  <img alt="Ranking: answering 'Which would you rather play?' a few times, each heavy game slotting into your list with its place in the group's list beside it" src="docs/assets/clips/ranking-light.gif">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/clips/plan-dark.gif">
   <img alt="Planning an event: adding someone to who's coming re-scores the recommendations, switching to light games puts a new one on top, and proposing it marks it proposed" src="docs/assets/clips/plan-light.gif">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/clips/shelf-dark.gif">
+  <img alt="Shelf: ticking Alex, Jordan and Casey under Playing with puts their own games first, in order of what they'd enjoy most together, with the games only others own under them" src="docs/assets/clips/shelf-light.gif">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/clips/night-dark.gif">
+  <img alt="On the night: tapping the locked-in game logs it as the night's second game, and a tap on a face rates it" src="docs/assets/clips/night-light.gif">
 </picture>
 
 <picture>
