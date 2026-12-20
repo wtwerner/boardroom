@@ -64,6 +64,7 @@ One-off data fixes (not schema changes) go in `scripts/` as a tsx script with an
 
 - Scripts that import app code need `--conditions=react-server` (for `server-only`).
 - After changing how a post in Discord looks, `pnpm refresh:posts` edits the ones already up, so they don't wait for their night's next change. `pnpm refresh:logs` does the same for the log posts of plays from the last 30 days. Edits notify no one, but either script posts what's missing (a post someone deleted goes up again, with its ping if its night was never announced), so run it with `--dry-run` first: that lists anything it would post or delete, and changes nothing.
+- The README's clips come from `pnpm clips` (or `pnpm clips shelf` for one), with `pnpm dev` running on the local database: it reseeds that database before each take, records it in light and dark with Chrome, and writes the GIFs to `docs/assets/clips`. It needs ffmpeg and gifski (`brew install ffmpeg gifski`). After a change to a page a clip shows, record it again; if a step can't find what it clicks, the clip's steps in `scripts/record-clips.ts` need the page's new labels.
 - Missing Tailwind classes after editing `@theme` in `globals.css` mean Turbopack's cache is stale: `rm -rf .next/dev`.
 - This is Next.js 16 with Cache Components; some APIs differ from older versions. The docs that match the installed version are in `node_modules/next/dist/docs/`.
 
