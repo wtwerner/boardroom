@@ -1,37 +1,43 @@
 /**
- * Records the README's clips (docs/assets/clips) from the seeded group, the same way every time:
- * one viewport, a drawn cursor with a ring on each click, eased mouse moves, light and dark.
+ * Records the README's clips (docs/assets/clips) and takes its screenshots (docs/assets/screenshots)
+ * from the seeded group, the same way every time, in light and dark. Clips have one viewport, a
+ * drawn cursor with a ring on each click and eased mouse moves; screenshots are of the demo's group,
+ * with its tables, wins and game day.
  *
  *   pnpm dev                          # on the local database, in another terminal
- *   pnpm clips                        # every clip, or name some: pnpm clips ranking shelf
+ *   pnpm clips                        # all of them, or name some: pnpm clips ranking home
  *
- * Each take reseeds the local database first (as pnpm seed:dev does), so don't keep anything
- * there you want. Needs Google Chrome (or CHROME_PATH), and ffmpeg and gifski on the PATH
- * (brew install ffmpeg gifski). CLIPS_URL is the dev server, http://localhost:3000 by default.
+ * Each one reseeds the local database first (as pnpm seed:dev does), so don't keep anything
+ * there you want. Needs Google Chrome (or CHROME_PATH), and for clips ffmpeg and gifski on the
+ * PATH (brew install ffmpeg gifski). CLIPS_URL is the dev server, http://localhost:3000 by default.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Locator, type Page } from "playwright-core";
-import { and, eq } from "drizzle-orm";
+import { chromium, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { and, eq, gt, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { seedGroup } from "@/lib/demo-seed";
+import { seedDemoExtras, seedGroup } from "@/lib/demo-seed";
 
 const BASE = (process.env.CLIPS_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const W = 1280, H = 800, SCALE = 2;
 const FPS = 20, WIDTH = 1000;
 const OUT = "docs/assets/clips";
+const SHOTS = "docs/assets/screenshots";
 const WORK = join(tmpdir(), "boardroom-clips");
 
 if (!(process.env.DATABASE_URL ?? "file:local.db").startsWith("file:")) {
   throw new Error("record-clips reseeds the database, so it only runs against a local file: database");
 }
-for (const [tool, flag] of [["ffmpeg", "-version"], ["gifski", "--version"]]) {
-  try {
-    execFileSync(tool, [flag], { stdio: "ignore" });
-  } catch {
-    throw new Error(`${tool} isn't on the PATH: brew install ffmpeg gifski`);
+
+function needEncoders() {
+  for (const [tool, flag] of [["ffmpeg", "-version"], ["gifski", "--version"]]) {
+    try {
+      execFileSync(tool, [flag], { stdio: "ignore" });
+    } catch {
+      throw new Error(`${tool} isn't on the PATH: brew install ffmpeg gifski`);
+    }
   }
 }
 
@@ -223,17 +229,47 @@ async function nightOnNow() {
   return on.id;
 }
 
+/** The demo's next game night: repeating, with a game locked in */
+async function nextRepeating() {
+  const nights = await db.query.gameNight.findMany({
+    where: and(eq(schema.gameNight.night, "core"), isNotNull(schema.gameNight.repeatRule), gt(schema.gameNight.startsAt, new Date())),
+  });
+  const next = nights.sort((a, b) => +a.startsAt! - +b.startsAt!)[0];
+  if (!next) throw new Error("The seeded group has no repeating game night coming up");
+  return next.id;
+}
+
+async function eventCalled(title: string) {
+  const n = await db.query.gameNight.findFirst({ where: eq(schema.gameNight.title, title) });
+  if (!n) throw new Error(`The seeded group has no event called ${title}`);
+  return n.id;
+}
+
+/** The casual night people are bringing games to: CASUAL_NIGHT has to be on */
+async function casualWithBringList() {
+  const bring = await db.query.gamePlan.findFirst({ where: and(eq(schema.gamePlan.night, "casual"), isNotNull(schema.gamePlan.bringerId)) });
+  if (!bring?.gameNightId) throw new Error("The seeded group has no casual night with a bring list: is CASUAL_NIGHT on in .env.local?");
+  return bring.gameNightId;
+}
+
 type Frame = { t: number; file: string };
 
-async function record(name: string, scheme: "light" | "dark") {
-  await seedGroup();
+type Scheme = "light" | "dark";
+
+/** Chrome, signed in as the seeded Sam (who only exists in the made-up group), with the stage set */
+async function open(scheme: Scheme, viewport = { width: W, height: H }) {
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
-  const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: SCALE, colorScheme: scheme });
-  // Signs in as the seeded Sam, who only exists in the made-up group
+  const context: BrowserContext = await browser.newContext({ viewport, deviceScaleFactor: SCALE, colorScheme: scheme });
   const signIn = await context.request.post(`${BASE}/api/dev-login`, { form: { userId: "u-sam" }, maxRedirects: 0 });
   if (signIn.status() >= 400) throw new Error(`Couldn't sign in as the seeded Sam at ${BASE}: is pnpm dev running on the local database?`);
   await context.addInitScript(STAGE);
-  const page = await context.newPage();
+  return { browser, page: await context.newPage() };
+}
+
+async function record(name: string, scheme: Scheme) {
+  await seedGroup();
+  const { browser, page } = await open(scheme);
+  const context = page.context();
 
   const dir = join(WORK, `${name}-${scheme}`);
   rmSync(dir, { recursive: true, force: true });
@@ -281,11 +317,136 @@ function encode(name: string, frames: Frame[], start: number, end: number) {
   console.log(`${gif}  ${(end - start).toFixed(1)}s, ${Math.round(statSync(gif).size / 1024)} KB`);
 }
 
+type Area = { x: number; y: number; width: number; height: number };
+type Still = {
+  /** The window's size, the clips' unless it says */
+  width?: number;
+  height?: number;
+  /** A JPEG, for a long page that would be a big PNG */
+  jpeg?: boolean;
+  /** Opens the page and gets it ready; returns the part to keep, or nothing for the window */
+  shoot: (page: Page) => Promise<Area | "page" | void>;
+};
+
+const stills: Record<string, Still> = {
+  // Home, all of it, a little narrower than the clips so it reads at the README's width
+  home: {
+    width: 1008,
+    jpeg: true,
+    async shoot(page) {
+      await show(page, "/");
+      return "page";
+    },
+  },
+  // The next game night: repeating, a game locked in with its rules, two more proposed
+  event: {
+    height: 1000,
+    async shoot(page) {
+      await show(page, `/events/${await nextRepeating()}`);
+    },
+  },
+  // That night's next dates, one skipped and one moved
+  series: {
+    async shoot(page) {
+      await show(page, `/events/${await nextRepeating()}`);
+      const repeat = page.locator("details", { hasText: "Next in this series" }).first();
+      await repeat.evaluate((el) => ((el as HTMLDetailsElement).open = true));
+      // The header's buttons would be cut in half at the edge
+      await page.getByRole("link", { name: "Add to calendar" }).evaluate((a) => (a.parentElement!.style.visibility = "hidden"));
+      await page.waitForTimeout(400);
+      const back = await page.getByRole("link", { name: "All events" }).first().boundingBox();
+      const panel = await repeat.locator("div").first().boundingBox();
+      if (!back || !panel) throw new Error("The series dates aren't on screen");
+      const top = back.y + back.height + 8;
+      return { x: back.x - 10, y: top, width: panel.x + panel.width + 24 - (back.x - 10), height: panel.y + panel.height + 40 - top };
+    },
+  },
+  // Events: on now, picking a date, coming up and the calendar
+  events: {
+    height: 1000,
+    async shoot(page) {
+      await show(page, "/events");
+    },
+  },
+  // The game day with tables
+  tables: {
+    height: 1000,
+    async shoot(page) {
+      await show(page, `/events/${await eventCalled("Game day")}`);
+    },
+  },
+  // The next casual night, with what people are bringing
+  "casual-event": {
+    height: 1000,
+    async shoot(page) {
+      await show(page, `/events/${await casualWithBringList()}`);
+    },
+  },
+  // Stats' Who comes and Who wins
+  stats: {
+    async shoot(page) {
+      await show(page, "/stats");
+      return sections(page, "Who comes", "Who wins");
+    },
+  },
+};
+
+/** Opens a page and waits for its fonts and pictures */
+async function show(page: Page, path: string) {
+  await page.goto(`${BASE}${path}`, { waitUntil: "load" });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    // Lazy pictures below the window load too, for a shot of the whole page
+    const waiting = [...document.images].filter((i) => !i.complete || i.loading === "lazy");
+    for (const i of waiting) i.loading = "eager";
+    const loaded = waiting.map((i) => i.complete || new Promise((done) => (i.addEventListener("load", done, { once: true }), i.addEventListener("error", done, { once: true }))));
+    await Promise.race([Promise.all(loaded), new Promise((done) => setTimeout(done, 8000))]);
+    scrollTo({ top: 0 });
+  });
+  await page.waitForTimeout(800);
+}
+
+/** The page's sections from one heading to another, with a margin round them, in the page's coordinates */
+async function sections(page: Page, from: string, to: string): Promise<Area> {
+  const box = (title: string) =>
+    page.getByRole("heading", { name: title, exact: true }).first().evaluate((h) => {
+      const r = (h.closest("section") ?? h).getBoundingClientRect();
+      return { x: r.x, y: r.y + scrollY, right: r.right, bottom: r.bottom + scrollY };
+    });
+  const [a, b] = [await box(from), await box(to)];
+  const m = 24;
+  return { x: a.x - m, y: a.y - m, width: Math.max(a.right, b.right) - a.x + 2 * m, height: b.bottom - a.y + 2 * m };
+}
+
+async function shoot(name: string, scheme: Scheme) {
+  const still = stills[name];
+  await seedGroup();
+  await seedDemoExtras();
+  const { browser, page } = await open(scheme, { width: still.width ?? W, height: still.height ?? H });
+  const area = await still.shoot(page);
+  if (area === "page") {
+    // The window as tall as the page, so the sidebar runs all the way down it
+    await page.setViewportSize({ width: still.width ?? W, height: await page.evaluate(() => document.documentElement.scrollHeight) });
+    await page.waitForTimeout(800);
+  }
+  const path = join(SHOTS, `${name}${scheme === "dark" ? "-dark" : ""}.${still.jpeg ? "jpg" : "png"}`);
+  await page.screenshot({
+    path,
+    ...(still.jpeg ? { type: "jpeg" as const, quality: 88 } : {}),
+    ...(area && area !== "page" ? { clip: area, fullPage: true } : {}),
+  });
+  await browser.close();
+  console.log(`${path}  ${Math.round(statSync(path).size / 1024)} KB`);
+}
+
 async function main() {
+  const all = [...Object.keys(clips), ...Object.keys(stills)];
   const names = process.argv.slice(2);
-  for (const name of names) if (!clips[name]) throw new Error(`No clip called ${name}: ${Object.keys(clips).join(", ")}`);
-  for (const name of names.length ? names : Object.keys(clips)) {
-    for (const scheme of ["light", "dark"] as const) await record(name, scheme);
+  for (const name of names) if (!all.includes(name)) throw new Error(`Nothing called ${name}: ${all.join(", ")}`);
+  const picked = names.length ? names : all;
+  if (picked.some((name) => clips[name])) needEncoders();
+  for (const name of picked) {
+    for (const scheme of ["light", "dark"] as const) await (clips[name] ? record(name, scheme) : shoot(name, scheme));
   }
   rmSync(WORK, { recursive: true, force: true });
 }

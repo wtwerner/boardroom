@@ -6,7 +6,7 @@ A private site for a board game group that plays together regularly. It keeps th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/home-dark.jpg">
-  <img alt="Home: what's waiting on you (finishing setup, reading up on the locked-in game, picking a table for game day), the event happening now and the two after it, last time's games, the year so far, what people want to play, the group's favorites and the most played games" src="docs/assets/screenshots/home.jpg">
+  <img alt="Home: what's waiting on you (finishing setup, reading up on the locked-in game, picking a table for game day), the event happening now and the two after it, a date being picked, last time's games, the year so far, games new on the shelf, what people want to play, the group's favorites and the most played games" src="docs/assets/screenshots/home.jpg">
 </picture>
 
 Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) · Better Auth (invites and passwords, or Discord)
@@ -63,7 +63,7 @@ Next.js 16 · React 19 · TypeScript · Tailwind 4 · Drizzle + SQLite (Turso) �
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/events-dark.png">
-  <img alt="Events: the night happening now, a night still picking its date with everyone's answers, what's coming up, and a month's calendar beside them with events, repeats, a skipped week and dates on offer" src="docs/assets/screenshots/events.png">
+  <img alt="Events: the night happening now, a night still picking its date with everyone's answers, what's coming up, and a month's calendar beside them with the events and a skipped week" src="docs/assets/screenshots/events.png">
 </picture>
 
 <picture>

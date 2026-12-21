@@ -576,11 +576,18 @@ export async function resetDemo() {
   if (real) throw new Error("Not resetting: this database has real accounts in it");
   const now = new Date();
   const summary = await seedGroup(now);
-  // A demo shows what the site can do, so the settings that are off for a new group are on
+  await seedDemoExtras(now);
+  return summary;
+}
+
+/**
+ * What a demo adds to the seeded group: a demo shows what the site can do, so the settings that
+ * are off for a new group are on, and there's a game day with tables.
+ */
+export async function seedDemoExtras(now = new Date()) {
   await saveSettings({ ...SETTINGS, tables: true, trackWins: true, guessShown: "faces" });
   await loadSettings({ fresh: true });
   await seedGameDay(now);
-  return summary;
 }
 
 /**
