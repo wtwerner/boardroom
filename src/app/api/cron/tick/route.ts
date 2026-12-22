@@ -11,6 +11,7 @@ import { recordRun } from "@/lib/site-setup-store";
 import { DEMO } from "@/config";
 import { hasBggToken } from "@/lib/bgg";
 import { syncStalestCollections } from "@/lib/sync";
+import { after } from "next/server";
 
 /**
  * Every 15 minutes or so, from outside Vercel (Hobby's crons run once a day): the reminder
@@ -19,7 +20,9 @@ import { syncStalestCollections } from "@/lib/sync";
  * on the day they said it should be decided by, and the next of each repeating event once one's
  * over, posted and emailed like one someone made. Last, a few BGG collections, the ones synced
  * longest ago, so a game someone adds there reaches the shelf within the hour or so rather than
- * the next night. See the README's "Reminders" section for the GitHub Actions workflow that calls it.
+ * the next night, after the response: BGG queues a collection before it sends it, which can
+ * take longer than a scheduler waits (cron-job.org gives up after 30 seconds). See the README's
+ * "Reminders" section for the GitHub Actions workflow that calls it.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -78,11 +81,15 @@ export async function GET(request: Request) {
   }
   // A demo's made-up group has no BGG accounts
   if (hasBggToken() && !DEMO) {
-    try {
-      results.bgg = await syncStalestCollections();
-    } catch (err) {
-      results.bgg = { error: String(err) };
-    }
+    after(async () => {
+      try {
+        const synced = await syncStalestCollections();
+        if (synced.users > 0) console.log("Synced BGG collections", synced);
+      } catch (err) {
+        console.error("Couldn't sync BGG collections", err);
+      }
+    });
+    results.bgg = "after the response";
   }
   return Response.json(results);
 }
