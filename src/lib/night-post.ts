@@ -158,8 +158,9 @@ type PostView = {
 async function postView(nightId: number): Promise<PostView | null> {
   const n = await loadNight(nightId);
   if (!n) return null;
+  const inForum = await postedInForum(nightId, n.night);
   if (n.findingDate) {
-    const c = await pollCard(n, await pollForNight(n.id));
+    const c = await pollCard(n, await pollForNight(n.id), inForum);
     if (!c) return null;
     return {
       message: (ping) => buildPollMessage(c, ping),
@@ -169,7 +170,7 @@ async function postView(nightId: number): Promise<PostView | null> {
       live: c.status === "open",
     };
   }
-  const c = await card(n);
+  const c = await card(n, inForum);
   return {
     message: (ping) => buildNightMessage(c, ping),
     copy: () => buildNightThreadCopy(c),
@@ -420,7 +421,7 @@ export async function postChannel(row: { channelId: string | null; threadId: str
 export const isClaim = (messageId: string | null) => Boolean(messageId?.startsWith("pending:"));
 
 /** What the post shows, from the night as the site shows it */
-async function card(n: NightDetail): Promise<NightCard> {
+async function card(n: NightDetail, inForum: boolean): Promise<NightCard> {
   const bringerIds = [...new Set(n.games.flatMap((g) => [g.bringerId, g.askedId].filter((id) => id !== null)))];
   // Mentioned by their Discord account, so the post shows them as the server does
   const bringers = bringerIds.length
@@ -462,11 +463,19 @@ async function card(n: NightDetail): Promise<NightCard> {
     planUrl: SITE_URL && (n.night === "core" || CASUAL_SIGN_IN) ? `${SITE_URL}/events/${n.id}` : null,
     siteName: SITE_NAME,
     emoji: await fetchAppEmoji(),
+    inForum,
   };
 }
 
+/** Whether the night's post is (or will be) in a forum, where its title shows above it already */
+async function postedInForum(nightId: number, night: NightDetail["night"]) {
+  const row = await db.query.gameNight.findFirst({ where: eq(schema.gameNight.id, nightId), columns: { channelId: true } });
+  const channelId = row?.channelId ?? eventsChannel(night);
+  return channelId ? await isForumChannel(channelId).catch(() => false) : false;
+}
+
 /** What the post of a night finding its date shows */
-async function pollCard(n: NightDetail, poll: PollDetail | null): Promise<PollCard | null> {
+async function pollCard(n: NightDetail, poll: PollDetail | null, inForum: boolean): Promise<PollCard | null> {
   if (!poll) return null;
   const who = (x: { name: string; discordId: string | null }) => ({ name: x.name, discordId: x.discordId });
   return {
@@ -485,6 +494,7 @@ async function pollCard(n: NightDetail, poll: PollDetail | null): Promise<PollCa
     pollUrl: SITE_URL && (n.night === "core" || CASUAL_SIGN_IN) ? `${SITE_URL}/events/${n.id}` : null,
     siteName: SITE_NAME,
     emoji: await fetchAppEmoji(),
+    inForum,
   };
 }
 

@@ -9,7 +9,7 @@
 import type { DateAnswer, Night } from "@/db/enums";
 import { type AppEmoji, buttonEmoji, icon } from "./icons";
 import { type Action, actionId } from "./interactions";
-import { type CardPerson, type NightPing, person } from "./night-message";
+import { type CardPerson, type NightPing, person, shownKind } from "./night-message";
 import { andList } from "./text";
 import type { Verdict } from "./date-answers";
 import { ACTION_ROW, BUTTON, COMPONENTS_V2, CONTAINER, type Component, LINK_BUTTON_STYLE, NIGHT_ACCENT, SECONDARY, SECTION, SEPARATOR, STRING_SELECT, TEXT, escape } from "./discord-components";
@@ -53,6 +53,8 @@ export type PollCard = {
   pollUrl: string | null;
   siteName: string;
   emoji?: AppEmoji;
+  /** Posted in a forum, whose post title is the night's title already */
+  inForum?: boolean;
 };
 
 const unix = (iso: string) => Math.floor(Date.parse(iso) / 1000);
@@ -83,8 +85,10 @@ const threeFit = (p: PollCard) => countParts(pollMessage(p, { text: "", allowedM
 function pollMessage(p: PollCard, ping: NightPing | null | undefined, three: boolean): { flags: number; components: Component[] } {
   const e = p.emoji ?? {};
   const open = p.status === "open";
-  const title = p.status === "cancelled" ? `## ~~${escape(p.title)}~~\n${icon(e, "cancelled")} **Called off**` : `## ${escape(p.title)}`;
-  const sub = ["Date TBD", p.kindName && escape(p.kindName)].filter(Boolean).join(" · ");
+  // A forum shows the title above the post, so the card doesn't say it again
+  const off = `${icon(e, "cancelled")} **Called off**`;
+  const title = p.inForum ? (p.status === "cancelled" ? off : null) : p.status === "cancelled" ? `## ~~${escape(p.title)}~~\n${off}` : `## ${escape(p.title)}`;
+  const sub = ["Date TBD", shownKind(p.title, p.kindName)].filter(Boolean).join(" · ");
   const intro = [
     p.location && `${icon(e, "place")} ${escape(p.location)}`,
     open && (three ? "Say **Works**, **If I have to** or **Can't** on each date. Any you leave count as can't." : "Tap **Works for me** on each date you could make. The rest count as can't."),
@@ -95,9 +99,9 @@ function pollMessage(p: PollCard, ping: NightPing | null | undefined, three: boo
   const done = doneLines(p.dates);
 
   const card: Component[] = [
-    { type: TEXT, content: `${title}\n-# ${sub}` },
+    { type: TEXT, content: [title, `-# ${sub}`].filter(Boolean).join("\n") },
     ...(intro.length ? [{ type: TEXT, content: intro.join("\n") }] : []),
-    { type: SEPARATOR, divider: true, spacing: 2 },
+    { type: SEPARATOR, divider: true, spacing: 1 },
     ...p.dates.filter(onOffer).flatMap((d) => dateRow(d, open, e, p.min, three)),
     ...(done ? [{ type: TEXT, content: done }] : []),
   ];
@@ -156,7 +160,8 @@ function doneLines(dates: PollDate[]) {
 /**
  * The copy of the post in its thread, where its buttons work (night-post.ts): Discord already
  * shows the post at the top of the thread, so the copy is only each date on offer with how many
- * can come, and the buttons, and doesn't read as the post twice
+ * can come, and the buttons, and doesn't read as the post twice. The site's link is left off:
+ * links do work on the post above it.
  */
 export function buildPollThreadCopy(p: PollCard): { flags: number; components: Component[] } {
   return pollThreadCopy(p, threeFit(p));
@@ -164,7 +169,7 @@ export function buildPollThreadCopy(p: PollCard): { flags: number; components: C
 
 function pollThreadCopy(p: PollCard, three: boolean): { flags: number; components: Component[] } {
   const e = p.emoji ?? {};
-  const row = pollRow(p, e);
+  const row = pollRow({ ...p, pollUrl: null }, e);
   const dates: Component[] =
     p.status === "open"
       ? p.dates.filter(onOffer).flatMap((d) => {

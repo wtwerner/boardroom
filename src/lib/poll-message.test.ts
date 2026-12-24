@@ -103,6 +103,14 @@ describe("buildPollMessage", () => {
     expect(m.components[0]).toMatchObject({ accent_color: NIGHT_ACCENT.casual });
   });
 
+  it("leaves the title to a forum post's own, and the kind of night to a title that names it", () => {
+    const forum = componentText(buildPollMessage({ ...base, inForum: true }).components);
+    expect(forum).not.toContain(`## ${base.title}`);
+    expect(forum.startsWith("-# Date TBD")).toBe(true);
+    expect(componentText(buildPollMessage({ ...base, inForum: true, status: "cancelled" }).components)).toContain("**Called off**");
+    expect(componentText(buildPollMessage({ ...base, title: "Game night", kindName: "Game night" }).components)).toContain("-# Date TBD\n");
+  });
+
   it("pings above the card on the first post only", () => {
     const m = buildPollMessage(base, nightPing("10000000000000009"));
     expect(m.components[0]).toEqual({ type: 10, content: "<@&10000000000000009>" });
@@ -193,11 +201,11 @@ describe("stayingLine", () => {
 });
 
 describe("buildPollThreadCopy", () => {
-  it("is each date on offer with how many can come, and the post's buttons, without the card", () => {
+  it("is each date on offer with how many can come, and the post's buttons, without the card or the site's link", () => {
     const copy = buildPollThreadCopy({ ...base, dates: [{ id: 20, startsAt: "2026-11-01T01:00:00.000Z", past: true, yes: [], maybe: [] }, ...base.dates] });
     expect(componentText(copy.components)).toBe("📅 <t:1793926800:F> · 2\n📅 <t:1794081600:F> · 0");
     expect(copy.components.some((c) => c.type === 17)).toBe(false);
-    expect(allButtons(copy)).toEqual(allButtons(buildPollMessage(base)));
+    expect(allButtons(copy)).toEqual(allButtons(buildPollMessage(base)).filter((b) => !b.url));
   });
 
   it("says when it's called off, with Reopen while a date's still to come", () => {

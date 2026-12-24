@@ -101,6 +101,8 @@ export type Action =
   | { kind: "cancel"; nightId: number }
   /** Find a new date on a night's post, and the form it opens */
   | { kind: "refind"; nightId: number }
+  /** More on a night's post: a menu only they see, with what fewer people need */
+  | { kind: "more"; nightId: number }
   /** Add to calendar on a night's post, which opens a panel only they see */
   | { kind: "calendar"; nightId: number }
   /** New sync link on that panel, and `sure` on the button that confirms it */
@@ -202,7 +204,7 @@ export function parseActionId(id: string | undefined): Action | null {
   if (!Number.isInteger(nightId) || nightId <= 0) return null;
   if (kind === "rsvp") return RSVP_CODES[code] ? { kind, nightId, status: RSVP_CODES[code] } : null;
   if (kind === "calendarNew") return code === "y" ? { kind, nightId, sure: true } : { kind, nightId };
-  if (kind === "edit" || kind === "cancel" || kind === "for" || kind === "refind" || kind === "calendar") return { kind, nightId };
+  if (kind === "edit" || kind === "cancel" || kind === "for" || kind === "refind" || kind === "calendar" || kind === "more") return { kind, nightId };
   return null;
 }
 
