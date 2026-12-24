@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { DEMO, DISCORD_SIGN_IN, PASSWORD_SIGN_IN } from "@/config";
+import { DEMO, DISCORD_SIGN_IN, PASSWORD_SIGN_IN, SITE_URL } from "@/config";
 import { Skeleton } from "@/components/ui";
 import { needsSetup } from "@/lib/account-store";
 import { auth } from "@/lib/auth";
@@ -46,11 +46,12 @@ async function WaysIn({ searchParams }: Pick<PageProps<"/sign-in">, "searchParam
   if (typeof error === "string" && (await auth.api.getSession({ headers: await headers() }))) redirect(`/settings?error=${encodeURIComponent(error)}#email`);
   await loadSettings({ fresh: true });
   if (await needsSetup()) redirect("/setup");
+  const signInUrl = `${SITE_URL}/sign-in`;
   if (!PASSWORD_SIGN_IN) {
     return (
       <>
         <Suspense fallback={<SignInButton />}>
-          <SignInOrRetry />
+          <SignInOrRetry signInUrl={signInUrl} />
         </Suspense>
         <p className="mt-6 text-xs text-felt-ink/60">Only members of the group&apos;s Discord server can get in.</p>
       </>
@@ -61,14 +62,14 @@ async function WaysIn({ searchParams }: Pick<PageProps<"/sign-in">, "searchParam
       {DISCORD_SIGN_IN && (
         <>
           <Suspense fallback={<SignInButton />}>
-            <SignInOrRetry />
+            <SignInOrRetry signInUrl={signInUrl} />
           </Suspense>
           <p className="my-6 flex items-center gap-3 text-xs text-felt-ink/60 before:h-px before:flex-1 before:bg-felt-ink/25 after:h-px after:flex-1 after:bg-felt-ink/25">or</p>
         </>
       )}
       {!DISCORD_SIGN_IN && (
         <Suspense>
-          <SignInError />
+          <SignInError signInUrl={signInUrl} />
         </Suspense>
       )}
       <PasswordSignIn canReset={emailReady()} />
