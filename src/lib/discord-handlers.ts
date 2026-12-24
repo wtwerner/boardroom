@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { CASUAL_NIGHT, CASUAL_SIGN_IN, GROUP_NIGHTS, NIGHT_NAMES, SETTINGS, SITE_NAME, SITE_URL, TIME_ZONE } from "@/config";
 import { db, schema } from "@/db";
 import { type Access, type DateAnswer, NIGHTS, type Night, POLL_MAX_DATES, type RsvpStatus } from "@/db/enums";
@@ -38,6 +38,11 @@ import { addPollDate, answerOf, createPoll, dateFellThrough, datesStaying, loadP
 import { announceDateSetLater, announceFellThroughLater, answeredLater } from "./poll-post";
 import { buildAnswersPanel, dateChoiceLabel, stayingLine } from "./poll-message";
 import { buildMoreMenu } from "./night-message";
+import { loadNight } from "./events";
+import { buildGamesPanel, buildIdeas, matchGames, offeredIn, proposedLine } from "./games-message";
+import { topPicks } from "./night-picks";
+import { proposeGame, setVotes } from "./plan-store";
+import { getAllGamesForPicker } from "./queries";
 import { rankDates, toggleWorks } from "./date-answers";
 import { kindOfChannel } from "./discord-commands";
 import { signInAccess } from "./access";
@@ -124,6 +129,7 @@ async function command(i: Interaction) {
   if (!(await isMember(i))) return reply(MEMBERS_ONLY());
   if (sub === "new") return newNightForm(i, Number(values.seats) || undefined);
   if (sub === "poll") return newPollForm(i);
+  if (sub === "propose") return proposeCommand(i, Number(values.event), values.game ?? "");
   const nightId = Number(values.event);
   if (!Number.isInteger(nightId)) return reply("Pick an event from the list.");
   if (sub === "edit") return editForm(await ownNight(nightId));
@@ -135,17 +141,20 @@ async function command(i: Interaction) {
     ]);
   }
   const cmd = commandName();
-  return reply(`Try /${cmd} new, /${cmd} poll, /${cmd} edit or /${cmd} cancel.`);
+  return reply(`Try /${cmd} new, /${cmd} poll, /${cmd} propose, /${cmd} edit or /${cmd} cancel.`);
 }
 
 /** Nights to pick from as people type, soonest first */
 async function autocomplete(i: Interaction) {
-  const { values, focused } = commandOptions(i.data?.options);
+  const { sub, values, focused } = commandOptions(i.data?.options);
+  if (focused === "game") return choices(matchGames(await getAllGamesForPicker(), values.game ?? "").map((g) => ({ name: g.name, value: String(g.id) })));
   if (focused !== "event") return choices([]);
   const typed = (values.event ?? "").toLowerCase();
   const nights = await upcomingOwnNights();
   return choices(
     nights
+      // Only the core group's nights take proposals
+      .filter((n) => sub !== "propose" || n.night === "core")
       .map((n) => {
         const iso = n.startsAt.toISOString();
         return { name: `${soonLabel(iso, TIME_ZONE) ?? nightWhen(iso, TIME_ZONE).label} · ${n.title}`, value: String(n.id) };
@@ -171,6 +180,8 @@ async function component(i: Interaction) {
   )
     return pollButton(i, action);
   const n = await ownNight(action.nightId);
+
+  if (action.kind === "games" || action.kind === "gamesVote" || action.kind === "gamesIdeas" || action.kind === "gamesPropose") return gamesButton(i, action, n);
 
   // Only what they can use: answering for someone else if they may answer, editing if they're a member
   if (action.kind === "more") {
@@ -543,6 +554,97 @@ async function newPoll(i: Interaction, form: Record<string, string>) {
     await editInteractionReply(i.application_id, i.token, { content: done }).catch((err) => console.error("Couldn't finish the reply", err));
   });
   return deferReply();
+}
+
+type GamesAction = Extract<NonNullable<ReturnType<typeof parseActionId>>, { kind: "games" | "gamesVote" | "gamesIdeas" | "gamesPropose" }>;
+type OwnNight = Awaited<ReturnType<typeof ownNight>>;
+
+const signInToVote = () => reply(`Sign in to ${SITE_NAME} once to vote on games${SITE_URL ? `: ${SITE_URL}` : ""}. After that it works from here too.`);
+
+/** Why a night isn't taking proposals or votes, or null while it is */
+function gamesClosed(n: OwnNight) {
+  if (n.cancelled) return "That event was canceled.";
+  if (n.night !== "core") return "People bring games to that one, rather than voting.";
+  if (!n.findingDate && n.startsAt.getTime() <= Date.now()) return "That event's started already.";
+  return null;
+}
+
+/** Someone's votes on a night's proposals, as they stand */
+async function gamesPanel(nightId: number, userId: string) {
+  const n = await loadNight(nightId);
+  if (!n) throw new Error("That's gone: it was deleted.");
+  return buildGamesPanel({
+    nightId,
+    title: n.title,
+    games: n.games.map((g) => ({ planId: g.id, name: g.game.name, votes: g.votes.length, mine: g.votes.includes(userId) })),
+    emoji: await fetchAppEmoji(),
+  });
+}
+
+/** Games on a core night's post, and what its panel does. Votes are an account's, so it needs one. */
+async function gamesButton(i: Interaction, action: GamesAction, n: OwnNight) {
+  if (!(await mayAnswer(i, n.night))) return reply(NOT_THIS_ONE());
+  const userId = await accountFor(i);
+  if (!userId) return signInToVote();
+  const closed = gamesClosed(n);
+  if (closed) return reply(closed);
+
+  if (action.kind === "games") return panel(await gamesPanel(n.id, userId));
+
+  if (action.kind === "gamesVote") {
+    const picked = (i.data?.values ?? []).map(Number);
+    await setVotes(n.id, userId, offeredIn(i.message?.components, actionId(action)), picked);
+    syncNightPostLater(n.id);
+    return updatePanel(await gamesPanel(n.id, userId));
+  }
+
+  if (action.kind === "gamesPropose") {
+    const done = await proposeGames(n.id, userId, (i.data?.values ?? []).map(Number));
+    return updateReply(done);
+  }
+
+  // Scoring the shelf for who's going can take longer than Discord waits
+  after(async () => {
+    let body: { content: string; components: unknown[] };
+    try {
+      const night = await loadNight(n.id);
+      const picks = night ? await topPicks(night, IDEAS) : [];
+      body = buildIdeas({ nightId: n.id, ideas: picks.map((p) => ({ id: p.game.id, name: p.game.name, why: p.reasons.slice(0, 3).map((r) => r.text).join(" · ") })), command: commandName() });
+    } catch (err) {
+      console.error(`Couldn't recommend games for night ${n.id}`, err);
+      body = { content: `Something went wrong there. \`/${commandName()} propose\` still works.`, components: [] };
+    }
+    await editInteractionReply(i.application_id, i.token, body).catch((err) => console.error("Couldn't finish the reply", err));
+  });
+  return deferReply();
+}
+
+/** How many recommendations Propose a game offers: as many as the event's page */
+const IDEAS = 12;
+
+/** Propose games the site knows, updating the post once, and say what happened */
+async function proposeGames(nightId: number, userId: string, gameIds: number[]) {
+  const ids = gameIds.filter(Number.isInteger);
+  const games = ids.length ? await db.select({ id: schema.game.id, name: schema.game.name }).from(schema.game).where(inArray(schema.game.id, ids)) : [];
+  if (!games.length) return "Pick a game from the list.";
+  const done: { name: string; already: boolean }[] = [];
+  for (const g of games) done.push({ name: g.name, ...(await proposeGame(nightId, g.id, userId)) });
+  syncNightPostLater(nightId);
+  return proposedLine(done);
+}
+
+/** /event propose: any game the site knows, for a core night. Its members were checked with the command. */
+async function proposeCommand(i: Interaction, nightId: number, game: string) {
+  if (!Number.isInteger(nightId)) return reply("Pick an event from the list.");
+  const n = await ownNight(nightId);
+  const userId = await accountFor(i);
+  if (!userId) return signInToVote();
+  const closed = gamesClosed(n);
+  if (closed) return reply(closed);
+  // Typed in full rather than picked from the list, it comes as text
+  const typed = game.toLowerCase();
+  const id = (await getAllGamesForPicker()).find((g) => String(g.id) === game || g.name.toLowerCase() === typed)?.id;
+  return reply(id ? await proposeGames(n.id, userId, [id]) : "Pick a game from the list. For one that isn't on it, search BGG on the event's page.");
 }
 
 type PollAction = Extract<NonNullable<ReturnType<typeof parseActionId>>, { kind: "pollVote" | "pollAdd" | "pollPick" | "pollNone" | "pollMine" | "pollAns" | "pollOff" | "pollReopen" }>;

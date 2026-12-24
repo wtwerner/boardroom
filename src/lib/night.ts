@@ -9,6 +9,15 @@ import type { FaceOdds, SaidWords } from "./taste-words";
 /** One person's take on a game for the planner (getPlannerTaste): what they said, or the taste model's guess */
 export type PlannerTaste = { z: number; chance: number; from: "app" | "bgg" | "guess"; said?: SaidWords | null; known?: number; odds?: FaceOdds };
 
+/**
+ * Where each night's recommendations start: the core group preps for something meaty, while the
+ * casual night has guests who haven't read any rules, so lighter games and a couple of extra seats.
+ */
+export const PICKER_START: Record<Night, { minutes: number | null; minWeight: number | null; maxWeight: number | null; others: number }> = {
+  core: { minutes: 180, minWeight: 2.5, maxWeight: null, others: 0 },
+  casual: { minutes: 120, minWeight: null, maxWeight: 2.5, others: 2 },
+};
+
 export type NightGame = {
   id: number;
   name: string;

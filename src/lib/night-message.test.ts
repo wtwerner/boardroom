@@ -93,20 +93,26 @@ describe("buildNightMessage", () => {
     expect(text).toMatch(/✅ \*\*Going\*\* · 0$/m);
   });
 
-  it("has one row: a button for each answer, as the symbol its list goes by, then More and a link to plan it", () => {
-    const all = rows(buildNightMessage(base));
-    expect(all).toHaveLength(1);
-    const [row] = all;
-    expect(row.map((x) => x.label ?? x.emoji?.name)).toEqual(["✅", "❔", "❌", "More", "Plan it in Boardroom"]);
+  it("has a button for each answer, as the symbol its list goes by, then Games, More and a link to plan it", () => {
+    const [row, link] = rows(buildNightMessage(base));
+    expect(row.map((x) => x.label ?? x.emoji?.name)).toEqual(["✅", "❔", "❌", "Games", "More"]);
     // All grey: a green Going would hide its green check
-    expect(new Set(row.slice(0, 4).map((x) => x.style))).toEqual(new Set([2]));
-    expect(row.slice(0, 4).map((x) => parseActionId(x.custom_id))).toEqual([
+    expect(new Set(row.map((x) => x.style))).toEqual(new Set([2]));
+    expect(row.map((x) => parseActionId(x.custom_id))).toEqual([
       { kind: "rsvp", nightId: 12, status: "going" },
       { kind: "rsvp", nightId: 12, status: "maybe" },
       { kind: "rsvp", nightId: 12, status: "declined" },
+      { kind: "games", nightId: 12 },
       { kind: "more", nightId: 12 },
     ]);
-    expect(row[4].url).toBe(base.planUrl);
+    expect(link).toEqual([expect.objectContaining({ label: "Plan it in Boardroom", url: base.planUrl })]);
+  });
+
+  it("has no Games once one's locked in, or where people bring them, so it's one row", () => {
+    const labels = (plan: NightCard["plan"]) => rows(buildNightMessage({ ...base, plan })).map((r) => r.map((x) => x.label ?? x.emoji?.name));
+    const one = [["✅", "❔", "❌", "More", "Plan it in Boardroom"]];
+    expect(labels({ kind: "vote", lockedIn: { name: "Brass" }, proposals: [] })).toEqual(one);
+    expect(labels({ kind: "bring", games: [] })).toEqual(one);
   });
 
   it("leaves the site link off where most people can't open it", () => {
@@ -231,7 +237,7 @@ describe("buildNightThreadCopy", () => {
     const copy = buildNightThreadCopy({ ...base, capacity: 6, declined: [{ name: "Casey" }] });
     expect(componentText(copy.components)).toBe("-# ✅ 3/6 going · ❔ 1 maybe · ❌ 1 can't");
     expect(copy.components.some((c) => c.type === 17)).toBe(false);
-    expect(rows(copy)).toEqual(rows(buildNightMessage(base)).map((r) => r.filter((b) => !b.url)));
+    expect(rows(copy)).toEqual(rows(buildNightMessage(base)).slice(0, 1));
   });
 
   it("leaves off answers nobody's given", () => {

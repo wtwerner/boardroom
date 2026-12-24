@@ -139,20 +139,22 @@ export function answerTally(n: NightCard, e: AppEmoji) {
 }
 
 /**
- * One row: the answers, as only the symbols the card heads their lists with, then More (what
- * fewer people use, in a menu only they see) and the site. Answering is what most people come for.
+ * The answers, as only the symbols the card heads their lists with, then Games while a core night
+ * is choosing its game, More (what fewer people use, in a menu only they see) and the site. A row
+ * holds five, so with Games the site's link is under them.
  */
 function nightRows(n: NightCard, e: AppEmoji): Component[][] {
   if (n.cancelled) return [];
-  return [
-    [
-      button({ kind: "rsvp", nightId: n.id, status: "going" }, null, buttonEmoji(e, "going")),
-      button({ kind: "rsvp", nightId: n.id, status: "maybe" }, null, buttonEmoji(e, "maybe")),
-      button({ kind: "rsvp", nightId: n.id, status: "declined" }, null, buttonEmoji(e, "declined")),
-      { type: BUTTON, style: SECONDARY, label: "More", custom_id: actionId({ kind: "more", nightId: n.id }) },
-      ...(n.planUrl ? [{ type: BUTTON, style: LINK_BUTTON_STYLE, label: `Plan it in ${n.siteName}`.slice(0, 80), url: n.planUrl }] : []),
-    ],
+  const choosing = n.plan.kind === "vote" && !n.plan.lockedIn;
+  const buttons = [
+    button({ kind: "rsvp", nightId: n.id, status: "going" }, null, buttonEmoji(e, "going")),
+    button({ kind: "rsvp", nightId: n.id, status: "maybe" }, null, buttonEmoji(e, "maybe")),
+    button({ kind: "rsvp", nightId: n.id, status: "declined" }, null, buttonEmoji(e, "declined")),
+    ...(choosing ? [button({ kind: "games", nightId: n.id }, "Games", buttonEmoji(e, "vote"))] : []),
+    { type: BUTTON, style: SECONDARY, label: "More", custom_id: actionId({ kind: "more", nightId: n.id }) },
+    ...(n.planUrl ? [{ type: BUTTON, style: LINK_BUTTON_STYLE, label: `Plan it in ${n.siteName}`.slice(0, 80), url: n.planUrl }] : []),
   ];
+  return [buttons.slice(0, 5), buttons.slice(5)].filter((row) => row.length);
 }
 
 /**

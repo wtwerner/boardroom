@@ -34,6 +34,7 @@ import { inSentence } from "@/lib/text";
 import { normalizeQuery } from "@/lib/shelf-filter";
 import { answerBringAsk as saveBringAnswer, cancelNight, reopenNight as saveReopenedNight, createNight, deleteNight as removeNight, editNight, leaveNights, ownNight, playerForDiscordUser, playerForUser, playerNamed, setRsvp as saveRsvp, titleForGame, waitingFor } from "@/lib/night-store";
 import { playerLinkedLater, removePost, syncNightPostLater } from "@/lib/night-post";
+import { proposeGame, votePlan } from "@/lib/plan-store";
 import { canWelcome, welcomeCandidate, welcomeName, welcomeToGroup as welcome } from "@/lib/welcome";
 import { accessChangeRefusal } from "@/lib/access";
 import { changeEmail, closeInvite as saveInviteClosed, makeInvite as saveInvite, makePasswordLink as savePasswordLink, sendConfirmation as emailConfirmation } from "@/lib/account-store";
@@ -1593,20 +1594,16 @@ export async function addGameToNight(nightId: number, gameId: number): Promise<A
   if (!n || !seesNight(me, n.night)) return { ok: false, error: "That event is gone." };
   // A game found on BGG that the site hasn't seen yet (nobody here owns it or has played it)
   await ensureGame(gameId, `BGG #${gameId}`);
+  if (n.night === "core") {
+    const { already } = await proposeGame(n.id, gameId, me.id);
+    syncNightPostLater(n.id);
+    refresh();
+    return { ok: true, message: already ? "Already proposed. Your vote's on it." : "Proposed." };
+  }
+
   const existing = await db.query.gamePlan.findFirst({
     where: and(eq(schema.gamePlan.gameNightId, n.id), eq(schema.gamePlan.gameId, gameId)),
   });
-
-  if (n.night === "core") {
-    const planId =
-      existing?.id ??
-      (await db.insert(schema.gamePlan).values({ gameId, night: n.night, gameNightId: n.id, createdBy: me.id }).returning({ id: schema.gamePlan.id }))[0].id;
-    await db.insert(schema.planVote).values({ planId, userId: me.id }).onConflictDoNothing();
-    syncNightPostLater(n.id);
-    refresh();
-    return { ok: true, message: existing ? "Already proposed. Your vote's on it." : "Proposed." };
-  }
-
   if (existing?.bringerId && existing.bringerId !== me.id) {
     const other = await db.query.user.findFirst({ where: eq(schema.user.id, existing.bringerId) });
     return { ok: false, error: `${other?.name ?? "Someone"}'s already bringing it.` };
@@ -1700,8 +1697,7 @@ export async function answerBringAsk(planId: number, yes: boolean): Promise<Acti
 /** "I'd play this" on a core night's proposal */
 export async function setPlanVote(planId: number, on: boolean) {
   const me = await requireNight(await planKind(planId));
-  if (on) await db.insert(schema.planVote).values({ planId, userId: me.id }).onConflictDoNothing();
-  else await db.delete(schema.planVote).where(and(eq(schema.planVote.planId, planId), eq(schema.planVote.userId, me.id)));
+  await votePlan(planId, me.id, on);
   await syncPlanNight(planId);
   refresh();
 }
