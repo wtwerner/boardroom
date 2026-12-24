@@ -195,6 +195,7 @@ const CONNECT_ERRORS: Record<string, string> = {
   account_already_linked_to_different_user: "That Discord account is already connected to another account here. Ask an admin to remove the other account, then try again.",
   not_in_server: "That Discord account isn't in the group's server. Join the server, then try again.",
   access_denied: "Connecting was canceled in Discord.",
+  state_mismatch: "Connecting has to finish in the browser it started in. If you opened this page from a link in Discord, open the site in Safari or Chrome instead and connect there.",
 };
 
 export function ConnectError() {
