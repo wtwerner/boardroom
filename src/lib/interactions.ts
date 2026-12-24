@@ -64,6 +64,8 @@ export type Interaction = {
     components?: unknown[];
     resolved?: Resolved;
   };
+  /** The message a button or menu was on */
+  message?: { components?: unknown[] };
 };
 
 /**
@@ -103,6 +105,13 @@ export type Action =
   | { kind: "refind"; nightId: number }
   /** More on a night's post: a menu only they see, with what fewer people need */
   | { kind: "more"; nightId: number }
+  /** Games on a core night's post: a panel only they see, to vote on what's proposed */
+  | { kind: "games"; nightId: number }
+  /** A menu of proposals on that panel (each holds 25), with the ones they'd play picked */
+  | { kind: "gamesVote"; nightId: number; menu: number }
+  /** Propose a game on that panel, and the menu of recommendations it answers with */
+  | { kind: "gamesIdeas"; nightId: number }
+  | { kind: "gamesPropose"; nightId: number }
   /** Add to calendar on a night's post, which opens a panel only they see */
   | { kind: "calendar"; nightId: number }
   /** New sync link on that panel, and `sure` on the button that confirms it */
@@ -165,6 +174,8 @@ export function actionId(a: Action): string {
       return `v1:${POLL_CODES[a.kind]}:${a.pollId}`;
     case "pollOff":
       return `v1:${POLL_CODES.pollOff}:${a.pollId}${a.sure ? ":y" : ""}`;
+    case "gamesVote":
+      return `v1:gamesVote:${a.nightId}:${a.menu}`;
     case "calendarNew":
       return `v1:calendarNew:${a.nightId}${a.sure ? ":y" : ""}`;
     default:
@@ -203,6 +214,8 @@ export function parseActionId(id: string | undefined): Action | null {
   const nightId = Number(rawNight);
   if (!Number.isInteger(nightId) || nightId <= 0) return null;
   if (kind === "rsvp") return RSVP_CODES[code] ? { kind, nightId, status: RSVP_CODES[code] } : null;
+  if (kind === "gamesVote") return /^\d$/.test(code ?? "") ? { kind, nightId, menu: Number(code) } : null;
+  if (kind === "games" || kind === "gamesIdeas" || kind === "gamesPropose") return { kind, nightId };
   if (kind === "calendarNew") return code === "y" ? { kind, nightId, sure: true } : { kind, nightId };
   if (kind === "edit" || kind === "cancel" || kind === "for" || kind === "refind" || kind === "calendar" || kind === "more") return { kind, nightId };
   return null;

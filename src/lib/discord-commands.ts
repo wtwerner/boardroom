@@ -34,6 +34,12 @@ export function nightCommands(name: string) {
           options: [{ name: "seats", description: "A seat limit, if there is one", type: INTEGER, min_value: 1, max_value: 100 }],
         },
         { name: "poll", description: "Not sure when? Offer a few dates and let people say which work", type: SUB_COMMAND },
+        {
+          name: "propose",
+          description: "Propose a game for an event, with your vote on it",
+          type: SUB_COMMAND,
+          options: [event, { name: "game", description: "Any game the group owns or has played", type: STRING, required: true, autocomplete: true }],
+        },
         { name: "edit", description: "Change an event's title, date, time, place or seats", type: SUB_COMMAND, options: [event] },
         { name: "cancel", description: "Cancel an event", type: SUB_COMMAND, options: [event] },
       ],

@@ -7,7 +7,7 @@ import clsx from "clsx";
 import type { MeepleColor, Night } from "@/db/enums";
 import type { GuessShown } from "@/lib/taste-words";
 import { type ActionResult, addGameToNight, askToBring, setTableGame } from "@/app/actions";
-import { type NightGame, type NightInput, type NightOpinion, type Reason, scoreNight, sharedReasons } from "@/lib/night";
+import { type NightGame, type NightInput, type NightOpinion, PICKER_START, type Reason, scoreNight, sharedReasons } from "@/lib/night";
 import { BggMatches } from "@/components/bgg-search";
 import { GameCover, Meeple, buttonClass, playerRange, playtime } from "@/components/ui";
 import { inSentence } from "@/lib/text";
@@ -31,15 +31,6 @@ const WEIGHTS = [
   { label: "Heavy", min: 3.5, max: null },
 ] as const;
 type Weight = (typeof WEIGHTS)[number];
-
-/**
- * Where each night starts: the core group preps for something meaty, while the casual night
- * has guests who haven't read any rules, so lighter games and a couple of extra seats.
- */
-const START: Record<Night, { minutes: number | null; weight: Weight["label"]; others: number }> = {
-  core: { minutes: 180, weight: "Medium and up", others: 0 },
-  casual: { minutes: 120, weight: "Light", others: 2 },
-};
 
 export function GamePicker(props: {
   night: Night;
@@ -69,11 +60,11 @@ export function GamePicker(props: {
   /** Picking for a table without a game, which I can change: each game can be what it plays */
   tableId?: number;
 }) {
-  const start = START[props.night];
+  const start = PICKER_START[props.night];
   const [present, setPresent] = useState<Set<string>>(() => new Set(props.going?.memberIds ?? props.members.map((m) => m.id)));
   const [others, setOthers] = useState(props.going?.others ?? start.others);
   const [minutes, setMinutes] = useState<number | null>(start.minutes);
-  const [weight, setWeight] = useState<Weight>(() => WEIGHTS.find((w) => w.label === start.weight)!);
+  const [weight, setWeight] = useState<Weight>(() => WEIGHTS.find((w) => w.min === start.minWeight && w.max === start.maxWeight)!);
   const [ownedOnly, setOwnedOnly] = useState(true);
   const [newOnly, setNewOnly] = useState(false);
 

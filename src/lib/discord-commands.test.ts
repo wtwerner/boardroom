@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { botCommands, kindOfChannel, nightCommands, welcomeCommandName } from "./discord-commands";
 
 describe("nightCommands", () => {
-  it("has new, poll, edit and cancel under the group's command name", () => {
+  it("has new, poll, propose, edit and cancel under the group's command name", () => {
     const [command] = nightCommands("event");
     expect(command.name).toBe("event");
-    expect(command.options.map((o) => o.name)).toEqual(["new", "poll", "edit", "cancel"]);
+    expect(command.options.map((o) => o.name)).toEqual(["new", "poll", "propose", "edit", "cancel"]);
     expect(nightCommands("session")[0].name).toBe("session");
   });
 
@@ -17,7 +17,8 @@ describe("nightCommands", () => {
   });
 
   it("picks the night to edit or cancel from a list as people type", () => {
-    const [, , edit, cancel] = nightCommands("event")[0].options;
+    const [, , propose, edit, cancel] = nightCommands("event")[0].options;
+    expect(propose.options).toMatchObject([{ name: "event", autocomplete: true }, { name: "game", required: true, autocomplete: true }]);
     expect(edit.options?.[0]).toMatchObject({ name: "event", required: true, autocomplete: true });
     expect(cancel.options?.[0]).toMatchObject({ name: "event", required: true, autocomplete: true });
   });

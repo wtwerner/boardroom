@@ -17,10 +17,9 @@ import { nightKey } from "@/lib/calendar-store";
 import { Empty, GameCover, Panel, Section, Skeleton, TextLink, buttonClass } from "@/components/ui";
 import { type CurrentUser, requireUser, seesNight } from "@/lib/session";
 import { and, eq, inArray } from "drizzle-orm";
-import { getAllGamesForPicker, getBggFacts, getPlayCounts, getMembers, getPlayedBy, getPlayers, getShelf, getTieredRankingLists } from "@/lib/queries";
+import { getAllGamesForPicker, getBggFacts, getPlayCounts, getMembers, getPlayers } from "@/lib/queries";
 import { canListServer, canPostToDiscord, postsNights } from "@/lib/discord";
-import { isLegacy } from "@/lib/night";
-import { getPlannerTaste } from "@/lib/recommend";
+import { loadPicks } from "@/lib/night-picks";
 import { type EventTable, type NightDetail, laterEventDays, loadNight } from "@/lib/events";
 import { clashesWith, currentTable, knowhow } from "@/lib/tables";
 import { missesStart } from "@/lib/clock";
@@ -100,26 +99,8 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
   }
 
   const addToCalendar = n.findingDate || n.cancelled ? null : `/calendar/${await nightKey(n.id)}`;
-  const table = tableFor(n.going, n.guests);
-  const [[everything, shelf, taste, bgg, members], rankings, opinions, playedBy, players, stayingDates, poll, calendar, pickerGames, know] = await Promise.all([
-    // Every account's games, with recency and "never played" from this kind of night's plays only,
-    // kept to the night's people (below): its crowd, and anyone with an account who's coming
-    Promise.all([getShelf({ night: n.night, everyone: true }), getMembers(n.night), getMembers("casual")]).then(async ([all, crowd, accounts]) => {
-      const ids = new Set([...crowd.map((m) => m.id), ...table.memberIds]);
-      const theirs = all.flatMap((g) => {
-        const ownerIds = g.ownerIds.filter((id) => ids.has(id));
-        return ownerIds.length ? [{ ...g, ownerIds }] : [];
-      });
-      const s = theirs.filter((g) => !isLegacy(g));
-      // Everyone's taste: the planner scores for whoever's coming, whatever their account
-      const gameIds = s.map((g) => g.id);
-      const [taste, bgg] = await Promise.all([getPlannerTaste(gameIds, "casual"), getBggFacts(gameIds)]);
-      return [theirs, s, taste, bgg, accounts.filter((m) => ids.has(m.id))] as const;
-    }),
-    // Whoever's coming counts, whatever their account; the planner keeps to the ones coming
-    getTieredRankingLists("casual"),
-    db.select().from(schema.opinion),
-    getPlayedBy(),
+  const [picks, players, stayingDates, poll, calendar, pickerGames, know] = await Promise.all([
+    loadPicks(n),
     db.select({ id: schema.player.id, name: schema.player.name }).from(schema.player).orderBy(schema.player.name),
     datesStaying(n.id),
     n.findingDate ? pollForNight(n.id) : null,
@@ -127,6 +108,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
     getAllGamesForPicker(),
     tableKnowhow(n),
   ]);
+  const { table, everything, members } = picks;
   // What Find a new date keeps: the other dates on the poll it was picked from
   const staying = stayingDates.map((d) => dateChoiceLabel(d.startsAt, d.votes, TIME_ZONE));
   const people = members.map((m) => ({ id: m.id, name: m.name, image: m.image, color: m.color }));
@@ -177,36 +159,14 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
     onNight: onNight,
     meId: me.id,
     members: people,
-    games: shelf.map((g) => ({
-      id: g.id,
-      name: g.name,
-      thumbnail: g.thumbnail,
-      minPlayers: g.minPlayers,
-      maxPlayers: g.maxPlayers,
-      bestPlayers: g.bestPlayers,
-      notRecommendedPlayers: g.notRecommendedPlayers,
-      minPlaytime: g.minPlaytime,
-      maxPlaytime: g.maxPlaytime,
-      weight: g.weight,
-      ownerIds: g.ownerIds,
-      lastPlayedOn: g.lastPlayed,
-      playCount: g.plays,
-      playedBy: playedBy.get(g.id) ?? [],
-      added: g.added,
-    })),
-    opinions: opinions.map((o) => ({
-      userId: o.userId,
-      gameId: o.gameId,
-      sentiment: o.sentiment,
-      wantToPlay: o.wantToPlay,
-      mustPlay: o.mustPlay,
-    })),
-    rankings: [rankings.heavy, rankings.light],
-    taste: taste,
+    games: picks.games,
+    opinions: picks.opinions,
+    rankings: picks.rankings,
+    taste: picks.taste,
     shown: GUESS_SHOWN,
-    bggRatings: bgg.ratings,
-    bggPlays: bgg.plays,
-    today: new Date().toLocaleDateString("en-CA", { timeZone: TIME_ZONE }),
+    bggRatings: picks.bggRatings,
+    bggPlays: picks.bggPlays,
+    today: picks.today,
     explain: true,
   };
   const pickerKey = `${n.id}-${table.memberIds.join(",")}-${table.others}`;
@@ -366,7 +326,7 @@ async function NightPlan({ params }: { params: PageProps<"/events/[id]">["params
       {!n.cancelled && (
         <>
           <Section title={n.night === "core" ? "Recommendations to propose" : "Recommendations to bring"}>
-            {shelf.length === 0 ? (
+            {picks.games.length === 0 ? (
               <Empty>
                 Nothing on the shelf to pick from yet. <TextLink href="/settings#bgg">Add a BGG collection</TextLink> first.
               </Empty>
