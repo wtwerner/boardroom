@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { componentText } from "./discord-message";
-import { type NightCard, buildNightMessage, buildNightThreadCopy, changeNote, movedMessage, nightPing, seatOpenedNote, threadName } from "./night-message";
+import { type NightCard, buildMoreMenu, buildNightMessage, buildNightThreadCopy, changeNote, movedMessage, nightPing, seatOpenedNote, threadName } from "./night-message";
 import { parseActionId } from "./interactions";
 
 const base: NightCard = {
@@ -30,7 +30,14 @@ describe("buildNightMessage", () => {
   it("shows when and where in each reader's own time zone", () => {
     const text = componentText(buildNightMessage(base).components);
     expect(text).toContain("## Thursday heavy");
-    expect(text).toContain("📅 <t:1793318400:F>\n⏳ <t:1793318400:R>\n📍 Sam's place");
+    expect(text).toContain("📅 <t:1793318400:F> · <t:1793318400:R>\n📍 Sam's place");
+  });
+
+  it("leaves the title to a forum post's own, where Discord shows it above the card", () => {
+    const text = componentText(buildNightMessage({ ...base, inForum: true }).components);
+    expect(text).not.toContain("Thursday heavy");
+    expect(text.startsWith("📅")).toBe(true);
+    expect(componentText(buildNightMessage({ ...base, inForum: true, cancelled: true }).components)).toContain("🚫 **Canceled**");
   });
 
   it("lists its tables in place of the game voted on", () => {
@@ -53,28 +60,28 @@ describe("buildNightMessage", () => {
     expect(componentText(buildNightMessage({ ...base, repeats: "Every week", cancelled: true }).components)).not.toContain("🔁");
   });
 
-  it("lists who's coming in a quote, with mentions, guests and others counted by hand", () => {
+  it("runs who's coming together after the count, with mentions, guests and others counted by hand", () => {
     const text = componentText(buildNightMessage({ ...base, others: 2, capacity: 6 }).components);
-    expect(text).toContain("✅ **Going** · 5 of 6 seats\n> <@10000000000000001> +1\n> Riley\n> -# and 2 others");
-    expect(text).toContain("❔ **Maybe** · 1\n> <@10000000000000002>");
+    expect(text).toContain("✅ **Going** · 5 of 6 seats\u2003<@10000000000000001> +1, Riley and 2 others");
+    expect(text).toContain("❔ **Maybe** · 1\u2003<@10000000000000002>");
     expect(text).not.toContain("Can't make it");
   });
 
   it("says when every seat's taken, and who's waiting for one", () => {
     const text = componentText(buildNightMessage({ ...base, capacity: 3, waitlist: [{ name: "Casey" }, { name: "Jordan", discordId: "10000000000000003" }] }).components);
     expect(text).toContain("✅ **Going** · 3 of 3 seats, full");
-    expect(text).toContain("⏳ **Waiting for a seat** · 2\n> Casey, <@10000000000000003>");
+    expect(text).toContain("⏳ **Waiting for a seat** · 2\u2003Casey, <@10000000000000003>");
     expect(componentText(buildNightThreadCopy({ ...base, capacity: 3, waitlist: [{ name: "Casey" }] }).components)).toBe("-# ✅ 3/3 going · ⏳ 1 waiting · ❔ 1 maybe");
   });
 
   it("runs the maybes together on one line", () => {
     const text = componentText(buildNightMessage({ ...base, maybe: [{ name: "Alex", discordId: "10000000000000002" }, { name: "Casey" }] }).components);
-    expect(text).toContain("❔ **Maybe** · 2\n> <@10000000000000002>, Casey");
+    expect(text).toContain("❔ **Maybe** · 2\u2003<@10000000000000002>, Casey");
   });
 
   it("counts others without names when nobody named is going", () => {
     const text = componentText(buildNightMessage({ ...base, going: [], others: 1 }).components);
-    expect(text).toContain("✅ **Going** · 1\n> -# 1 other");
+    expect(text).toContain("✅ **Going** · 1\u20031 other");
   });
 
   it("leaves the place off when there isn't one", () => {
@@ -83,33 +90,33 @@ describe("buildNightMessage", () => {
 
   it("says when nobody has answered", () => {
     const text = componentText(buildNightMessage({ ...base, going: [], maybe: [] }).components);
-    expect(text).toContain("✅ **Going** · 0\n-# Nobody yet");
+    expect(text).toMatch(/✅ \*\*Going\*\* · 0$/m);
   });
 
-  it("has a button for each answer, as the symbol its list goes by, and for someone else, then Edit, Find a new date and a link to plan it", () => {
-    const [answers, more] = rows(buildNightMessage(base));
-    expect(answers.map((x) => x.label ?? x.emoji?.name)).toEqual(["✅", "❔", "❌", "Someone else…"]);
+  it("has one row: a button for each answer, as the symbol its list goes by, then More and a link to plan it", () => {
+    const all = rows(buildNightMessage(base));
+    expect(all).toHaveLength(1);
+    const [row] = all;
+    expect(row.map((x) => x.label ?? x.emoji?.name)).toEqual(["✅", "❔", "❌", "More", "Plan it in Boardroom"]);
     // All grey: a green Going would hide its green check
-    expect(new Set(answers.map((x) => x.style))).toEqual(new Set([2]));
-    expect(answers.map((x) => parseActionId(x.custom_id))).toEqual([
+    expect(new Set(row.slice(0, 4).map((x) => x.style))).toEqual(new Set([2]));
+    expect(row.slice(0, 4).map((x) => parseActionId(x.custom_id))).toEqual([
       { kind: "rsvp", nightId: 12, status: "going" },
       { kind: "rsvp", nightId: 12, status: "maybe" },
       { kind: "rsvp", nightId: 12, status: "declined" },
-      { kind: "for", nightId: 12 },
+      { kind: "more", nightId: 12 },
     ]);
-    expect(more.map((x) => x.label)).toEqual(["Add to calendar", "Edit", "Find a new date", "Plan it in Boardroom"]);
-    expect(parseActionId(more[0].custom_id)).toEqual({ kind: "calendar", nightId: 12 });
-    expect(parseActionId(more[1].custom_id)).toEqual({ kind: "edit", nightId: 12 });
-    expect(parseActionId(more[2].custom_id)).toEqual({ kind: "refind", nightId: 12 });
-    expect(more[3].url).toBe(base.planUrl);
+    expect(row[4].url).toBe(base.planUrl);
   });
 
   it("leaves the site link off where most people can't open it", () => {
     expect(buttons(buildNightMessage({ ...base, planUrl: null })).map((x) => x.label)).not.toContain("Plan it in Boardroom");
   });
 
-  it("names the kind of night when the group has more than one", () => {
-    expect(componentText(buildNightMessage({ ...base, kindName: "Casual night" }).components)).toContain("-# Casual night");
+  it("names the kind of night when the group has more than one, unless the title does", () => {
+    expect(componentText(buildNightMessage({ ...base, kindName: "Casual night" }).components)).toContain("📍 Sam's place · Casual night");
+    expect(componentText(buildNightMessage({ ...base, location: null, kindName: "Casual night" }).components)).toContain("-# Casual night");
+    expect(componentText(buildNightMessage({ ...base, title: "1/10 Casual Night", kindName: "Casual night" }).components)).not.toContain("Casual night");
   });
 
   it("shows the game that's locked in, with its box", () => {
@@ -123,8 +130,20 @@ describe("buildNightMessage", () => {
       ...base,
       plan: { kind: "vote", lockedIn: null, proposals: [{ name: "Ark Nova", votes: 1, imageUrl: "https://img.example/ark.jpg" }, { name: "Brass", votes: 3, imageUrl: "https://img.example/brass.jpg" }] },
     });
-    expect(componentText(m.components)).toContain("🗳️ **Proposed**\nBrass · 3 votes\nArk Nova · 1 vote");
+    expect(componentText(m.components)).toContain("🗳️ **Proposed** · 2\n**3 votes**\u2003Brass\n**1 vote**\u2003Ark Nova");
     expect(JSON.stringify(m.components)).not.toContain("img.example");
+  });
+
+  it("shows every proposal, a line for each count of votes, without links", () => {
+    const proposals = [["Ark Nova", 1], ["Brass", 3], ["Cascadia", 0], ["Dune", 1], ["Everdell", 1]].map(([name, votes], i) => ({ name: String(name), bggId: 100 + i, votes: Number(votes) }));
+    const text = componentText(buildNightMessage({ ...base, plan: { kind: "vote", lockedIn: null, proposals } }).components);
+    expect(text).toContain("🗳️ **Proposed** · 5\n**3 votes**\u2003Brass\n**1 vote**\u2003Ark Nova, Dune, Everdell\n**No votes yet**\u2003Cascadia");
+    expect(text).not.toContain("boardgamegeek.com");
+  });
+
+  it("counts the rest of a very long list", () => {
+    const proposals = Array.from({ length: 30 }, (_, i) => ({ name: `Game ${i}`, votes: 1 }));
+    expect(componentText(buildNightMessage({ ...base, plan: { kind: "vote", lockedIn: null, proposals } }).components)).toContain("Game 24\n-# and 5 more");
   });
 
   it("lists what's being brought on a casual night", () => {
@@ -142,7 +161,7 @@ describe("buildNightMessage", () => {
         },
       }).components,
     );
-    expect(text).toContain("🎲 **Bringing**\n<@10000000000000004> · Cascadia, [Wingspan](https://boardgamegeek.com/boardgame/266192)\nCasey · Azul\nCatan");
+    expect(text).toContain("🎲 **Bringing**\n<@10000000000000004> · Cascadia, Wingspan\nCasey · Azul\nCatan");
   });
 
   it("leaves the boxes of what's being brought off", () => {
@@ -167,6 +186,23 @@ describe("buildNightMessage", () => {
     expect(text).toContain("🎲 **Bringing**\nJordan · Cascadia\n-# Asked <@10000000000000001> · Azul\nCatan");
   });
 
+  it("opens a More menu with what each person can use", () => {
+    const labels = (m: { components: Record<string, unknown>[] }) =>
+      m.components.filter((c) => c.type === 1).flatMap((c) => (c as { components: Button[] }).components.map((b) => b.label));
+    const ids = (m: { components: Record<string, unknown>[] }) =>
+      m.components.filter((c) => c.type === 1).flatMap((c) => (c as { components: Button[] }).components.map((b) => parseActionId(b.custom_id)));
+    const member = buildMoreMenu({ id: 12, title: "Thursday heavy" }, { answer: true, organize: true });
+    expect(labels(member)).toEqual(["Someone else…", "Add to calendar", "Edit", "Find a new date"]);
+    expect(ids(member)).toEqual([
+      { kind: "for", nightId: 12 },
+      { kind: "calendar", nightId: 12 },
+      { kind: "edit", nightId: 12 },
+      { kind: "refind", nightId: 12 },
+    ]);
+    expect(labels(buildMoreMenu({ id: 12, title: "Thursday heavy" }, { answer: true, organize: false }))).toEqual(["Someone else…", "Add to calendar"]);
+    expect(labels(buildMoreMenu({ id: 12, title: "Thursday heavy" }, { answer: false, organize: false }))).toEqual(["Add to calendar"]);
+  });
+
   it("marks a cancelled night and takes its buttons away", () => {
     const m = buildNightMessage({ ...base, cancelled: true });
     expect(componentText(m.components)).toContain("## ~~Thursday heavy~~\n🚫 **Canceled**");
@@ -175,7 +211,7 @@ describe("buildNightMessage", () => {
 
   it("uses the bot's own emoji once they're uploaded", () => {
     const m = buildNightMessage({ ...base, emoji: { date: "10000000000000010", going: "10000000000000011" } });
-    expect(componentText(m.components)).toContain("<:date:10000000000000010> <t:1793318400:F>\n⏳");
+    expect(componentText(m.components)).toContain("<:date:10000000000000010> <t:1793318400:F> · <t:1793318400:R>");
     expect(componentText(m.components)).toContain("<:going:10000000000000011> **Going**");
     expect(rows(m)[0][0].emoji).toEqual({ id: "10000000000000011", name: "going" });
   });
@@ -191,11 +227,11 @@ describe("buildNightMessage", () => {
 });
 
 describe("buildNightThreadCopy", () => {
-  it("is a line of counts and the post's buttons, without the card", () => {
+  it("is a line of counts and the post's buttons, without the card or the site's link", () => {
     const copy = buildNightThreadCopy({ ...base, capacity: 6, declined: [{ name: "Casey" }] });
     expect(componentText(copy.components)).toBe("-# ✅ 3/6 going · ❔ 1 maybe · ❌ 1 can't");
     expect(copy.components.some((c) => c.type === 17)).toBe(false);
-    expect(rows(copy)).toEqual(rows(buildNightMessage(base)));
+    expect(rows(copy)).toEqual(rows(buildNightMessage(base)).map((r) => r.filter((b) => !b.url)));
   });
 
   it("leaves off answers nobody's given", () => {

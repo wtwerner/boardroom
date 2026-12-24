@@ -37,6 +37,7 @@ import { formatForForm, parseDateList, parseTime, parseWhen } from "./when";
 import { addPollDate, answerOf, createPoll, dateFellThrough, datesStaying, loadPoll, noDatesWork, ownPoll, pollOfDate, reopenPoll, setDateAnswer, setPollDate } from "./poll-store";
 import { announceDateSetLater, announceFellThroughLater, answeredLater } from "./poll-post";
 import { buildAnswersPanel, dateChoiceLabel, stayingLine } from "./poll-message";
+import { buildMoreMenu } from "./night-message";
 import { rankDates, toggleWorks } from "./date-answers";
 import { kindOfChannel } from "./discord-commands";
 import { signInAccess } from "./access";
@@ -171,6 +172,11 @@ async function component(i: Interaction) {
     return pollButton(i, action);
   const n = await ownNight(action.nightId);
 
+  // Only what they can use: answering for someone else if they may answer, editing if they're a member
+  if (action.kind === "more") {
+    const may = { answer: !n.cancelled && (await mayAnswer(i, n.night)), organize: await isMember(i) };
+    return panel(buildMoreMenu({ id: n.id, title: n.title || NIGHT_NAMES[n.night], emoji: await fetchAppEmoji() }, may));
+  }
   // Anyone who can see the post can put it in their calendar
   if (action.kind === "calendar") return panel(await calendarPanel(i, n));
   if (action.kind === "calendarNew") {

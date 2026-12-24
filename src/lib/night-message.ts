@@ -61,27 +61,28 @@ export type NightCard = {
   siteName: string;
   /** The bot's own emoji, once uploaded; plain emoji without them */
   emoji?: AppEmoji;
+  /** Posted in a forum, whose post title is the night's title already */
+  inForum?: boolean;
 };
 
 export function buildNightMessage(n: NightCard, ping?: NightPing | null): { flags: number; components: Component[] } {
   const e = n.emoji ?? {};
   const unix = Math.floor(Date.parse(n.startsAt) / 1000);
-  const title = n.cancelled ? `## ~~${escape(n.title)}~~\n${icon(e, "cancelled")} **Canceled**` : `## ${escape(n.title)}`;
-  const header = [title, n.kindName && `-# ${escape(n.kindName)}`].filter(Boolean).join("\n");
+  // A forum shows the title above the post, so the card doesn't say it again
+  const title = n.inForum ? (n.cancelled ? `${icon(e, "cancelled")} **Canceled**` : null) : n.cancelled ? `## ~~${escape(n.title)}~~\n${icon(e, "cancelled")} **Canceled**` : `## ${escape(n.title)}`;
+  const kind = shownKind(n.title, n.kindName);
   const lockedIn = n.plan.kind === "vote" ? n.plan.lockedIn : null;
-  const count = headcount(n);
+  // The kind of night goes after the place, or on a small line of its own without one
+  const place = n.location ? [`${icon(e, "place")} ${escape(n.location)}`, kind].filter(Boolean).join(" · ") : kind && `-# ${kind}`;
+  // The symbols say what each line is, so no headings; when and how soon share a line
+  const facts = [`${icon(e, "date")} <t:${unix}:F> · <t:${unix}:R>`, place, !n.cancelled && n.repeats && `${icon(e, "repeat")} ${n.repeats}`].filter(Boolean).join("\n");
+  const top = [title, facts].filter(Boolean).join("\n");
 
   const card: Component[] = [
-    lockedIn?.imageUrl ? withBox(header, lockedIn.name, lockedIn.imageUrl) : { type: TEXT, content: header },
-    // The symbols say what each line is, so no headings
-    { type: TEXT, content: [`${icon(e, "date")} <t:${unix}:F>`, `${icon(e, "countdown")} <t:${unix}:R>`, n.location && `${icon(e, "place")} ${escape(n.location)}`, !n.cancelled && n.repeats && `${icon(e, "repeat")} ${n.repeats}`].filter(Boolean).join("\n") },
-    { type: SEPARATOR, divider: true, spacing: 2 },
-    // Names in a quote under each answer: going a name to a line; maybe and can't make it run on, being read less
-    { type: TEXT, content: goingBlock(`${icon(e, "going")} **Going** · ${seats(n, count)}`, n.going, n.others) },
-    ...(n.waitlist?.length ? [{ type: TEXT, content: `${icon(e, "countdown")} **Waiting for a seat** · ${n.waitlist.length}\n> ${n.waitlist.map(person).join(", ")}` }] : []),
-    ...(n.maybe.length ? [{ type: TEXT, content: `${icon(e, "maybe")} **Maybe** · ${n.maybe.length}\n> ${n.maybe.map(person).join(", ")}` }] : []),
-    ...(n.declined.length ? [{ type: TEXT, content: `${icon(e, "declined")} **Can't make it** · ${n.declined.length}\n> ${n.declined.map(person).join(", ")}` }] : []),
-    { type: SEPARATOR, divider: true, spacing: 2 },
+    lockedIn?.imageUrl ? withBox(top, lockedIn.name, lockedIn.imageUrl) : { type: TEXT, content: top },
+    { type: SEPARATOR, divider: true, spacing: 1 },
+    { type: TEXT, content: answers(n, e) },
+    { type: SEPARATOR, divider: true, spacing: 1 },
     // With tables, they're the plan on a night that votes; a bring list still says who's bringing what
     ...(n.tables?.length && n.plan.kind === "vote" ? [] : planComponents(n.plan, e)),
     ...(n.tables?.length ? [{ type: TEXT, content: tablesBlock(n.tables, e) }] : []),
@@ -113,14 +114,15 @@ const headcount = (n: NightCard) => n.going.reduce((sum, p) => sum + 1 + (p.gues
 /**
  * The copy of the post in its thread, where its buttons work (night-post.ts): Discord already
  * shows the post at the top of the thread, so the copy is only a count of answers and the
- * buttons, and doesn't read as the post twice
+ * buttons, and doesn't read as the post twice. The site's link is left off: links do work on
+ * the post above it.
  */
 export function buildNightThreadCopy(n: NightCard): { flags: number; components: Component[] } {
   const e = n.emoji ?? {};
   const tally = n.cancelled ? `${icon(e, "cancelled")} Canceled` : answerTally(n, e);
   return {
     flags: COMPONENTS_V2,
-    components: [{ type: TEXT, content: `-# ${tally}` }, ...nightRows(n, e).map((components) => ({ type: ACTION_ROW, components }))],
+    components: [{ type: TEXT, content: `-# ${tally}` }, ...nightRows({ ...n, planUrl: null }, e).map((components) => ({ type: ACTION_ROW, components }))],
   };
 }
 
@@ -137,8 +139,8 @@ export function answerTally(n: NightCard, e: AppEmoji) {
 }
 
 /**
- * A row holds five buttons: answers on the first, the rest on the second. The answers are only
- * the symbols the card heads their lists with, so the row fits a phone without wrapping
+ * One row: the answers, as only the symbols the card heads their lists with, then More (what
+ * fewer people use, in a menu only they see) and the site. Answering is what most people come for.
  */
 function nightRows(n: NightCard, e: AppEmoji): Component[][] {
   if (n.cancelled) return [];
@@ -147,22 +149,49 @@ function nightRows(n: NightCard, e: AppEmoji): Component[][] {
       button({ kind: "rsvp", nightId: n.id, status: "going" }, null, buttonEmoji(e, "going")),
       button({ kind: "rsvp", nightId: n.id, status: "maybe" }, null, buttonEmoji(e, "maybe")),
       button({ kind: "rsvp", nightId: n.id, status: "declined" }, null, buttonEmoji(e, "declined")),
-      button({ kind: "for", nightId: n.id }, "Someone else…", buttonEmoji(e, "someone")),
-    ],
-    [
-      button({ kind: "calendar", nightId: n.id }, "Add to calendar", buttonEmoji(e, "date")),
-      button({ kind: "edit", nightId: n.id }, "Edit", buttonEmoji(e, "edit")),
-      button({ kind: "refind", nightId: n.id }, "Find a new date", buttonEmoji(e, "date")),
+      { type: BUTTON, style: SECONDARY, label: "More", custom_id: actionId({ kind: "more", nightId: n.id }) },
       ...(n.planUrl ? [{ type: BUTTON, style: LINK_BUTTON_STYLE, label: `Plan it in ${n.siteName}`.slice(0, 80), url: n.planUrl }] : []),
     ],
   ];
 }
 
-function goingBlock(heading: string, people: CardPerson[], others: number) {
-  const more = others ? `${people.length ? "and " : ""}${others} ${others === 1 ? "other" : "others"}` : null;
-  const lines = [...people.map(person), ...(more ? [`-# ${more}`] : [])];
-  return `${heading}\n${lines.length ? lines.map((l) => `> ${l}`).join("\n") : "-# Nobody yet"}`;
+/**
+ * What More on a night's post opens, only for whoever tapped it: answering for someone else and
+ * the calendar for anyone who can answer, editing and finding a new date for members too
+ */
+export function buildMoreMenu(n: { id: number; title: string; emoji?: AppEmoji }, may: { answer: boolean; organize: boolean }): { components: Component[] } {
+  const e = n.emoji ?? {};
+  const buttons = [
+    may.answer && button({ kind: "for", nightId: n.id }, "Someone else…", buttonEmoji(e, "someone")),
+    button({ kind: "calendar", nightId: n.id }, "Add to calendar", buttonEmoji(e, "date")),
+    may.organize && button({ kind: "edit", nightId: n.id }, "Edit", buttonEmoji(e, "edit")),
+    may.organize && button({ kind: "refind", nightId: n.id }, "Find a new date", buttonEmoji(e, "date")),
+  ].filter((b): b is Component => Boolean(b));
+  return { components: [{ type: TEXT, content: `-# ${escape(n.title)}` }, { type: ACTION_ROW, components: buttons }] };
 }
+
+/** The kind of night to show under the title, escaped, unless the title says it already ("Casual Night") */
+export function shownKind(title: string, kindName: string | null) {
+  return kindName && !title.toLowerCase().includes(kindName.toLowerCase()) ? escape(kindName) : null;
+}
+
+/** A line for each answer, its names after the count, so a full night doesn't make a long post */
+function answers(n: NightCard, e: AppEmoji) {
+  const line = (heading: string, names: string) => (names ? `${heading}${GAP}${names}` : heading);
+  const names = (people: CardPerson[]) => people.map(person).join(", ");
+  const others = n.others ? `${n.going.length ? "and " : ""}${n.others} ${n.others === 1 ? "other" : "others"}` : null;
+  return [
+    line(`${icon(e, "going")} **Going** · ${seats(n, headcount(n))}`, [names(n.going), others].filter(Boolean).join(" ")),
+    n.waitlist?.length && line(`${icon(e, "countdown")} **Waiting for a seat** · ${n.waitlist.length}`, names(n.waitlist)),
+    n.maybe.length && line(`${icon(e, "maybe")} **Maybe** · ${n.maybe.length}`, names(n.maybe)),
+    n.declined.length && line(`${icon(e, "declined")} **Can't make it** · ${n.declined.length}`, names(n.declined)),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** An em space, to set names apart from their count */
+const GAP = "\u2003";
 
 /** Text with a game's box beside it */
 export function withBox(content: string, name: string, imageUrl: string): Component {
@@ -243,7 +272,7 @@ function planComponents(plan: NightCard["plan"], e: AppEmoji): Component[] {
     const asked: string[] = [];
     const unclaimed: CardGame[] = [];
     for (const g of plan.games) {
-      if (!g.bringer && g.asked) asked.push(`-# Asked ${person(g.asked)} · ${link(g)}`);
+      if (!g.bringer && g.asked) asked.push(`-# Asked ${person(g.asked)} · ${plain(g)}`);
       else if (!g.bringer) unclaimed.push(g);
       else {
         const key = g.bringer.discordId ?? g.bringer.name;
@@ -252,16 +281,26 @@ function planComponents(plan: NightCard["plan"], e: AppEmoji): Component[] {
         else byBringer.set(key, { bringer: g.bringer, games: [g] });
       }
     }
-    const lines = [...[...byBringer.values()].map((b) => `${person(b.bringer)} · ${b.games.map(link).join(", ")}`), ...asked, ...unclaimed.map(link)];
+    // Game names stay plain here: links beside the mentions make the list hard to read
+    const lines = [...[...byBringer.values()].map((b) => `${person(b.bringer)} · ${b.games.map(plain).join(", ")}`), ...asked, ...unclaimed.map(plain)];
     return [text(`${heading}\n${lines.join("\n")}`)];
   }
   if (plan.lockedIn) return [text(`${icon(e, "playing")} **Playing**\n${link(plan.lockedIn)}`)];
   if (!plan.proposals.length) return [text(`${icon(e, "vote")} **The game**\n-# Nothing proposed yet`)];
-  const top = [...plan.proposals].sort((a, b) => b.votes - a.votes).slice(0, 5);
-  const more = plan.proposals.length - top.length;
-  const votes = (n: number) => `${n} ${n === 1 ? "vote" : "votes"}`;
-  return [text(`${icon(e, "vote")} **Proposed**\n${top.map((g) => `${link(g)} · ${votes(g.votes)}`).join("\n")}${more > 0 ? `\n-# and ${more} more` : ""}`)];
+  // Every game, a line for each count of votes: a long list stays short, and nothing proposed is hidden
+  const sorted = [...plan.proposals].sort((a, b) => b.votes - a.votes);
+  const shown = sorted.slice(0, MAX_PROPOSALS);
+  const more = sorted.length - shown.length;
+  const counts = [...new Set(shown.map((g) => g.votes))];
+  const votes = (n: number) => (n ? `${n} ${n === 1 ? "vote" : "votes"}` : "No votes yet");
+  const lines = counts.map((c) => `**${votes(c)}**${GAP}${shown.filter((g) => g.votes === c).map(plain).join(", ")}`);
+  return [text(`${icon(e, "vote")} **Proposed** · ${sorted.length}\n${lines.join("\n")}${more > 0 ? `\n-# and ${more} more` : ""}`)];
 }
+
+/** The most games a post names, so its text stays well inside Discord's 4,000 characters */
+const MAX_PROPOSALS = 25;
+
+const plain = (g: CardGame) => escape(g.name);
 
 /** "🎟️ A seat opened up: @Casey, you're going." for whoever was waiting and got one, pinging them */
 export function seatOpenedNote(seated: CardPerson[]) {

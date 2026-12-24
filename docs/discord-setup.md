@@ -59,7 +59,7 @@ To try it on a dev server first, use a test application and server of your own (
 
 ## Part 4: events in Discord (optional)
 
-Boardroom can post each event to an events channel: a card with when and where, who's coming and the plan so far, buttons to answer Going, Maybe or Can't make it, answer for **Someone else…** or **Edit** it, and a thread for talking it over. Members also get `/event new`, `/event poll` (offer dates to pick from), `/event edit` and `/event cancel`. Everything goes through the same event on the site, so a change in either place updates the other.
+Boardroom can post each event to an events channel: a card with when and where, who's coming and the plan so far, buttons to answer Going, Maybe or Can't make it, a **More** menu to answer for someone else, add it to a calendar or edit it, and a thread for talking it over. Members also get `/event new`, `/event poll` (offer dates to pick from), `/event edit` and `/event cancel`. Everything goes through the same event on the site, so a change in either place updates the other.
 
 1. Make a channel for each kind of night, or reuse ones the group already has (a text channel or a forum). Pick them as the **Events channel** on Group settings → Discord, one for each kind of night.
    - A **text channel** keeps each event's card in the chat, where people can answer without opening anything, with a thread off it. Discord shows the card at the top of its thread without working buttons, so the thread starts with a short copy whose buttons work.

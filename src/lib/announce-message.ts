@@ -7,7 +7,7 @@
  */
 
 import { type AppEmoji, icon } from "./icons";
-import { type NightCard, type NightPing, CANCELLED_ACCENT, answerTally, link, withBox } from "./night-message";
+import { type NightCard, type NightPing, CANCELLED_ACCENT, answerTally, link, shownKind, withBox } from "./night-message";
 import type { PollCard } from "./poll-message";
 import { ACTION_ROW, BUTTON, COMPONENTS_V2, CONTAINER, type Component, LINK_BUTTON_STYLE, NIGHT_ACCENT, TEXT, escape } from "./discord-components";
 
@@ -17,7 +17,8 @@ export function buildNightAnnouncement(n: NightCard, postUrl: string | null, pin
   const e = n.emoji ?? {};
   const at = unix(n.startsAt);
   const title = n.cancelled ? `### ~~${escape(n.title)}~~\n${icon(e, "cancelled")} **Canceled**` : `### ${escape(n.title)}`;
-  const header = [title, n.kindName && `-# ${escape(n.kindName)}`].filter(Boolean).join("\n");
+  const kind = shownKind(n.title, n.kindName);
+  const header = [title, kind && `-# ${kind}`].filter(Boolean).join("\n");
   const lockedIn = n.plan.kind === "vote" ? n.plan.lockedIn : null;
   const details = [
     `${icon(e, "date")} <t:${at}:F> (<t:${at}:R>)`,
@@ -36,7 +37,7 @@ export function buildPollAnnouncement(p: PollCard, postUrl: string | null, ping?
   const e = p.emoji ?? {};
   const open = p.status === "open";
   const title = p.status === "cancelled" ? `### ~~${escape(p.title)}~~\n${icon(e, "cancelled")} **Called off**` : `### ${escape(p.title)}`;
-  const sub = ["Date TBD", p.kindName && escape(p.kindName)].filter(Boolean).join(" · ");
+  const sub = ["Date TBD", shownKind(p.title, p.kindName)].filter(Boolean).join(" · ");
   const dates = open
     ? p.dates.filter((d) => !d.past && !d.fellThrough).map((d) => `${icon(e, "date")} <t:${unix(d.startsAt)}:F> · ${d.yes.length + d.maybe.length} can come`)
     : p.status === "closed"
